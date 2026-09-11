@@ -234,7 +234,7 @@ export default function DashboardPage() {
                           {tel.portData.map((p) => (
                             <PulseValue
                               key={p.port}
-                              value={`${p.voltage_v}-${p.current_a}`}
+                              value={`${p.voltage}-${p.current}`}
                             >
                               <Card
                                 bg={
@@ -271,7 +271,7 @@ export default function DashboardPage() {
                                   fw={700}
                                   size="md"
                                 >
-                                  {(p.voltage_v * p.current_a).toFixed(1)}W
+                                  {(p.voltage * p.current).toFixed(1)}W
                                 </Text>
                                 <Text
                                   c="dimmed"
@@ -279,8 +279,8 @@ export default function DashboardPage() {
                                   mt={2}
                                   size="10px"
                                 >
-                                  {p.current_a.toFixed(2)}A ·{" "}
-                                  {p.voltage_v.toFixed(1)}V
+                                  {p.current.toFixed(2)}A ·{" "}
+                                  {p.voltage.toFixed(1)}V
                                 </Text>
                               </Card>
                             </PulseValue>

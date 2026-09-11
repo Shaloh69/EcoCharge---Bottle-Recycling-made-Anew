@@ -6,6 +6,7 @@ import { requireAuth } from "../middleware/auth";
 import { guestActionAllowed } from "../middleware/rateLimit";
 import { config } from "../config";
 import { creditsForVolume, awardCredits } from "../services/creditService";
+import { getSettings, SETTING_DEFAULTS } from "../services/settingsService";
 import { queueCommand } from "../services/commandService";
 import { addKioskClient, sseHeaders } from "../services/sseService";
 import { log } from "../logger";
@@ -44,11 +45,16 @@ async function getPortStatus(kioskId: number) {
     });
 
     let remainingSeconds: number | null = null;
+    let elapsedSeconds: number | null = null;
     if (activeSession) {
-      const elapsed = Math.floor(
-        (Date.now() - activeSession.startedAt.getTime()) / 1000,
+      elapsedSeconds = Math.max(
+        0,
+        Math.floor((Date.now() - activeSession.startedAt.getTime()) / 1000),
       );
-      remainingSeconds = Math.max(0, activeSession.durationSeconds - elapsed);
+      remainingSeconds = Math.max(
+        0,
+        activeSession.durationSeconds - elapsedSeconds,
+      );
     }
 
     results.push({
@@ -59,6 +65,8 @@ async function getPortStatus(kioskId: number) {
       current: portData.current ?? 0,
       watts: (portData.voltage ?? 0) * (portData.current ?? 0),
       remaining_seconds: remainingSeconds,
+      elapsed_seconds: elapsedSeconds,
+      started_at: activeSession?.startedAt.toISOString() ?? null,
     });
   }
   return results;
@@ -486,6 +494,59 @@ router.get(
           created_at: k.createdAt,
         })),
       );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/**
+ * GET /tariff — what a bottle is worth, and what a credit buys.
+ *
+ * Public on purpose (like /qr-status above): the kiosk's Start Now screen
+ * (02-design-mandate.md §4.7.1) states these numbers *before* the user has
+ * chosen guest-or-account, so no token exists yet. Nothing here is secret —
+ * these are the same figures printed on the machine and the public website.
+ *
+ * It reads the live settings rather than letting clients hardcode the tiers,
+ * because an admin can change them at runtime via PUT /api/admin/settings. A
+ * hardcoded copy in the UI would silently drift the moment they did — this repo
+ * has already shipped one screen showing a hardcoded credit figure that had no
+ * relationship to the real balance.
+ *
+ * Deliberately NOT folded into /api/app-config: that route documents itself as
+ * working without the database, because the mobile update-gate calls it before
+ * login and must run even when the DB is down. This one needs the DB, so it
+ * stays separate rather than weakening that guarantee.
+ */
+router.get(
+  "/tariff",
+  async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const s = await getSettings();
+      const num = (key: string) => Number(s[key] ?? SETTING_DEFAULTS[key]);
+
+      res.json({
+        tiers: [
+          {
+            label: "Small",
+            max_ml: num("credit_tier_s_max_ml"),
+            credits: num("credit_tier_s_credits"),
+          },
+          {
+            label: "Medium",
+            max_ml: num("credit_tier_m_max_ml"),
+            credits: num("credit_tier_m_credits"),
+          },
+          {
+            label: "Large",
+            max_ml: null,
+            credits: num("credit_tier_l_credits"),
+          },
+        ],
+        minutes_per_credit: num("base_minutes_per_credit"),
+        max_charging_seconds: num("max_charging_seconds"),
+      });
     } catch (err) {
       next(err);
     }

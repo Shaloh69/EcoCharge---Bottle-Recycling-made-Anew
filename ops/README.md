@@ -36,3 +36,51 @@ truncates, and restarts — but only for a file actually over the threshold.
 is the right size can still restore nothing. It compares `COUNT(*)` per table
 rather than `information_schema.table_rows`, which is only an estimate on
 InnoDB and would make the test meaningless.
+
+---
+
+## health_watchdog.ps1 / register_watchdog.ps1 — liveness that probes
+
+Added 2026-09-11, after the 2026-09-03 brownout produced the one failure the
+existing safety net was structurally incapable of catching: the AI server hung
+during startup with its Scheduled Task reporting `Running`, four live `python`
+processes, and `restarts.log` at **zero** entries — while port 30012 was never
+bound and the service was dead for six minutes.
+
+**The `.bat` restart loops only catch a process that EXITS.** A process that
+hangs without exiting is invisible to them, and "the task says Running" was
+never evidence that a service works. This probes whether the port answers, and
+acts on that.
+
+```powershell
+# observe only (default), one pass
+powershell -ExecutionPolicy Bypass -File ops\health_watchdog.ps1 -Once
+
+# register it to run continuously at boot, report-only
+powershell -ExecutionPolicy Bypass -File ops\register_watchdog.ps1
+
+# arm it (restarts services that fail their probe)
+powershell -ExecutionPolicy Bypass -File ops\register_watchdog.ps1 -Arm
+```
+
+**Report-only is the default on purpose.** An auto-restarter loose on a live
+host should be watched doing nothing before it is trusted to act — read
+`D:\EcoCharge\logs\watchdog.log`, confirm the restarts it *would* have made are
+ones you agree with, then arm it.
+
+**It logs a roll-call every cycle even when everything is healthy**
+(`5/5 healthy - API=OK ...`). A watchdog whose healthy output is silence cannot
+be distinguished from a watchdog that never ran — which is precisely the class
+of mistake it exists to fix. That flaw was present in the first version and
+caught on its own first run.
+
+**The per-service cooldown is a safety feature, not a nicety.** A service that
+keeps failing for a real reason — bad config, dead database — must not be
+restarted every cycle forever; that converts one broken service into a machine
+under permanent load and buries the actual cause. After the cooldown it logs
+`This needs a person` rather than restarting again.
+
+**Host-side PowerShell must be pure ASCII.** The first version of this script
+failed to parse on the host (`The string is missing the terminator`) because of
+em-dashes in its comments — 36 non-ASCII characters. Same family as the
+BOM-corrupts-`.env` and heredoc-eats-backslashes traps documented above.

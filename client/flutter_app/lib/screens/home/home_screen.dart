@@ -6,6 +6,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import 'package:flutter_app/theme/app_theme.dart';
 import 'package:flutter_app/services/api_service.dart';
 import 'package:flutter_app/widgets/credit_balance_card.dart';
+import 'package:flutter_app/widgets/update_nudge.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -99,6 +100,10 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Optional-tier update nudge (Phase E3b). Renders nothing unless
+              // the gate says `optional` and this exact version hasn't been
+              // dismissed, so it costs nothing on the normal path.
+              const UpdateNudge(),
               CreditBalanceCard(creditBalance: _loading ? null : _user?.creditBalance),
               const SizedBox(height: 16),
               Row(children: [

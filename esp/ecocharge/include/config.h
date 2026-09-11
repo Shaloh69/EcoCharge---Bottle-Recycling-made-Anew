@@ -42,7 +42,7 @@
 // System Identity
 // ----------------------------------------------------------------------------
 #define LOG_TAG             "ECOCHARGE"
-#define FIRMWARE_VERSION    "4.0.0"
+#define FIRMWARE_VERSION    "5.0.0"
 
 // ----------------------------------------------------------------------------
 // Conveyor Motor — L298N H-Bridge Driver
@@ -207,37 +207,18 @@
 // ----------------------------------------------------------------------------
 // Server identity — set per kiosk unit before flashing
 // ----------------------------------------------------------------------------
-// Self-hosted on desktop-gklhcri via a Cloudflare quick tunnel (free, no
-// domain) — the user has accepted that this URL rotates if the tunnel
-// process ever restarts (desktop-gklhcri is meant to stay on permanently).
-// If it ever needs updating: check D:\EcoCharge\logs\cloudflared\api-err.log
-// on that machine for the current "Your quick Tunnel has been created" URL,
-// or move to a named tunnel (docs/planning/03-revamp-master.md §1.1) for a
-// stable hostname if this needs to survive an actual restart.
-#define RENDER_BASE_URL     "https://cafe-patents-newman-gay.trycloudflare.com"
-// SECRET — do NOT commit a real value here. Both keys below were leaked by
-// being committed to this public repository (2026-04-21 .. 2026-08-12) and have
-// since been rotated; the old values are dead. Supply the real key at build
-// time instead, e.g. a local `secrets.h` that is gitignored, or -D on the
-// PlatformIO build_flags. The proper fix is the NVS/provisioning-portal path
-// (docs/planning/03-revamp-master.md §2 item 3), same as WiFi credentials.
-// The current device key is viewable in the Admin Console's kiosk detail page.
-#ifndef DEVICE_API_KEY
-#define DEVICE_API_KEY      "SET_AT_BUILD_TIME"
-#endif
+// ----------------------------------------------------------------------------
+// Kiosk identity
+// ----------------------------------------------------------------------------
+// Rev 5.0.0 removed the backend URL and both API keys from this board. It has
+// no radio and no HTTP client; it speaks line-framed JSON over USB serial to
+// ops/kiosk_bridge.py on the kiosk PC, and THAT holds the backend URL and the
+// device key. This is a deliberate improvement, not just a move: a rotated
+// tunnel used to mean reflashing firmware (it rotated nine times), and a key
+// compiled into a board could not be revoked without one either.
+//
+// Only the kiosk number stays here, because it identifies the physical unit.
 #define KIOSK_ID            1
-
-// ----------------------------------------------------------------------------
-// AI Backend Server
-// ----------------------------------------------------------------------------
-// Self-hosted on desktop-gklhcri via its own free Cloudflare quick tunnel —
-// same rotation caveat as RENDER_BASE_URL above.
-#define AI_SERVER_URL       "https://correlation-duty-looksmart-lying.trycloudflare.com"
-// SECRET — see the note on DEVICE_API_KEY above. Do not commit a real value.
-#ifndef AI_API_KEY
-#define AI_API_KEY          "SET_AT_BUILD_TIME"
-#endif
-
 // ----------------------------------------------------------------------------
 // Polling intervals
 // ----------------------------------------------------------------------------

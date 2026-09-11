@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // only if the tunnel process restarts (see esp/ecocharge/include/config.h's
 // RENDER_BASE_URL comment for how to find the current URL if it ever does).
 const _base = String.fromEnvironment('API_BASE_URL',
-    defaultValue: 'https://cafe-patents-newman-gay.trycloudflare.com');
+    defaultValue: 'https://lower-mechanical-reserve-chevy.trycloudflare.com');
 
 class ApiUser {
   final int id;
@@ -115,6 +115,76 @@ class ApiKiosk {
       );
 }
 
+/// One charging port at a kiosk, as `GET /api/kiosk/:id/ports` reports it.
+///
+/// Mirrors `getPortStatus` in server/server_main/src/routes/kiosk.ts, the single
+/// producer for both the REST route and the SSE broadcast. Always four ports:
+/// that loop is a hardcoded 1..4 matching the real hardware.
+class ApiPortStatus {
+  final int port;
+  final bool available;
+  final bool relayOn;
+  final double watts;
+
+  /// Counts down to 0. Null when the port is free.
+  final int? remainingSeconds;
+
+  /// Counts up from session start. Null when the port is free.
+  final int? elapsedSeconds;
+
+  const ApiPortStatus({
+    required this.port,
+    required this.available,
+    required this.relayOn,
+    required this.watts,
+    this.remainingSeconds,
+    this.elapsedSeconds,
+  });
+
+  factory ApiPortStatus.fromJson(Map<String, dynamic> j) => ApiPortStatus(
+        port: j['port'] as int,
+        available: j['available'] as bool? ?? true,
+        relayOn: j['relay_on'] as bool? ?? false,
+        watts: (j['watts'] as num?)?.toDouble() ?? 0.0,
+        remainingSeconds: (j['remaining_seconds'] as num?)?.toInt(),
+        elapsedSeconds: (j['elapsed_seconds'] as num?)?.toInt(),
+      );
+
+  static String formatDuration(int totalSeconds) {
+    final s = totalSeconds < 0 ? 0 : totalSeconds;
+    final h = s ~/ 3600;
+    final m = (s % 3600) ~/ 60;
+    if (h > 0) return '${h}h ${m.toString().padLeft(2, '0')}m';
+    if (m > 0) return '${m}m';
+    return '${s}s';
+  }
+
+  String get elapsedLabel =>
+      elapsedSeconds == null ? 'In use' : formatDuration(elapsedSeconds!);
+  String get remainingLabel =>
+      remainingSeconds == null ? '' : '${formatDuration(remainingSeconds!)} left';
+}
+
+/// What a bottle earns and what a credit buys — `GET /api/kiosk/tariff`.
+/// Read live rather than hardcoded: an admin can change these at runtime.
+class ApiTariff {
+  final int minutesPerCredit;
+  final List<({String label, int? maxMl, int credits})> tiers;
+
+  const ApiTariff({required this.minutesPerCredit, required this.tiers});
+
+  factory ApiTariff.fromJson(Map<String, dynamic> j) => ApiTariff(
+        minutesPerCredit: (j['minutes_per_credit'] as num?)?.toInt() ?? 10,
+        tiers: ((j['tiers'] as List?) ?? [])
+            .map((t) => (
+                  label: (t as Map<String, dynamic>)['label'] as String? ?? '',
+                  maxMl: (t['max_ml'] as num?)?.toInt(),
+                  credits: (t['credits'] as num?)?.toInt() ?? 0,
+                ))
+            .toList(),
+      );
+}
+
 class ApiService {
   /// The API origin this build talks to. Exposed so the launch-time update
   /// gate ([AppVersionService]) can reach `/api/app-config` without
@@ -214,6 +284,24 @@ class ApiService {
   static Future<List<ApiKiosk>> getKiosks() async {
     final list = await _get('/api/kiosk/list') as List;
     return list.map((e) => ApiKiosk.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// Live state of a kiosk's four charging ports.
+  ///
+  /// This is the "is it worth walking over" answer — arguably more useful on
+  /// the phone than on the kiosk itself, where you can just look at the machine
+  /// (docs/planning/02-design-mandate.md §4.7.5).
+  static Future<List<ApiPortStatus>> getKioskPorts(int kioskId) async {
+    final list = await _get('/api/kiosk/$kioskId/ports') as List;
+    return list
+        .map((e) => ApiPortStatus.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Credit tiers and minutes-per-credit. Public endpoint, no token needed.
+  static Future<ApiTariff> getTariff() async {
+    final data = await _get('/api/kiosk/tariff') as Map<String, dynamic>;
+    return ApiTariff.fromJson(data);
   }
 
   // ── QR Link ──────────────────────────────────────────────────────────────

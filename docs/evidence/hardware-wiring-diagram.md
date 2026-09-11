@@ -2,6 +2,19 @@
 
 Part of the thesis evidence pack (`docs/planning/08-master-checklist.md` Phase H). Transcribed directly from the real pin maps in `esp/ecocharge/include/config.h` (ESP32-A) and `esp/esp32_sensor/src/main.c` (ESP32-B). **Both firmwares compile clean** — verified 2026-08-25.
 
+> **Hardware revision 5.0.0 — 2026-09-11. WiFi is gone from ESP32-A; the kiosk PC is the uplink.**
+>
+> A no longer has a radio, an IP stack, a web server, or the backend's address. It speaks line-framed JSON over its USB console to `ops/kiosk_bridge.py` on the kiosk PC, which forwards to the API. Two problems went away together:
+>
+> * **The radio's power draw was crashing the board.** A crash-looped at `phy_init` on the kiosk's USB hub — `invalid magic number 0x0` reading the partition table, `IllegalInstruction` executing `0xFF`, both *failed flash reads* while esptool read the same bytes back digest-perfect. Removing WiFi took **189 resets in 30 s down to 1, and 4 panics to 0.** ESP32-B, which never starts its radio, had been stable on that identical hub throughout — the comparison that identified the cause.
+> * **Tunnel URLs rotate on every restart** (eight times so far) and each rotation meant reflashing. The PC owns the URL now.
+>
+> **Wiring changes in rev 5:** the **GPIO22 WiFi-reset button is removed** (nothing left to reset; the pin is free). Everything else — the two-board split, the UART2 link, all sensor and relay pins — is unchanged from rev 4 below.
+>
+> **Verified against physical hardware 2026-09-11:** both boards flashed and running, A↔B UART link confirmed live (`ESP32-B link UP — telemetry flowing`), telemetry reaching the production database through the bridge.
+>
+> ---
+>
 > **Hardware revision 4.0.0 — 2026-08-25.** Two changes from rev 3, both forced by real constraints rather than preference:
 >
 > 1. **GPIO36 and GPIO39 do not exist on the boards actually in use.** Rev 3 put two ultrasonic ECHO lines there. They moved to **GPIO34/35**, which are also input-only — the property that made 36/39 the right pick is preserved.
@@ -47,7 +60,7 @@ flowchart TB
         U1["Entrance · TRIG 13 · ECHO 34"]
         U2["Bin top · TRIG 14 · ECHO 35"]
         U3["Bin bottom · TRIG 25 · ECHO 26"]
-        BTN["WiFi reset · GPIO22 → GND"]
+        BTN["GPIO22 · FREE since rev 5.0.0"]
         LED["Status LED · GPIO27"]
     end
 
@@ -76,7 +89,7 @@ flowchart TB
 | **35** | **IN only** | Ultrasonic **bin-top ECHO** | **was GPIO39** — needs divider |
 | 25 | OUT | Ultrasonic **bin-bottom TRIG** | |
 | 26 | IN | Ultrasonic **bin-bottom ECHO** | needs divider |
-| 22 | IN pull-up | **WiFi reset button → GND** | hold 3 s |
+| 22 | free | **unused since rev 5.0.0** | was the WiFi reset button; WiFi is gone |
 | 27 | OUT | Status LED | |
 | 17 | UART2 RX | ← ESP32-B GPIO17 (TX) | telemetry in |
 | 4 | UART2 TX | → ESP32-B GPIO16 (RX) | relay commands out |
@@ -145,7 +158,16 @@ A still tracks the server-issued duration and switches ports off normally; these
 
 ---
 
-## WiFi reset button
+## WiFi reset button — REMOVED in rev 5.0.0 (2026-09-11)
+
+> **This button no longer exists in firmware and GPIO22 is free.** It was the field
+> recovery path for stored WiFi credentials pointing at a network that had gone
+> away. Rev 5.0.0 deleted WiFi entirely — ESP32-A reaches the backend over USB
+> serial through the kiosk PC — so there are no credentials to erase and nothing
+> for the button to reset. The wiring below is kept only as a record of what was
+> built; do not fit it on a new build.
+
+### Original wiring, historical
 
 ```
    ESP32-A GPIO22 ──────┬────── [ momentary NO button ] ────── GND

@@ -14,6 +14,7 @@ The folder scatter is gone (one numbered series under `docs/planning/`, only `RE
 
 ## Standing session rules (unchanged)
 
+- **`CLAUDE.md` (repo root) is now auto-loaded every session** — added 2026-09-11, ported from the sibling EngiRent project's process. It carries the hard rules and points here plus at `docs/planning/15-claude-code-playbook.md` (practices, context-management gates, prompt templates). A `.claude/hooks/ecocharge-gates.sh` hook restates the sharpest of those rules on every turn so they don't erode as context fills — read the playbook once; don't expect to need to re-read it every session.
 - **Keep moving; don't pause to ask "should I continue?"** Stop only for `[!]` items in the checklist, new decisions of that same shape, or actions needing physical hardware / external sign-off.
 - **"Done" means live-verified against the deployed instance** — a clean build is not a screenshot; a doc agreeing with another doc is not evidence. This discipline caught every real incident above; keep it.
 - **First action every session: confirm Playwright MCP is actually loaded** (`ToolSearch` for `mcp__playwright__browser_navigate` — schemas, not names). It has arrived late or missing in multiple sessions.

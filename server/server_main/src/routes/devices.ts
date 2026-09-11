@@ -92,12 +92,24 @@ const telemetrySchema = z.object({
   ports: z
     .array(
       z.object({
+        // `port` and `overcurrent` were missing until 2026-09-11. The firmware
+        // has always sent both; zod strips undeclared keys silently, so the
+        // port number and the overcurrent flag never reached the database and
+        // the admin console could not identify or flag a port. Overcurrent is
+        // the single most safety-relevant signal this device produces, and it
+        // was being dropped at the API boundary without a word.
+        port: z.number().int().optional(),
         voltage: z.number().optional(),
         current: z.number().optional(),
         relay_on: z.boolean().optional(),
+        overcurrent: z.boolean().optional(),
       }),
     )
     .optional(),
+  // ESP32-A reports whether its UART link to ESP32-B is up. With the link
+  // down every port reads 0.00, which is indistinguishable from "idle" unless
+  // this flag travels with it.
+  sensor_link: z.boolean().optional(),
   bin_level: z.number().int().optional(),
   ultrasonic: ultrasonicSchema,
   bottle_at_entrance: z.boolean().optional(),
@@ -113,7 +125,8 @@ router.post(
     try {
       const body = telemetrySchema.parse(req.body);
       const {
-        ports = [],
+        ports: rawPorts = [],
+        sensor_link,
         bin_level,
         ultrasonic,
         bottle_at_entrance,
@@ -121,6 +134,11 @@ router.post(
         scan_timed_out,
         fsm_state,
       } = body;
+
+      // Fill in the port number when the device omits it, so stored rows and
+      // the admin console can always identify which port a reading belongs to
+      // rather than relying on array position surviving every hop.
+      const ports = rawPorts.map((p, i) => ({ ...p, port: p.port ?? i + 1 }));
       const kioskId = req.kiosk!.id;
 
       await touchKiosk(kioskId);
@@ -245,7 +263,16 @@ router.post(
       broadcastToAdmin({
         type: "telemetry",
         kioskId,
+        // Sent under BOTH keys deliberately. The admin console reads
+        // `ev.portData` (it has since it was written); this broadcast only
+        // ever sent `ports`, so the handler's `if (ev.portData)` was never
+        // true and the kiosk detail page showed "—" for every port
+        // indefinitely. Same failure shape as the Paginated<T> bug that left
+        // five admin pages permanently blank. Emitting both keys fixes it
+        // without a lockstep deploy of API and console.
         ports,
+        portData: ports,
+        sensorLink: sensor_link ?? null,
         binLevel: bin_level ?? null,
         ultrasonic: ultrasonic ?? null,
         bottleAtEntrance: bottle_at_entrance ?? false,

@@ -1,14 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 
 import { KioskHeader } from "@/components/kiosk/KioskHeader";
-import {
-  StationGrid,
-  StationConfirmBar,
-} from "@/components/kiosk/StationPicker";
-import { charging, openKioskSSE, type ChargingSession } from "@/lib/api";
+import { StationConfirmBar } from "@/components/kiosk/StationPicker";
+import { SlotRail } from "@/components/kiosk/SlotRail";
+import { usePorts } from "@/hooks/usePorts";
+import { charging } from "@/lib/api";
 
 const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1");
 
@@ -27,51 +26,28 @@ const item = {
 export default function ChargingPage() {
   const router = useRouter();
   const [selected, setSelected] = useState<number | null>(null);
-  const [activePorts, setActivePorts] = useState<number[]>([]);
-  const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const closeRef = useRef<(() => void) | null>(null);
+
+  // Same source of truth as the main page's rail (one REST fetch, then SSE),
+  // replacing this page's own bespoke charging.active() + SSE wiring.
+  const { ports, receivedAt, error: portsError } = usePorts(KIOSK_ID);
+  const live = !portsError;
 
   const deposit =
     typeof window !== "undefined"
       ? JSON.parse(sessionStorage.getItem("lastDeposit") ?? "{}")
       : {};
 
+  // If the slot the user picked gets taken while they're still deciding, drop
+  // the selection rather than letting them confirm a port that is now busy —
+  // the server would reject it with a 409, after the tap.
   useEffect(() => {
-    charging
-      .active()
-      .then((sessions: ChargingSession[]) => {
-        setActivePorts(sessions.map((s: ChargingSession) => s.port_number));
-      })
-      .catch(() => {});
+    if (selected == null) return;
+    const stillFree = ports.some((p) => p.port === selected && p.available);
 
-    closeRef.current = openKioskSSE(
-      KIOSK_ID,
-      (event) => {
-        setLive(true);
-        if (event.ports != null) {
-          const occupied = event.ports
-            .filter((p) => !p.available)
-            .map((p) => p.port);
-
-          setActivePorts(occupied);
-          setSelected((prev) =>
-            prev != null && occupied.includes(prev) ? null : prev,
-          );
-        }
-      },
-      () => setLive(false),
-    );
-
-    return () => closeRef.current?.();
-  }, []);
-
-  const stations = [1, 2, 3, 4].map((id) => ({
-    id,
-    type: PORT_TYPES[id],
-    inUse: activePorts.includes(id),
-  }));
+    if (ports.length > 0 && !stillFree) setSelected(null);
+  }, [ports, selected]);
 
   const handleConfirm = async () => {
     if (!selected) return;
@@ -97,7 +73,7 @@ export default function ChargingPage() {
 
       <motion.div
         animate="animate"
-        className="flex-1 flex flex-col items-center px-8 pt-7 gap-6 pb-4"
+        className="flex-1 flex flex-col items-center justify-center px-8 pt-7 gap-6 pb-4"
         initial="initial"
         transition={{ staggerChildren: 0.09 }}
       >
@@ -156,16 +132,21 @@ export default function ChargingPage() {
           )}
         </motion.div>
 
-        {/* Station grid — real deck component (SS4.6): numbered tiles,
-            wall-socket icon, green/dark-red "+" select button */}
+        {/* Same slot component as the main page (SlotRail), inline variant —
+            so a user picking a port also sees how long each busy one has been
+            running and which frees up soonest, which the old StationGrid
+            could not show. */}
         <motion.div
           className="w-full"
           transition={{ duration: 0.35, type: "spring", bounce: 0.2 }}
           variants={item}
         >
-          <StationGrid
+          <SlotRail
+            portTypes={PORT_TYPES}
+            ports={ports}
+            receivedAt={receivedAt}
             selected={selected}
-            stations={stations}
+            variant="inline"
             onSelect={setSelected}
           />
         </motion.div>

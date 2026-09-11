@@ -36,7 +36,6 @@ export default function BinFullPage() {
             animate={{ scale: 1, opacity: 1 }}
             className="flex items-center justify-center rounded-full"
             initial={{ scale: 0.85, opacity: 0 }}
-            transition={{ duration: 0.45, type: "spring", bounce: 0.35 }}
             style={{
               width: 168,
               height: 168,
@@ -45,6 +44,7 @@ export default function BinFullPage() {
               color: "#FFFFFF",
               marginBottom: 26,
             }}
+            transition={{ duration: 0.45, type: "spring", bounce: 0.35 }}
           >
             <Trash2 size={84} strokeWidth={2} />
           </motion.span>
@@ -52,13 +52,13 @@ export default function BinFullPage() {
             animate={{ opacity: 1, y: 0 }}
             className="font-extrabold text-center"
             initial={{ opacity: 0, y: 10 }}
-            transition={{ duration: 0.35, delay: 0.1 }}
             style={{
               color: "#FFFFFF",
               fontSize: 66,
               lineHeight: 1.05,
               letterSpacing: "-0.03em",
             }}
+            transition={{ duration: 0.35, delay: 0.1 }}
           >
             The bin is full
           </motion.h1>
@@ -70,7 +70,7 @@ export default function BinFullPage() {
 
       <motion.div
         animate={{ opacity: 1, y: 0 }}
-        className="flex-1 flex flex-col px-12 pt-6 pb-10"
+        className="flex-1 flex flex-col justify-center px-12 pt-6 pb-10"
         initial={{ opacity: 0, y: 14 }}
         style={{ gap: 24 }}
         transition={{ duration: 0.35, delay: 0.15 }}

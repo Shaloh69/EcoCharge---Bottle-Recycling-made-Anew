@@ -27,8 +27,9 @@ Full, code-verified system documentation: [`docs/planning/09-system-analysis.md`
 
 ## Documentation map — start here, not with the code
 
-**All planning, status, and reference documents now live under [`docs/planning/`](docs/planning) in one numbered series** — consolidated 2026-08-12 from a previous scatter across the repo root and `docs/`, which had let three documents go stale independently while a more current one sat beside them. Only this file and `memory.md` remain at root. Read in this order:
+**All planning, status, and reference documents now live under [`docs/planning/`](docs/planning) in one numbered series** — consolidated 2026-08-12 from a previous scatter across the repo root and `docs/`, which had let three documents go stale independently while a more current one sat beside them. Only this file, `memory.md`, and `CLAUDE.md` (auto-loaded by Claude Code every session) remain at root. Read in this order:
 
+1. [`CLAUDE.md`](CLAUDE.md) — auto-loaded context: architecture, hard rules, deployment specifics. Read this first if you haven't already (Claude Code loads it automatically).
 1. [`docs/planning/00-start-here.md`](docs/planning/00-start-here.md) — the current kickoff/status prompt. Read this first.
 2. [`docs/planning/08-master-checklist.md`](docs/planning/08-master-checklist.md) — **the single source of truth for what is actually done.** Every other status claim in this repo defers to it.
 3. [`docs/planning/14-production-readiness.md`](docs/planning/14-production-readiness.md) — **what still has to be true before this runs in front of real users.** P0 blockers first; read this before planning a pilot.
@@ -39,7 +40,8 @@ Full, code-verified system documentation: [`docs/planning/09-system-analysis.md`
 7. [`docs/planning/06-must-have-app-features.md`](docs/planning/06-must-have-app-features.md) — the cross-surface feature bar every client app is held to.
 8. [`docs/planning/07-ai-detection-improvements.md`](docs/planning/07-ai-detection-improvements.md) — the AI detection pipeline explained, a diagnosed real-world detection issue, and a dataset-expansion plan.
 9. [`docs/planning/05-feature-build-checklist.md`](docs/planning/05-feature-build-checklist.md) — remaining testing/evidence work.
-10. [`memory.md`](memory.md) — the cross-session decision log. Read this before re-raising something that's already been decided.
+10. [`docs/planning/15-claude-code-playbook.md`](docs/planning/15-claude-code-playbook.md) — Claude Code practices, context-management gates, and prompt templates for working this repo, each grounded in a real incident.
+11. [`memory.md`](memory.md) — the cross-session decision log. Read this before re-raising something that's already been decided.
 
 Also present: [`docs/planning/10-paper-vs-repo-gap.md`](docs/planning/10-paper-vs-repo-gap.md) (thesis-paper-vs-repository gap analysis), [`docs/planning/12-self-hosting-guide.md`](docs/planning/12-self-hosting-guide.md) (from-scratch setup + model-training walkthrough), [`docs/planning/13-project-roadmap.md`](docs/planning/13-project-roadmap.md) (phase roadmap), and [`docs/evidence/`](docs/evidence) (thesis evidence pack).
 

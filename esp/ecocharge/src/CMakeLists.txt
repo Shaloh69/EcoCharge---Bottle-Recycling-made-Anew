@@ -6,25 +6,14 @@ idf_component_register(
         "sensor_monitor.c"
         "ultrasonic.c"
         "bottle_fsm.c"
-        "api_client.c"
-        "wifi_sta.c"
-        "web_server.c"
-        "wifi_ap.c"
-        "nvs_config.c"
-        "wifi_provision.c"
+        "host_link.c"
         "self_test.c"
-        "wifi_reset.c"
     INCLUDE_DIRS
         "."
         "../include"
     REQUIRES
         driver
         esp_adc
-        esp_http_client
-        esp_wifi
-        esp_event
-        esp_netif
-        lwip
         nvs_flash
         freertos
         log

@@ -78,7 +78,39 @@ export const auth = {
 };
 
 // ── kiosk session ────────────────────────────────────────────────────────────
+/** What a bottle earns and what a credit buys — see GET /api/kiosk/tariff. */
+export interface Tariff {
+  tiers: Array<{
+    label: string;
+    /** Null on the largest tier, which is an open-ended "and above". */
+    max_ml: number | null;
+    credits: number;
+  }>;
+  minutes_per_credit: number;
+  max_charging_seconds: number;
+}
+
 export const kioskApi = {
+  /**
+   * Credit tiers and minutes-per-credit, read live from server settings.
+   *
+   * Public (no token) because the Start Now screen shows these before the user
+   * has chosen guest-or-account. Never hardcode these numbers in the UI — an
+   * admin can change them at runtime.
+   */
+  tariff: () => req<Tariff>(`${API}/api/kiosk/tariff`),
+
+  /**
+   * Current state of all four charging ports.
+   *
+   * SSE (`openKioskSSE`) is the live channel, but it only pushes when the ESP32
+   * reports telemetry — so a page that opens between pushes would render an
+   * empty rail. Fetch this once on mount for the initial state, then let SSE
+   * take over.
+   */
+  ports: (kiosk_id: number) =>
+    req<PortStatus[]>(`${API}/api/kiosk/${kiosk_id}/ports`),
+
   startSession: (kiosk_id: number) =>
     req<{ id: number }>(`${API}/api/kiosk/sessions`, {
       method: "POST",
@@ -180,19 +212,37 @@ export async function detectBottle(
   return res.json();
 }
 
+// ── Port status ───────────────────────────────────────────────────────────────
+
+/**
+ * One charging port, as the server reports it.
+ *
+ * Shape matches `getPortStatus` in server/server_main/src/routes/kiosk.ts, which
+ * is the single producer for both the REST route and the SSE broadcast — so this
+ * type covers both. Four ports, always: the loop there is a hardcoded 1..4
+ * matching the real hardware. (The design deck shows six on some pages; the
+ * hardware wins — see 02-design-mandate.md §4.6.)
+ */
+export interface PortStatus {
+  port: number;
+  available: boolean;
+  relay_on: boolean;
+  voltage: number;
+  current: number;
+  watts: number;
+  /** Counts down to 0. Null when the port is free. */
+  remaining_seconds: number | null;
+  /** Counts up from session start. Null when the port is free. */
+  elapsed_seconds: number | null;
+  /** ISO timestamp the active session began. Null when the port is free. */
+  started_at: string | null;
+}
+
 // ── SSE event types ───────────────────────────────────────────────────────────
 export interface KioskSSEEvent {
   // port telemetry broadcast
   type?: "ports" | "bottleInBin";
-  ports?: Array<{
-    port: number;
-    available: boolean;
-    relay_on: boolean;
-    voltage: number;
-    current: number;
-    watts: number;
-    remaining_seconds: number | null;
-  }>;
+  ports?: PortStatus[];
   // bottle FSM fields
   bottleAtEntrance?: boolean;
   fsmState?: string;

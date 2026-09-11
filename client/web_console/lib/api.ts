@@ -274,11 +274,22 @@ export interface Analytics {
     gain_loss_php: number;
   }>;
 }
+/**
+ * One port as the device actually reports it.
+ *
+ * Field names corrected 2026-09-11: this declared `current_a`/`voltage_v`, but
+ * the firmware and the API have always used `current`/`voltage`, so every
+ * reading rendered as "—" no matter what the hardware sent. TypeScript could
+ * not catch it because the values arrive as untyped JSON from an SSE stream.
+ * `overcurrent` was missing entirely — the one signal that matters most for
+ * safety.
+ */
 export interface TelemetryPort {
   port: number;
-  current_a: number;
-  voltage_v: number;
+  current: number;
+  voltage: number;
   relay_on: boolean;
+  overcurrent?: boolean;
 }
 export interface KioskCommand {
   id: number;

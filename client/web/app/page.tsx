@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { AuroraBackground } from "@/components/aurora-background";
+import { FallingLeaves } from "@/components/falling-leaves";
 
 const LIFECYCLE = [
   {
@@ -44,7 +44,7 @@ export default function HomePage() {
   return (
     <>
       <section className="relative overflow-hidden border-b border-[var(--color-border)] px-6 pb-24 pt-20">
-        <AuroraBackground />
+        <FallingLeaves />
         <div className="relative mx-auto max-w-3xl text-center">
           <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-eco-green-200 bg-eco-green-50 px-3 py-1 text-xs font-semibold text-eco-green-700">
             <span aria-hidden>♻️</span> Reverse-vending, done properly

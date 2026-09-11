@@ -6,53 +6,47 @@
 #include "esp_log.h"
 #include "nvs_flash.h"
 
-#include "esp_netif.h"
-#include "esp_event.h"
-#include "esp_wifi.h"
 #include "config.h"
-#include "nvs_config.h"
 #include "conveyor_motor.h"
 #include "relay_control.h"
 #include "sensor_monitor.h"
 #include "ultrasonic.h"
 #include "bottle_fsm.h"
-#include "api_client.h"
-#include "wifi_sta.h"
-#include "wifi_ap.h"
-#include "wifi_reset.h"
-#include "wifi_provision.h"
-#include "web_server.h"
+#include "host_link.h"
 #include "self_test.h"
 
 // ============================================================================
 // EcoCharge Kiosk Controller — Main Application
 //
+// Rev 5.0.0 (2026-09-11) — WiFi removed entirely; the kiosk PC is the uplink.
+//
+// This board no longer has a radio, an IP stack, a web server, or any notion
+// of the backend's address. It talks to the kiosk PC over the USB console
+// (see host_link.c), and the PC forwards to the server. Two problems went away
+// together:
+//
+//   * The radio's power draw crashed this board at phy_init on the kiosk's USB
+//     hub — failed flash reads (`invalid magic number 0x0`,
+//     `IllegalInstruction` on 0xFF) while esptool read the same bytes back
+//     perfectly. ESP32-B, which never starts its radio, was rock solid on the
+//     identical hub.
+//   * The backend is behind a quick tunnel whose hostname rotates on every
+//     restart (eight times so far), and each rotation meant reflashing.
+//
 // Boot sequence
 // ─────────────
-//  1. NVS + peripherals initialised
-//  2. Safety task started (LED + relay timeouts)
-//  3. Check NVS for WiFi credentials
-//
-//  a) Credentials present  → sensor_task + bottle_fsm started immediately
-//                            STA WiFi connect → command_poll + telemetry tasks
-//                            LED: FAST (connecting) → SINGLE (WiFi only)
-//                                                  → SERVER (WiFi + server OK)
-//                                              or SLOW (WiFi failed)
-//
-//  b) No credentials       → self-test runs first (LED SOLID while testing)
-//                            LED FIVE for 5 s if any critical failure
-//                            sensor_task + bottle_fsm started after test
-//                            AP + captive-portal DNS + web server on /provision
-//                            LED TRIPLE (provisioning mode)
+//  1. NVS flash + peripherals initialised
+//  2. Self-test runs on EVERY boot (it used to be skipped whenever WiFi
+//     credentials existed, so the deployed path was the one never checked)
+//  3. bottle_fsm + sensor_task started
+//  4. host_link opened; command_poll + telemetry tasks started
 //
 // LED blink patterns (safety_task, 100 ms frame clock):
-//   FAST   · ·             200 ms cycle  — booting / WiFi connecting
-//   SLOW   █████·····      1000 ms cycle — WiFi failed / offline
-//   SINGLE ·─────────      1000 ms cycle — WiFi connected, server unreachable
-//   TRIPLE ··· ─────────   1200 ms cycle — provisioning AP mode active
+//   FAST   · ·             200 ms cycle  — booting
+//   SLOW   █████·····      1000 ms cycle — kiosk PC bridge not seen yet
 //   FIVE   ····· ───────── 2000 ms cycle — self-test critical failure
 //   SOLID  ─────────────── always on     — self-test in progress
-//   SERVER ···─────────    1000 ms cycle — WiFi + server connected ✓
+//   SERVER ···─────────    1000 ms cycle — bridge connected ✓
 // ============================================================================
 
 // ============================================================================
@@ -191,47 +185,17 @@ static volatile int s_server_ok = 0;
 // ---------------------------------------------------------------------------
 static void command_poll_task(void *arg)
 {
-    ESP_LOGI(LOG_TAG, "Command poll task started");
+    ESP_LOGI(LOG_TAG, "Command poll task started (host link)");
 
-    TickType_t last_health_ping = xTaskGetTickCount();
-    uint32_t   backoff_ms       = COMMAND_POLL_MS;
-    int        fail_streak      = 0;
-
+    // No backoff and no reachability state any more. The old version had to
+    // cope with a server that might be asleep, unreachable, or behind a
+    // rotated tunnel; a serial line is either there or it is not, and the
+    // kiosk PC owns every one of those concerns now.
     while (1) {
-        if (wifi_sta_is_connected()) {
-            // Periodic /health ping every 4 minutes to keep Render awake
-            TickType_t now = xTaskGetTickCount();
-            if ((now - last_health_ping) >= pdMS_TO_TICKS(HEALTH_PING_MS)) {
-                ESP_LOGI(LOG_TAG, "Health ping — keeping Render awake");
-                api_client_wake_server();
-                last_health_ping = xTaskGetTickCount();
-            }
-
-            esp_err_t ret = api_client_poll_commands();
-            if (ret == ESP_OK) {
-                s_server_ok  = 1;
-                s_led_mode   = LED_MODE_SERVER;
-                backoff_ms   = COMMAND_POLL_MS;  // reset backoff on success
-                fail_streak  = 0;
-            } else {
-                s_server_ok = 0;
-                s_led_mode  = LED_MODE_SLOW;
-                fail_streak++;
-                // Exponential backoff: 2 s → 4 → 8 → 16 → 30 s max
-                if (fail_streak > 1) {
-                    backoff_ms = backoff_ms * 2;
-                    if (backoff_ms > 30000) backoff_ms = 30000;
-                }
-                ESP_LOGW(LOG_TAG, "Server unreachable (streak=%d) — retry in %lu ms",
-                         fail_streak, (unsigned long)backoff_ms);
-            }
-        } else {
-            s_server_ok = 0;
-            s_led_mode  = LED_MODE_FAST;
-            backoff_ms  = COMMAND_POLL_MS;
-            fail_streak = 0;
-        }
-        vTaskDelay(pdMS_TO_TICKS(backoff_ms));
+        host_link_poll_commands();
+        s_server_ok = host_link_host_seen() ? 1 : 0;
+        s_led_mode  = s_server_ok ? LED_MODE_SERVER : LED_MODE_SLOW;
+        vTaskDelay(pdMS_TO_TICKS(COMMAND_POLL_MS));
     }
 }
 
@@ -241,11 +205,13 @@ static void command_poll_task(void *arg)
 // ---------------------------------------------------------------------------
 static void telemetry_task(void *arg)
 {
-    ESP_LOGI(LOG_TAG, "Telemetry task started");
+    ESP_LOGI(LOG_TAG, "Telemetry task started (host link)");
     while (1) {
-        if (wifi_sta_is_connected() && s_server_ok) {
-            api_client_post_telemetry();
-        }
+        // Always emit. There is no socket to exhaust and no server to
+        // overwhelm — if the bridge is not listening the line is simply
+        // dropped by the OS, and a serial monitor still shows live readings,
+        // which is genuinely useful at a bench.
+        host_link_send_telemetry();
         vTaskDelay(pdMS_TO_TICKS(TELEMETRY_POST_MS));
     }
 }
@@ -259,7 +225,10 @@ void app_main(void)
     printf("=================================================\n");
     printf("  EcoCharge Kiosk Controller v%s\n", FIRMWARE_VERSION);
     printf("  ESP32 — 4-Port Charging + Bottle FSM\n");
-    printf("  Backend: %s\n", RENDER_BASE_URL);
+    // No backend line: since rev 5.0.0 this board has no notion of the
+    // server's address. Printing one would be a lie, and a stale URL in a
+    // boot banner is exactly the sort of thing someone later trusts.
+    printf("  Uplink: USB serial -> kiosk PC bridge\n");
     printf("=================================================\n\n");
 
     // ── NVS flash init ───────────────────────────────────────────────────────
@@ -269,22 +238,14 @@ void app_main(void)
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
-    nvs_config_init();
+    // nvs_config is gone with rev 5.0.0 - everything it stored (WiFi credentials,
+    // backend host) belonged to the network stack. nvs_flash_init() above stays
+    // because ESP-IDF subsystems still expect an initialised NVS partition.
 
-    // ── Network stack — init exactly once, before any WiFi module ───────────
-    // Both netifs are created upfront so wifi_sta and wifi_ap can simply
-    // switch modes on the already-initialised driver without deinit/reinit.
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
-    // AP netif is NOT created here — only created in wifi_ap_init() when
-    // provisioning mode is actually entered.  Creating it upfront leaves a
-    // software-level netif (IP 192.168.4.1) that lwIP treats as a live route,
-    // causing DNS queries to route through the AP interface instead of STA.
-    {
-        wifi_init_config_t wifi_init_cfg = WIFI_INIT_CONFIG_DEFAULT();
-        ESP_ERROR_CHECK(esp_wifi_init(&wifi_init_cfg));
-    }
+    // No network stack. Rev 5.0.0 removed WiFi entirely: no netif, no event
+    // loop, no radio. That is the point — the radio's power draw was crashing
+    // this board at phy_init on the kiosk's USB hub, and the kiosk PC already
+    // owns connectivity and the backend URL.
 
     // ── Peripherals ──────────────────────────────────────────────────────────
     led_init();
@@ -292,111 +253,66 @@ void app_main(void)
 
     ESP_LOGI(LOG_TAG, "Initializing peripherals...");
     ESP_ERROR_CHECK(conveyor_init());
-    ESP_ERROR_CHECK(relay_init());
+    // sensor_init() MUST run before relay_init(): it installs the UART2 driver
+    // that relay_init() immediately writes its "all relays off" command to.
+    // Reversed (as it was until 2026-09-11), that write fails with
+    // `uart_write_bytes(): uart driver error` and the command never reaches
+    // ESP32-B — while the log still prints "all ports OFF". That silently
+    // defeats the exact case relay_init()'s own comment says it exists for: a
+    // warm restart of A while B keeps running and may still be holding a relay
+    // closed. Caught on real hardware by reading the boot log after a reflash.
     ESP_ERROR_CHECK(sensor_init());
+    ESP_ERROR_CHECK(relay_init());
     ESP_ERROR_CHECK(ultrasonic_init());
 
-    // WiFi reset button (hardware rev 3.0.0). Started BEFORE the boot-mode
-    // decision below on purpose: if stored credentials point at a network that
-    // no longer exists, the kiosk can sit in a long retry/AP-fallback cycle,
-    // and the button has to be responsive during exactly that window — it is
-    // the only field recovery path that does not require reflashing.
-    ESP_ERROR_CHECK(wifi_reset_button_init());
+    // The GPIO22 WiFi-reset button is gone with the rest of WiFi. It existed
+    // as the field recovery path when stored credentials pointed at a network
+    // that no longer existed; with no credentials and no radio there is
+    // nothing for it to reset. The pin is free again.
 
     // Safety task drives LED + relay watchdog from this point forward
     xTaskCreate(safety_task, "safety", SAFETY_TASK_STACK, NULL,
                 SAFETY_TASK_PRIORITY, NULL);
 
-    // ── Boot mode decision ───────────────────────────────────────────────────
-    if (nvs_config_has_wifi_creds()) {
-        // ====================================================================
-        // NORMAL MODE — STA WiFi + Render server polling
-        // ====================================================================
-        ESP_LOGI(LOG_TAG, "WiFi credentials found — normal mode");
+    // ── Single boot path ─────────────────────────────────────────────────────
+    //
+    // Rev 5.0.0 removed WiFi entirely, so the old two-mode boot (STA-with-creds
+    // vs AP-provisioning) collapsed into one. There is no network state to
+    // branch on: the kiosk PC is attached over USB or it is not, and either way
+    // this board runs the same way and reports the same telemetry.
+    //
+    // The self-test runs on every boot now rather than only in provisioning
+    // mode. It used to be skipped whenever credentials existed, which meant the
+    // deployed configuration was the one that never got checked.
+    s_led_mode = LED_MODE_SOLID;  // solid on = self-test in progress
 
-        // Start background tasks immediately in normal mode
-        bottle_fsm_start();
-        xTaskCreate(sensor_task, "sensor", SENSOR_TASK_STACK, NULL,
-                    SENSOR_TASK_PRIORITY, NULL);
+    selftest_results_t st;
+    esp_err_t st_ret = self_test_run(&st);
 
-        s_led_mode = LED_MODE_FAST;  // fast blink = connecting
-        ret = wifi_sta_connect();
-
-        if (ret != ESP_OK) {
-            ESP_LOGE(LOG_TAG, "WiFi failed — falling back to AP provisioning mode");
-            s_led_mode = LED_MODE_TRIPLE;  // ··· = provisioning AP active
-            relay_disable_all();
-
-            // Start AP so the user can reach the portal to reconfigure WiFi
-            ESP_ERROR_CHECK(wifi_ap_init());
-            ESP_ERROR_CHECK(wifi_provision_start());
-            ESP_ERROR_CHECK(web_server_start());
-
-            printf("\nWiFi connection failed — provisioning mode active.\n");
-            printf("  Connect to WiFi:  %s\n", WIFI_AP_SSID);
-            printf("  Password:         %s\n", WIFI_AP_PASSWORD);
-            printf("  Setup page:       http://%s/provision\n\n", AP_IP_ADDR);
-        } else {
-            ESP_LOGI(LOG_TAG, "WiFi connected — waking server then starting API tasks");
-
-            api_client_init();
-            // Block here until Render responds to /health (handles cold start).
-            // LED stays FAST (connecting) while waiting.
-            api_client_wake_server();
-
-            xTaskCreate(command_poll_task, "cmd_poll",  COMMAND_TASK_STACK,
-                        NULL, COMMAND_TASK_PRIORITY,   NULL);
-            xTaskCreate(telemetry_task,    "telemetry", TELEMETRY_TASK_STACK,
-                        NULL, TELEMETRY_TASK_PRIORITY, NULL);
-
-            web_server_start();
-            printf("\nEcoCharge controller ready.\n");
-            printf("Backend: %s\n", RENDER_BASE_URL);
-            printf("Kiosk ID: %d\n\n", KIOSK_ID);
-        }
-
+    if (st_ret != ESP_OK) {
+        ESP_LOGE(LOG_TAG, "%d critical failure(s) — continuing boot in 5 s", st.fail_count);
+        s_led_mode = LED_MODE_FIVE;
+        vTaskDelay(pdMS_TO_TICKS(5000));
     } else {
-        // ====================================================================
-        // PROVISIONING MODE — self-test → AP + captive portal
-        //
-        // sensor_task and bottle_fsm are NOT started before the self-test
-        // to avoid concurrent UART reads and motor commands during the test.
-        // ====================================================================
-        ESP_LOGI(LOG_TAG, "No WiFi credentials — running hardware self-test");
-
-        s_led_mode = LED_MODE_SOLID;  // solid on = self-test in progress
-
-        selftest_results_t st;
-        esp_err_t st_ret = self_test_run(&st);
-
-        if (st_ret != ESP_OK) {
-            // 5-blink alert for 5 seconds, then continue booting anyway
-            ESP_LOGE(LOG_TAG, "%d critical failure(s) — continuing boot in 5 s", st.fail_count);
-            s_led_mode = LED_MODE_FIVE;
-            vTaskDelay(pdMS_TO_TICKS(5000));
-        } else {
-            ESP_LOGI(LOG_TAG, "Self-test passed — continuing to provisioning");
-        }
-
-        // Start background tasks after self-test completes
-        bottle_fsm_start();
-        xTaskCreate(sensor_task, "sensor", SENSOR_TASK_STACK, NULL,
-                    SENSOR_TASK_PRIORITY, NULL);
-
-        // ··· triple-blink = provisioning AP mode active
-        s_led_mode = LED_MODE_TRIPLE;
-
-        ESP_LOGI(LOG_TAG, "Starting provisioning mode (AP + captive portal)");
-        ESP_ERROR_CHECK(wifi_ap_init());
-        ESP_ERROR_CHECK(wifi_provision_start());
-        ESP_ERROR_CHECK(web_server_start());
-
-        printf("\nProvisioning mode active.\n");
-        printf("  Connect to WiFi:  %s\n",         WIFI_AP_SSID);
-        printf("  Password:         %s\n",         WIFI_AP_PASSWORD);
-        printf("  Setup page:       http://%s/provision\n",   AP_IP_ADDR);
-        printf("  Self-test results:http://%s/api/selftest\n\n", AP_IP_ADDR);
+        ESP_LOGI(LOG_TAG, "Self-test passed");
     }
+
+    bottle_fsm_start();
+    xTaskCreate(sensor_task, "sensor", SENSOR_TASK_STACK, NULL,
+                SENSOR_TASK_PRIORITY, NULL);
+
+    ESP_ERROR_CHECK(host_link_init());
+    host_link_send_event("boot", "\"fw\":\"" FIRMWARE_VERSION "\"");
+
+    xTaskCreate(command_poll_task, "cmd_poll",  COMMAND_TASK_STACK,
+                NULL, COMMAND_TASK_PRIORITY,   NULL);
+    xTaskCreate(telemetry_task,    "telemetry", TELEMETRY_TASK_STACK,
+                NULL, TELEMETRY_TASK_PRIORITY, NULL);
+
+    printf("\nEcoCharge controller ready — host link over USB serial.\n");
+    printf("Kiosk ID: %d\n", KIOSK_ID);
+    printf("Commands in: %s{...}   Telemetry out: %s{...}\n\n",
+           HOSTLINK_RX_PREFIX, HOSTLINK_TX_PREFIX);
 
     // Keep FreeRTOS scheduler alive
     while (1) {

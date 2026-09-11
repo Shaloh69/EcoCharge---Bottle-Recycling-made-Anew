@@ -200,7 +200,11 @@ Same hard constraints as any animated background used elsewhere in this project,
 
 ### 4.6 The real premade designs — reviewed 2026-08-10, `EcoCharge.pdf` (80 pages, dropped at repo root)
 
-> **SCOPE REDUCED 2026-08-11, explicit user instruction: "Only use the PDF for the Character mascot as stated."** This section stays as a written record of what the deck contains, but **the deck is no longer the layout authority for the Kiosk** — only the mascot art is taken from it. Structure, composition, and page layout now come from independently researched external references (`docs/design-screenshots/README.md` lists them per surface, with links). The reason is the same one already applied to §3 and §6: a single premade deck driving every screen makes the product a re-skin of that deck rather than its own thing. The component *inventory* below is still a useful checklist of what a kiosk of this kind needs; treat it as that, not as a layout spec.
+> **SCOPE RESTORED 2026-09-11, explicit user instruction — this reverses the 2026-08-11 reduction below.** The user's words: *"These will need new templates follow the Ecocharge PDF as the baseline for the kiosk and add more layouts or design from other Templates online."* **The deck is the layout baseline for the Kiosk again**, with external template research (§4.5) supplying additional layouts on top of it rather than replacing it. Both halves matter: baseline *from* the deck, extra layouts *from* the external references. The §4.7 rework below is the first work done under this restored scope.
+>
+> **The 2026-08-11 reduction, kept for history because its reasoning is still worth weighing:** *"Only use the PDF for the Character mascot as stated."* The concern then was that a single premade deck driving every screen makes the product a re-skin of that deck rather than its own thing. That risk is real and hasn't vanished — the mitigation under the restored scope is the "add more layouts from other Templates online" half of the instruction, which is not optional. A screen that is a pixel-copy of a deck page, with nothing drawn from §4.5's references and no adaptation to the four-port hardware reality, is not what was asked for.
+>
+> **The deck contradicts the hardware, and the hardware wins.** Deck pages 16 and 28 show **six** stations ("Station 1" … "Station 6"); page 36 shows four. The real kiosk has **four** charging ports, and `getPortStatus` (`server/server_main/src/routes/kiosk.ts`) hardcodes a `1..4` loop. Build four. This is exactly the class of deck-vs-reality mismatch that already cost this project once (§4.6's own 1080×1920 measurement error, which shipped a 600px-capped shell).
 >
 > **Real correction to this section's own measurement, 2026-08-11:** it claims the deck is "1080×1920 portrait, confirmed from the PDF's own page geometry." Measured directly with PyMuPDF: 75 of 80 pages are 1080×1920, but pages 1, 13, 14 and 15 (the mascot attract screens) are **2732×1920 landscape**, and page 46 is 1080×1931. The portrait figure is right for the flow screens and wrong for the attract screens.
 >
@@ -254,6 +258,52 @@ Same hard constraints as any animated background used elsewhere in this project,
 **Real, unresolved issue found in the deck — flag clearly, don't ship silently:** several of the mascot/character illustrations in the deck (the idle/attract "Touch to Proceed" screens, the login-screen avatar) are anime-style fan art of existing licensed characters — one image carries an explicit **"© Genshin Impact"** credit visible in the file itself, and at least two others are stylistically consistent with the same source (miHoYo/HoYoverse's Genshin Impact character designs, redrawn in a chibi style). **This cannot ship as-is in a real public-facing product** — a thesis defense, a public GitHub repo, and a public kiosk display are all contexts where using someone else's copyrighted character art without a license is a real problem, not a style nitpick. Recommended path: treat these images as **mood/style reference only** — "a cute, chibi-proportioned nature spirit with a flower crown, green color story, holding a bottle" is a legitimate creative direction to carry forward — and either commission original character art in that spirit, or generate a demonstrably original character (different proportions, palette details, accessories) rather than a close copy. Don't silently swap in a different piece of fan art either; the underlying problem is the same regardless of which existing IP it's drawn from. This is now tracked as its own open item in `memory.md` and `docs/planning/08-master-checklist.md` — resolve before any mascot-bearing screen ships anywhere public.
 
 **Gaps — real screens this deck does not cover, still need original design work in the now-established language above:** the AI-scanning/camera capture screen (§4's "do not leave yet" `SCANNING` state), an explicit bottle-reject-with-reason screen, and the bin-full cutoff screen (§4.4). Design these following the palette/typography/shape language documented above, not as a stylistic departure — they're the same product, just states the deck's account/login-focused export didn't happen to include.
+
+---
+
+### 4.7 Kiosk entry + main page rework — specified 2026-09-11, user-directed
+
+**The change in one sentence: login stops being the front door, and the main page becomes a live view of the four sockets with two clear actions under it.**
+
+Today the flow is `/` (attract) → `/auth` (login/guest) → `/session` (a two-tile Charge/Credits mode select). The user's instruction replaces the middle and reshapes the third. Verified against the running code before writing this, per §0.
+
+#### 4.7.1 Start Now page — replaces login as the entry point
+
+- **Mostly informational.** This is the screen a person reads while deciding to engage at all, so it carries the explanation, not a credential prompt: what the machine does, what they get, what a bottle is worth, and the three-step promise (Scan → Deposit → Charge) that already exists on the attract screen.
+- **One dominant action: "Start Now."** Deck baseline: pages 1/7/19 ("Touch to Proceed") for the attract framing, page 13/33 ("Select your Preference") for the action language.
+- **Login is demoted, not deleted.** Registering/signing in still exists — the QR-to-register screen (deck pages 26, 43) and guest entry (pages 14/25/34) remain reachable — but they move *behind* Start Now rather than gating it. Guest is the default path; an account is an upgrade, not a toll gate.
+- **The guest pooled-credit disclosure (§4.4) still has to appear before the guest choice is committed**, wherever that choice now lives. Moving login later must not quietly drop it — that disclosure exists because a guest otherwise has no reason to assume registering later won't retroactively claim their credits.
+
+#### 4.7.2 Main page — four sockets visible, two actions
+
+- **All four sockets shown visually along the bottom of the screen**, always, as the persistent anchor of the page. Not a separate picker screen reached by navigation — the current `StationPicker` grid becomes a bottom-anchored rail. Deck baseline: pages 16/28/36's "Charging Outlet / Station N" grid, adapted from the deck's 6 to the hardware's **4** (§4.6 banner).
+- **Each slot card shows, live:** slot number, occupied/available state, and **for an occupied slot, how long it has been charging** (elapsed), plus time remaining. The user asked specifically for elapsed ("Time how long have they been charging etc"), which the API does not currently return — see §4.7.4.
+- **Two primary buttons: "Add to Credits" and "Charge Now."** Deck baseline: page 31/41, which already has exactly this pair in embryo (`Add To Credit` / `Use Credit` / `View Credit` with a `Current Credit: 00:05:00` readout).
+- **Credits balance is always visible** on this page, since both buttons are meaningless without it.
+
+#### 4.7.3 "Charge Now" — the full-slots path is a first-class state, not an error
+
+The behaviour the user specified, stated as a rule: **pressing Charge Now checks for an available slot first.**
+
+- **Slot available** → proceed to the existing charge flow (select slot → confirm → success, deck pages 16/18/30/38).
+- **No slot available** → **do not fail, and do not show a raw error.** Prompt the user that they can still bank credits now because the slots are currently full, and offer "Add to Credits" as the live next action. Wording should make the machine sound like it's still useful to them, in the same register as §4.4's bin-full copy ("Bin's full — thanks for recycling!"). Show *when* a slot is expected to free up if `remaining_seconds` is known for any occupied port — that turns a dead end into a wait with a number on it.
+- This is a **zero-dead-ends** requirement (§4/§4.1), not a nicety: "slots are full" is the single most likely real-world rejection at a four-port kiosk, and it currently has no screen at all.
+
+#### 4.7.4 What this needs from the backend — small, and mostly already there
+
+**`GET /api/kiosk/:id/ports` already returns** `port`, `available`, `relay_on`, `voltage`, `current`, `watts`, `remaining_seconds` — enough for occupancy, the full-slots check, and the countdown.
+
+**The one genuine gap: elapsed time is computed and then discarded.** `getPortStatus` (`server/server_main/src/routes/kiosk.ts`, ~line 48) calculates `elapsed` purely to derive `remaining_seconds`, then drops it. Expose `elapsed_seconds` (and ideally `started_at`) alongside it — the data is already in hand, no new query. Do this before building the slot cards, so the UI isn't written against a value it has to fake.
+
+**Live updates already exist:** `GET /api/kiosk/:id/sse` is the live channel; slot cards should consume it rather than polling, so an elapsed timer ticking on screen matches the one the server believes.
+
+#### 4.7.5 Mobile app gets the same treatment (§5)
+
+The user asked for this on Mobile too. The same three ideas port over: an informational entry rather than a login wall, a live four-socket view, and the credits/charge action pair with a graceful full-slots state. **Mobile is not a kiosk**, so the bottom-anchored socket rail is a starting point, not a mandate — it should follow Mobile's own navigation conventions (§5) and the recycling-app references in §4.5. The remote view of "are there free slots at the kiosk right now" is arguably *more* valuable on Mobile than on the kiosk itself, since it answers "is it worth walking over."
+
+#### 4.7.6 Templates — both halves of the instruction
+
+Per §4.6's restored banner: the **deck is the baseline** (pages 13, 16, 28, 31, 33, 36, 41 are the directly relevant ones for this rework), and **additional layouts come from external references** — §4.5's four Figma files, of which [Vending Machine Kiosk](https://www.figma.com/community/file/1400020290371430370/vending-machine-kiosk) (rewards/coupon flow) and [Recycling App | UI Design](https://www.figma.com/community/file/1165246885611208493/recycling-app-ui-design) (for the Mobile half) are the closest structural matches to a credits-plus-slots page. New template sourcing for the slot-card pattern specifically (live status tiles with elapsed timers) is still needed — the deck has no equivalent, since its station tiles are static selectors with no live state.
 
 ---
 

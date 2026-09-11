@@ -5,6 +5,7 @@
 #include "conveyor_motor.h"
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <string.h>
@@ -24,42 +25,51 @@ static bool               s_has_results = false;
 
 // ---------------------------------------------------------------------------
 // Test 1: sensor-node (ESP32-B) UART connection
-// Waits up to SELFTEST_SENSOR_WAIT_MS for a valid "<v>,<i>,<v>,<i>\n" line.
+// Polls sensor_monitor's own link state for up to SELFTEST_SENSOR_WAIT_MS.
 // sensor_init() has already installed the UART driver before we are called.
 // ---------------------------------------------------------------------------
 static bool _test_sensor_node(void)
 {
     ESP_LOGI(TAG, "  Waiting for ESP32-B data (up to %d ms)...", SELFTEST_SENSOR_WAIT_MS);
 
-    char    line[64];
-    int     pos          = 0;
-    int     remaining_ms = SELFTEST_SENSOR_WAIT_MS;
-    uint8_t ch;
+    // Ask sensor_monitor rather than parsing the UART here. This used to hand-roll
+    // its own read loop, and it was wrong in three separate ways — all found on
+    // real hardware 2026-09-11, on a link that was actually working:
+    //
+    //  1. It parsed "%d,%d,%d,%d" (four bare ints). B has sent
+    //     "T,<v1>,<i1>,...,<relaymask>,<ocmask>" — a 'T' prefix and ten numbers —
+    //     since rev 4.0.0, so the sscanf could never match and the test could
+    //     never pass. A duplicated copy of a wire format silently rotted while
+    //     sensor_monitor.c's real parser was kept up to date.
+    //  2. The timeout decremented a fixed 10 ms per byte, but uart_read_bytes()
+    //     returns immediately when data is already buffered. So the budget drained
+    //     in proportion to how much data arrived: **a healthy, chatty link timed
+    //     out FASTER than a dead one.** It reported failure after ~390 ms of a
+    //     nominal 3000 ms wait.
+    //  3. It consumed bytes straight off the UART, competing with the very parser
+    //     whose results the rest of the self-test then reads.
+    //
+    // Polling the shared accessor fixes all three and cannot drift from the wire
+    // format again, because there is only one parser now.
+    const int64_t deadline_us =
+        esp_timer_get_time() + (int64_t)SELFTEST_SENSOR_WAIT_MS * 1000;
 
-    while (remaining_ms > 0) {
-        int got = uart_read_bytes(SENSOR_UART_PORT, &ch, 1, pdMS_TO_TICKS(10));
-        remaining_ms -= 10;
-
-        if (got != 1) continue;
-
-        if (ch == '\n') {
-            line[pos] = '\0';
-            int a, b, c, d;
-            if (sscanf(line, "%d,%d,%d,%d", &a, &b, &c, &d) == 4) {
-                ESP_LOGI(TAG, "  Sensor node UART: SW3V=%d SW3I=%d SW4V=%d SW4I=%d  [PASS]",
-                         a, b, c, d);
-                return true;
-            }
-            pos = 0;  // bad line — reset and keep waiting
-        } else if (pos < (int)(sizeof(line) - 1)) {
-            line[pos++] = (char)ch;
-        } else {
-            pos = 0;  // overflow — discard
+    while (esp_timer_get_time() < deadline_us) {
+        sensor_sample_all();           // drains the UART through the real parser
+        if (sensor_link_is_up()) {
+            port_sensor_data_t p1 = {0}, p3 = {0};
+            sensor_get_port(1, &p1);
+            sensor_get_port(3, &p3);
+            ESP_LOGI(TAG, "  Sensor node UART: link up — P1 %.1fV/%.3fA  P3 %.1fV/%.3fA  [PASS]",
+                     p1.voltage_volts, p1.current_amps,
+                     p3.voltage_volts, p3.current_amps);
+            return true;
         }
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
 
     ESP_LOGW(TAG, "  Sensor node UART: no valid packet received  [WARNING]");
-    ESP_LOGW(TAG, "  SW3 & SW4 sensor data will read 0.00 until ESP32-B connects");
+    ESP_LOGW(TAG, "  All four ports' sensor data will read 0.00 until ESP32-B connects");
     return false;
 }
 

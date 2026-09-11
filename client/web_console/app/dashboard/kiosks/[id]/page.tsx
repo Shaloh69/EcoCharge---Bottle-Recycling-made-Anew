@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback, use } from "react";
 import { useRouter } from "next/navigation";
 import {
   Alert,
+  Badge,
   Button,
   Card,
   Center,
@@ -79,28 +80,40 @@ function PortCard({
             {on ? "CHARGING" : "IDLE"}
           </Text>
         </div>
-        <div
-          style={{
-            width: 10,
-            height: 10,
-            borderRadius: "50%",
-            background: on
-              ? "var(--mantine-color-voltTeal-6)"
-              : "var(--mantine-color-default-border)",
-          }}
-        />
+        <Group gap={6}>
+          {/* Overcurrent outranks everything else on this card. It is the one
+              reading that means "cut power now", so it gets an unmissable
+              badge rather than another small number in the grid below. */}
+          {data?.overcurrent && (
+            <Badge color="red" size="sm" variant="filled">
+              OVERCURRENT
+            </Badge>
+          )}
+          <div
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              background: data?.overcurrent
+                ? "var(--mantine-color-red-6)"
+                : on
+                  ? "var(--mantine-color-voltTeal-6)"
+                  : "var(--mantine-color-default-border)",
+            }}
+          />
+        </Group>
       </Group>
 
       {data && (
         <SimpleGrid cols={3} mb="sm" spacing={6}>
           {[
-            { label: "V", value: data.voltage_v?.toFixed(1) ?? "—" },
-            { label: "A", value: data.current_a?.toFixed(2) ?? "—" },
+            { label: "V", value: data.voltage?.toFixed(1) ?? "—" },
+            { label: "A", value: data.current?.toFixed(2) ?? "—" },
             {
               label: "W",
               value:
-                data.voltage_v && data.current_a
-                  ? (data.voltage_v * data.current_a).toFixed(1)
+                data.voltage && data.current
+                  ? (data.voltage * data.current).toFixed(1)
                   : "—",
             },
           ].map(({ label, value }) => (

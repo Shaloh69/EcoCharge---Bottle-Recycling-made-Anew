@@ -42,8 +42,8 @@ export default function SplashPage() {
       animate="animate"
       className="flex flex-col flex-1 relative overflow-hidden"
       initial="initial"
-      transition={{ staggerChildren: 0.09 }}
       style={{ background: "#FFFFFF" }}
+      transition={{ staggerChildren: 0.09 }}
     >
       {/* ── Hero band: solid deep forest green, fills the top ~62% ───────── */}
       <div
@@ -72,7 +72,11 @@ export default function SplashPage() {
           <div>
             <p
               className="font-extrabold leading-none"
-              style={{ color: "#FFFFFF", fontSize: 40, letterSpacing: "-0.02em" }}
+              style={{
+                color: "#FFFFFF",
+                fontSize: 40,
+                letterSpacing: "-0.02em",
+              }}
             >
               EcoCharge
             </p>
@@ -92,15 +96,15 @@ export default function SplashPage() {
         {/* Mascot + promise */}
         <div className="flex-1 flex flex-col items-center justify-center relative z-10 px-12">
           <motion.div
+            style={{ position: "relative" }}
             transition={{ duration: 0.5, type: "spring", bounce: 0.32 }}
             variants={item}
-            style={{ position: "relative" }}
           >
             <Image
+              priority
               alt="EcoCharge mascot holding a plastic bottle"
               className="select-none"
               height={520}
-              priority
               src="/mascot/attract-hero.png"
               style={{ height: "auto", width: "auto", maxHeight: 520 }}
               width={400}
@@ -109,8 +113,6 @@ export default function SplashPage() {
 
           <motion.h1
             className="font-extrabold text-center"
-            transition={{ duration: 0.3 }}
-            variants={item}
             style={{
               color: "#FFFFFF",
               fontSize: 78,
@@ -118,6 +120,8 @@ export default function SplashPage() {
               letterSpacing: "-0.03em",
               marginTop: 12,
             }}
+            transition={{ duration: 0.3 }}
+            variants={item}
           >
             Recycle. Charge.
           </motion.h1>
@@ -133,14 +137,14 @@ export default function SplashPage() {
       <div className="flex-1 flex flex-col justify-between px-12 pb-12 pt-4">
         <motion.p
           className="text-center"
-          transition={{ duration: 0.3 }}
-          variants={item}
           style={{
             color: "#3D5A49",
             fontSize: 27,
             lineHeight: 1.5,
             fontWeight: 500,
           }}
+          transition={{ duration: 0.3 }}
+          variants={item}
         >
           Drop a plastic bottle, earn credits,
           <br />
@@ -151,16 +155,20 @@ export default function SplashPage() {
             cards — same information, none of the banned tile grid. */}
         <motion.div
           className="flex items-center justify-center"
+          style={{ gap: 20 }}
           transition={{ duration: 0.3 }}
           variants={item}
-          style={{ gap: 20 }}
         >
           {[
             { n: "1", label: "Scan", icon: <Recycle size={24} /> },
             { n: "2", label: "Deposit", icon: null },
             { n: "3", label: "Charge", icon: <Zap size={24} /> },
           ].map((s, i) => (
-            <div key={s.label} className="flex items-center" style={{ gap: 20 }}>
+            <div
+              key={s.label}
+              className="flex items-center"
+              style={{ gap: 20 }}
+            >
               <div className="flex items-center" style={{ gap: 12 }}>
                 <span
                   className="flex items-center justify-center rounded-full font-extrabold"
@@ -215,7 +223,9 @@ export default function SplashPage() {
               gap: 18,
               boxShadow: "0 10px 30px rgba(15,122,61,0.28)",
             }}
-            onClick={() => router.push("/auth")}
+            // Goes to /start (informational), not /auth — login stopped being
+            // the front door on 2026-09-11 (02-design-mandate.md §4.7.1).
+            onClick={() => router.push("/start")}
           >
             Touch to Start
             <ArrowRight size={40} strokeWidth={3} />

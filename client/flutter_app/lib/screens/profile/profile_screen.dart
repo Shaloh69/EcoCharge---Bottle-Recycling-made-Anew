@@ -151,10 +151,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         final isLast = e.key == menuItems.length - 1;
                         return Column(children: [
                           ListTile(
-                            leading: Text(item['icon']! as String, style: const TextStyle(fontSize: 22)),
-                            title: Text(item['label']! as String, style: const TextStyle(fontSize: 15)),
+                            leading: Text(item['icon']!, style: const TextStyle(fontSize: 22)),
+                            title: Text(item['label']!, style: const TextStyle(fontSize: 15)),
                             trailing: const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
-                            onTap: item['route'] != null ? () => context.go(item['route']! as String) : null,
+                            onTap: item['route'] != null ? () => context.go(item['route']!) : null,
                           ),
                           if (!isLast) const Divider(height: 1, indent: 56),
                         ]);
