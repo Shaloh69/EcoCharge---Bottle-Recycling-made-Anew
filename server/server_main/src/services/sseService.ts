@@ -90,6 +90,27 @@ export class EventChannel {
 }
 
 export const adminEvents = new EventChannel();
+
+/**
+ * One channel per kiosk, used only to WAKE a waiting device poll.
+ *
+ * The kiosk bridge used to ask for commands every 2 s, so pressing Activate in
+ * the console waited up to 2 s before the relay even heard about it. Now the
+ * bridge holds one request open and this releases it the instant a command is
+ * queued: faster AND far fewer requests. The payload is irrelevant - the
+ * bridge re-reads the real queue from the database when it wakes.
+ */
+const deviceWake = new Map<string, EventChannel>();
+
+export function deviceWakeChannel(kioskId: number | string): EventChannel {
+  const key = String(kioskId);
+  let ch = deviceWake.get(key);
+  if (!ch) {
+    ch = new EventChannel();
+    deviceWake.set(key, ch);
+  }
+  return ch;
+}
 const kioskEventChannels = new Map<string, EventChannel>();
 
 export function kioskEvents(kioskId: string): EventChannel {

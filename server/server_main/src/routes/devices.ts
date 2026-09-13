@@ -7,7 +7,11 @@ import {
   ackCommand,
   queueCommand,
 } from "../services/commandService";
-import { broadcastToAdmin, broadcastToKiosk } from "../services/sseService";
+import {
+  broadcastToAdmin,
+  broadcastToKiosk,
+  deviceWakeChannel,
+} from "../services/sseService";
 import { getPortStatus } from "./kiosk";
 import { awardCredits } from "../services/creditService";
 import { getSettings } from "../services/settingsService";
@@ -23,6 +27,12 @@ import { DeviceRequest } from "../types";
 
 const router = Router();
 router.use(requireDeviceKey);
+
+// Telemetry arrives every ~2 s (ESP32-A rev 5.2.1) so the console updates
+// quickly; rows are still written at this interval so history stays readable
+// and the table does not grow 2.5x for no analytical gain.
+const TELEMETRY_STORE_MS = 5000;
+const lastStoredAt = new Map<number, number>();
 
 async function touchKiosk(kioskId: number) {
   return prisma.kiosk.update({
@@ -40,7 +50,24 @@ router.get(
 
       await touchKiosk(kioskId);
 
-      const commands = await getPendingCommands(kioskId);
+      let commands = await getPendingCommands(kioskId);
+
+      // ?wait=<seconds> turns this into a long poll: hold the request open
+      // until a command is queued, rather than answering "nothing" every 2 s.
+      // Capped at 25 s, well inside Cloudflare's limit and the bridge's own
+      // read timeout. The bridge falls back to plain polling if it omits this.
+      const waitParam = Number.parseFloat(String(req.query.wait ?? "0"));
+      const waitMs = Math.min(Math.max(waitParam, 0), 25) * 1000;
+      if (commands.length === 0 && waitMs > 0) {
+        await deviceWakeChannel(kioskId).wait(
+          deviceWakeChannel(kioskId).seq,
+          (cleanup) => req.on("close", cleanup),
+          waitMs,
+        );
+        if (res.writableEnded || req.destroyed) return;
+        commands = await getPendingCommands(kioskId);
+      }
+
       if (commands.length > 0) {
         log.device(
           `kiosk #${kioskId} poll — ${commands.length} pending command(s): ${commands.map((c) => c.commandType).join(", ")}`,
@@ -162,13 +189,20 @@ router.post(
 
       await touchKiosk(kioskId);
 
-      await prisma.deviceTelemetry.create({
-        data: {
-          kioskId,
-          portData: JSON.stringify(ports),
-          binLevel: bin_level ?? null,
-        },
-      });
+      // Store at most one row per TELEMETRY_STORE_MS per kiosk, but broadcast
+      // every frame. The board reports faster than before so the console feels
+      // live; the database does not need five times the rows to achieve that.
+      const lastStored = lastStoredAt.get(kioskId) ?? 0;
+      if (Date.now() - lastStored >= TELEMETRY_STORE_MS) {
+        lastStoredAt.set(kioskId, Date.now());
+        await prisma.deviceTelemetry.create({
+          data: {
+            kioskId,
+            portData: JSON.stringify(ports),
+            binLevel: bin_level ?? null,
+          },
+        });
+      }
 
       const activePorts = ports.filter((p) => p.relay_on).length;
       log.device(

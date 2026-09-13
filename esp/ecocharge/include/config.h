@@ -42,7 +42,7 @@
 // System Identity
 // ----------------------------------------------------------------------------
 #define LOG_TAG             "ECOCHARGE"
-#define FIRMWARE_VERSION    "5.2.0"
+#define FIRMWARE_VERSION    "5.2.1"
 
 // ----------------------------------------------------------------------------
 // Conveyor Motor — L298N H-Bridge Driver
@@ -234,7 +234,11 @@
 // Polling intervals
 // ----------------------------------------------------------------------------
 #define COMMAND_POLL_MS      2000
-#define TELEMETRY_POST_MS    5000
+// 2 s, not 5: this is what the admin console's port cards wait on, and at 5 s
+// a relay switching felt slow to a person standing at the kiosk. The API
+// stores at most one row per 5 s regardless (routes/devices.ts), so the
+// database does not grow because the UI got quicker.
+#define TELEMETRY_POST_MS    2000
 #define SENSOR_SAMPLE_MS     500
 #define HEALTH_PING_MS       240000  // ping /health every 4 min to keep Render awake
 

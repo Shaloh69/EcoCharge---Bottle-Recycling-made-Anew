@@ -74,6 +74,14 @@ four, then whatever specific phase or doc the current task actually touches.
   now runs with `--port auto`: it probes each port for the `EC>` prefix that
   only A emits, and re-detects after 60 s of silence. Identify a board by what
   it SAYS (`EC>` = A, `ECOCHARGE-B:` = B), never by its port number.
+- **Only ever ONE bridge process.** Two of them fight over the same COM port:
+  each re-detects after 60 s of silence and steals the port back, so telemetry
+  arrives in ~15 s bursts with minute-long gaps and *no error anywhere*. Seen
+  for real 2026-09-13 when a task restart left the old python process alive.
+  The bridge now claims `127.0.0.1:49677` at startup and exits if it is taken.
+  **Do not diagnose this with process lists**: the bridge runs as SYSTEM, so a
+  non-elevated `Win32_Process` query returns an empty CommandLine and silently
+  matches nothing - it reported "0 bridge processes" while one was running.
 - **Load policy and the overcurrent trip are separate layers** (user,
   2026-09-13). The trip (ESP32-B, 15 A RMS) is wiring protection. The
   "phones, power banks, laptops only" policy and energy-based credit use live

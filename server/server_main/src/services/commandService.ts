@@ -1,4 +1,5 @@
 import prisma from "../prisma";
+import { deviceWakeChannel } from "./sseService";
 
 const COMMAND_TTL_MS = 5 * 60 * 1000; // 5 minutes — commands older than this are expired
 
@@ -7,13 +8,19 @@ export async function queueCommand(
   commandType: string,
   payload?: object,
 ) {
-  return prisma.deviceCommand.create({
+  const cmd = await prisma.deviceCommand.create({
     data: {
       kioskId,
       commandType,
       payload: payload ? JSON.stringify(payload) : null,
     },
   });
+
+  // Release the device's waiting long-poll immediately, so a relay reacts in
+  // milliseconds instead of on the next fixed poll.
+  deviceWakeChannel(kioskId).push({ id: cmd.id, type: commandType });
+
+  return cmd;
 }
 
 export async function getPendingCommands(kioskId: number) {

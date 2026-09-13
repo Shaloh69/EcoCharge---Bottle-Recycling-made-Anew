@@ -58,6 +58,7 @@ function PortCard({
   port,
   data,
   status,
+  pending,
   onActivate,
   onDeactivate,
   busy,
@@ -65,6 +66,8 @@ function PortCard({
   port: number;
   data?: TelemetryPort;
   status?: PortStatus;
+  /** A command is out but the board has not reported the new state yet. */
+  pending?: "on" | "off";
   onActivate: (port: number, duration: number) => void;
   onDeactivate: (port: number) => void;
   busy: boolean;
@@ -84,8 +87,21 @@ function PortCard({
           <Text fw={700} size="sm">
             Port {port}
           </Text>
-          <Text c={on ? "voltTeal" : "dimmed"} mt={2} size="10px">
-            {on ? "CHARGING" : "IDLE"}
+          {/* The relay switches in milliseconds, but its new state only
+              becomes visible on the next telemetry frame. Saying "switching"
+              immediately is honest and stops the button feeling dead. */}
+          <Text
+            c={pending ? "warningAmber" : on ? "voltTeal" : "dimmed"}
+            mt={2}
+            size="10px"
+          >
+            {pending === "on"
+              ? "SWITCHING ON…"
+              : pending === "off"
+                ? "SWITCHING OFF…"
+                : on
+                  ? "CHARGING"
+                  : "IDLE"}
           </Text>
         </div>
         <Group gap={6}>
@@ -241,6 +257,8 @@ export default function KioskDetailPage({
   );
   const [ports, setPorts] = useState<TelemetryPort[]>([]);
   const [portStatus, setPortStatus] = useState<PortStatus[]>([]);
+  // port -> the state we asked for, cleared when telemetry confirms it.
+  const [pending, setPending] = useState<Record<number, "on" | "off">>({});
   const [binLevel, setBinLevel] = useState(0);
   const [fsmState, setFsmState] = useState<string>("—");
   const [bottleAtEntrance, setBottleAtEntrance] = useState(false);
@@ -289,7 +307,22 @@ export default function KioskDetailPage({
           });
         }
         if (ev.type === "telemetry" && ev.kioskId === kioskId) {
-          if (ev.portData) setPorts(ev.portData);
+          if (ev.portData) {
+            setPorts(ev.portData);
+            // Clear "switching" once the board reports the state we asked for.
+            setPending((prev) => {
+              const next = { ...prev };
+              let changed = false;
+              for (const p of ev.portData ?? []) {
+                const want = next[p.port];
+                if (want && p.relay_on === (want === "on")) {
+                  delete next[p.port];
+                  changed = true;
+                }
+              }
+              return changed ? next : prev;
+            });
+          }
           if (ev.portStatus) setPortStatus(ev.portStatus);
           if (typeof ev.binLevel === "number") setBinLevel(ev.binLevel);
           if (ev.fsmState) setFsmState(ev.fsmState);
@@ -511,11 +544,16 @@ export default function KioskDetailPage({
               busy={busy}
               data={ports.find((p) => p.port === port)}
               port={port}
+              pending={pending[port]}
               status={portStatus.find((p) => p.port === port)}
-              onActivate={(p, dur) =>
-                send("activate_port", { port: p, duration_seconds: dur })
-              }
-              onDeactivate={(p) => send("deactivate_port", { port: p })}
+              onActivate={(p, dur) => {
+                setPending((s) => ({ ...s, [p]: "on" }));
+                send("activate_port", { port: p, duration_seconds: dur });
+              }}
+              onDeactivate={(p) => {
+                setPending((s) => ({ ...s, [p]: "off" }));
+                send("deactivate_port", { port: p });
+              }}
             />
           ))}
         </SimpleGrid>

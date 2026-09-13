@@ -41,6 +41,7 @@ Usage
 import argparse
 import os
 import json
+import socket
 import sys
 import threading
 import time
@@ -68,6 +69,34 @@ PROBE_SECONDS = 5.0
 # Silence this long on an open port means we are listening to the wrong board
 # (or the right one has stopped), so re-detect rather than sit there quietly.
 SILENCE_SECONDS = 60.0
+# Seconds the API may hold a command poll open before answering "nothing".
+COMMAND_WAIT_S = 20
+
+# Single-instance guard. Two bridges are worse than none: each opens the same
+# COM port, and when one loses the handle it re-detects after 60 s of silence
+# and steals the port back from the other. Telemetry then arrives in ~15 s
+# bursts separated by minute-long gaps, with no error logged anywhere -
+# observed for real on 2026-09-13 after a task restart left the previous
+# python process alive. A bound socket is the check that cannot be fooled:
+# process enumeration lies here, because the bridge runs as SYSTEM and a
+# non-elevated query cannot even read its command line.
+SINGLE_INSTANCE_PORT = 49677
+_instance_lock = None
+
+
+def claim_single_instance():
+    """Return True if this process is the only bridge, False if one is running."""
+    global _instance_lock
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        # No SO_REUSEADDR on purpose: the point is to FAIL when taken.
+        sock.bind(("127.0.0.1", SINGLE_INSTANCE_PORT))
+        sock.listen(1)
+    except OSError:
+        sock.close()
+        return False
+    _instance_lock = sock          # held for the life of the process
+    return True
 
 
 # Scheduled Tasks discard stdout, so a bridge that only printed would be
@@ -90,7 +119,7 @@ def log(level, msg):
 
 class Bridge:
     def __init__(self, port, api, kiosk_id, api_key=None, baud=115200,
-                 dry_run=False, command_poll_s=2.0):
+                 dry_run=False, command_poll_s=0.2):
         self.port_name = port
         self.api = api.rstrip("/")
         self.kiosk_id = kiosk_id
@@ -269,8 +298,14 @@ class Bridge:
         try:
             # GET /api/devices/commands -- no kiosk id in the path; the API key
             # identifies the kiosk (routes/devices.ts reads req.kiosk.id).
+            # Long poll: the API holds this open until a command is queued,
+            # so a relay reacts in milliseconds instead of waiting out a fixed
+            # interval. Read timeout must exceed the server's hold, or every
+            # quiet period would look like a network failure.
             r = requests.get(f"{self.api}/api/devices/commands",
-                             headers=self._headers, timeout=10)
+                             params={"wait": COMMAND_WAIT_S},
+                             headers=self._headers,
+                             timeout=COMMAND_WAIT_S + 10)
             if r.status_code == 401:
                 log("ERROR", "commands poll 401 -- device API key missing or wrong")
                 self.counts["errors"] += 1
@@ -406,6 +441,9 @@ class Bridge:
                     if self.send_command(obj):
                         self.counts["commands"] += 1
                         self.ack_command(cmd.get("id"))
+            # Barely a pause: the request itself blocks for up to
+            # COMMAND_WAIT_S, so this only avoids a hot loop when the API is
+            # answering instantly (an error, or a burst of commands).
             self.stop.wait(self.command_poll_s)
 
     def stats_loop(self):
@@ -456,6 +494,12 @@ def main():
     ap.add_argument("--dry-run", action="store_true",
                     help="read and print, never POST -- for first bring-up")
     args = ap.parse_args()
+
+    if not claim_single_instance():
+        log("ERROR", "another bridge instance is already running -- exiting. "
+                     "Two bridges fight over the same COM port and telemetry "
+                     "arrives in bursts with gaps.")
+        sys.exit(0)   # not a failure: the other instance is doing the job
 
     api = (args.api or os.environ.get("ECOCHARGE_API_URL", "")).strip()
     if not api:
