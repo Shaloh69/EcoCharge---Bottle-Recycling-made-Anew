@@ -47,6 +47,7 @@ static float _mv_to_volts(int vrms_mv)
     return ((float)vrms_mv / 1000.0f) * VOLTAGE_SCALE;
 }
 
+/** Both the in-phase and quadrature products convert the same way. */
 static float _mv2_to_watts(int p_mv2)
 {
     return ((float)p_mv2 / 1.0e6f) * VOLTAGE_SCALE / CURRENT_SENSOR_SENSITIVITY;
@@ -93,9 +94,9 @@ esp_err_t sensor_init(void)
  * building up if this task is ever starved — stale readings are worse than
  * dropped ones for a live power display.
  */
-static bool _read_telemetry(int *v, int *i, int *pw, int *relaymask, int *ocmask)
+static bool _read_telemetry(int *v, int *i, int *pw, int *qw, int *relaymask, int *ocmask)
 {
-    static char buf[220];
+    static char buf[280];
     static int  pos = 0;
 
     uint8_t ch;
@@ -106,27 +107,29 @@ static bool _read_telemetry(int *v, int *i, int *pw, int *relaymask, int *ocmask
             buf[pos] = '\0';
             pos = 0;
 
-            int a[12], rm, om;
-            if (strncmp(buf, "T2,", 3) == 0 &&
-                sscanf(buf, "T2,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
-                       &a[0], &a[1], &a[2], &a[3], &a[4], &a[5],
-                       &a[6], &a[7], &a[8], &a[9], &a[10], &a[11],
-                       &rm, &om) == 14) {
+            int a[16], rm, om;
+            if (strncmp(buf, "T3,", 3) == 0 &&
+                sscanf(buf, "T3,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+                       &a[0], &a[1], &a[2], &a[3], &a[4], &a[5], &a[6], &a[7],
+                       &a[8], &a[9], &a[10], &a[11], &a[12], &a[13], &a[14],
+                       &a[15], &rm, &om) == 18) {
                 for (int k = 0; k < 4; k++) {
-                    v[k]  = a[k * 3];
-                    i[k]  = a[k * 3 + 1];
-                    pw[k] = a[k * 3 + 2];
+                    v[k]  = a[k * 4];
+                    i[k]  = a[k * 4 + 1];
+                    pw[k] = a[k * 4 + 2];
+                    qw[k] = a[k * 4 + 3];
                 }
                 *relaymask = rm;
                 *ocmask    = om;
                 got = true;
-            } else if (strncmp(buf, "T,", 2) == 0 && !s_legacy_warned) {
+            } else if ((strncmp(buf, "T,", 2) == 0 || strncmp(buf, "T2,", 3) == 0) &&
+                       !s_legacy_warned) {
                 // Rev 4 B firmware: instantaneous counts, not RMS. Refuse it
                 // rather than convert it, because the old numbers look like
                 // plausible volts and amps while meaning nothing on AC.
                 s_legacy_warned = true;
-                ESP_LOGE(LOG_TAG, "ESP32-B is running pre-RMS firmware (rev 4 'T,' frames). "
-                                  "Readings ignored - reflash ESP32-B to rev 5.0.0.");
+                ESP_LOGE(LOG_TAG, "ESP32-B is running older firmware (pre-'T3,' frames). "
+                                  "Readings ignored - reflash BOTH boards to rev 5.1.0.");
             }
         } else if (pos < (int)(sizeof(buf) - 1)) {
             buf[pos++] = (char)ch;
@@ -139,13 +142,14 @@ static bool _read_telemetry(int *v, int *i, int *pw, int *relaymask, int *ocmask
 
 void sensor_sample_all(void)
 {
-    int v[4], i[4], pw[4], relaymask = 0, ocmask = 0;
+    int v[4], i[4], pw[4], qw[4], relaymask = 0, ocmask = 0;
 
-    if (_read_telemetry(v, i, pw, &relaymask, &ocmask)) {
+    if (_read_telemetry(v, i, pw, qw, &relaymask, &ocmask)) {
         for (int k = 0; k < NUM_CHARGING_PORTS; k++) {
             s_data[k].voltage_volts = _mv_to_volts(v[k]);
             s_data[k].current_amps  = _mv_to_amps(i[k]);
             s_data[k].power_watts   = _mv2_to_watts(pw[k]);
+            s_data[k].power_var     = _mv2_to_watts(qw[k]);
             s_data[k].relay_on      = (relaymask >> k) & 1;
             s_data[k].overcurrent   = (ocmask    >> k) & 1;
             s_relay_reported[k]     = s_data[k].relay_on;
@@ -171,6 +175,7 @@ void sensor_sample_all(void)
             s_data[k].current_amps  = 0.0f;
             s_data[k].voltage_volts = 0.0f;
             s_data[k].power_watts   = 0.0f;
+            s_data[k].power_var     = 0.0f;
             s_relay_reported[k]     = -1;
         }
     }

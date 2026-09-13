@@ -174,11 +174,12 @@ void host_link_send_telemetry(void)
         // voltage x current, which overstates a phone charger's draw by ~2x
         // at its typical power factor of ~0.5.
         printf("{\"port\":%d,\"current\":%.3f,\"voltage\":%.1f,\"watts\":%.1f,"
-               "\"relay_on\":%s,\"overcurrent\":%s}%s",
+               "\"watts_q\":%.1f,\"relay_on\":%s,\"overcurrent\":%s}%s",
                i + 1,
                d.current_amps,
                d.voltage_volts,
                d.power_watts,
+               d.power_var,
                d.relay_on    ? "true" : "false",
                d.overcurrent ? "true" : "false",
                (i < NUM_CHARGING_PORTS - 1) ? "," : "");

@@ -307,6 +307,8 @@ export interface TelemetryPort {
   watts?: number;
   relay_on: boolean;
   overcurrent?: boolean;
+  /** Current is flowing although the relay is open: contacts may be welded. */
+  welded_relay_suspected?: boolean;
 }
 
 /**

@@ -25,11 +25,11 @@
 // Protocol (ASCII, newline-terminated):
 //
 //   B -> A, once per measurement sweep (~150-200 ms):
-//     "T2,<v1>,<i1>,<p1>,<v2>,<i2>,<p2>,<v3>,<i3>,<p3>,<v4>,<i4>,<p4>,<relaymask>,<ocmask>\n"
+//     "T3,<v1>,<i1>,<p1>,<q1>,...,<v4>,<i4>,<p4>,<q4>,<relaymask>,<ocmask>\n"
 //        v = RMS of the voltage sensor's AC signal at the ADC pin, millivolts
 //        i = RMS of the current sensor's AC signal at the ADC pin, millivolts
-//        p = mean(v x i) of the two AC signals, millivolts squared (signed) —
-//            REAL power before calibration, not V x I
+//        p = mean(v x i), millivolts squared (signed) — the IN-PHASE product
+//        q = mean(v delayed a quarter cycle x i) — the QUADRATURE product
 //        two bitmasks, bit0=port1..bit3=port4.
 //
 //   A -> B:
@@ -56,6 +56,22 @@
 // Each port is now sampled continuously over two full mains cycles, with the
 // DC bias measured from the same window (so sensor offset drift cancels), and
 // the trip acts on RMS current.
+//
+// REVISION 5.1.0 (2026-09-13) — QUADRATURE. Measured on real hardware with a
+// resistive load (a soldering iron, which must read power factor 1.0): all
+// three wired ports reported real power at -0.48 to -0.61 of volts x amps.
+// Consistent across ports, so it is a systematic sensor characteristic, not
+// per-port wiring: the current sensors are all fitted the same way round
+// (a sign flip) and the ZMPT101B's filter network lags the voltage by tens of
+// degrees on top of that.
+//
+// A single fudge factor cannot fix this, because phone chargers draw current
+// out of phase by their OWN amount and a scalar would corrupt that. So the
+// frame now carries both the in-phase product (p) and the quadrature product
+// (q, voltage delayed by a quarter cycle). The server rotates the pair by a
+// per-port angle from settings, which cancels a fixed sensor phase error while
+// leaving each device's real power factor intact — and recalibrating never
+// needs a reflash.
 // ============================================================================
 
 #include <math.h>
@@ -71,7 +87,7 @@
 #include "esp_timer.h"
 
 #define TAG "ECOCHARGE-B"
-#define FIRMWARE_VERSION "5.0.0"
+#define FIRMWARE_VERSION "5.1.0"
 
 // ── UART link to ESP32-A ────────────────────────────────────────────────────
 //     ESP32-B GPIO17 (TX) ---> ESP32-A GPIO17 (RX)
@@ -132,7 +148,8 @@ static adc_oneshot_unit_handle_t s_adc1, s_adc2;
 typedef struct {
     int  vrms_mv;   // RMS of the voltage signal's AC component at the pin
     int  irms_mv;   // RMS of the current signal's AC component at the pin
-    int  p_mv2;     // mean of (v_ac x i_ac): real power, uncalibrated
+    int  p_mv2;     // mean of (v_ac x i_ac): IN-PHASE product, uncalibrated
+    int  q_mv2;     // mean of (v_ac delayed 90 deg x i_ac): QUADRATURE product
     // DC bias of each channel. Diagnostic only, never sent to A - but it is
     // the one number that separates "sensor present and powered" from "sensor
     // unpowered or disconnected": a powered ACS712/ZMPT idles at mid-rail
@@ -207,6 +224,10 @@ static void relays_init(void)
 static bool measure_port(adc_oneshot_unit_handle_t unit, adc_channel_t vch,
                          adc_channel_t ich, ac_reading_t *out)
 {
+    // Samples are kept so the quadrature product can be formed after the fact:
+    // a quarter cycle is n/8 samples, and n is only known once the window ends.
+    // int16 is enough for 12-bit counts and halves the memory.
+    static int16_t vs[RMS_MAX_SAMPLES], is[RMS_MAX_SAMPLES];
     int64_t sv = 0, si = 0, svv = 0, sii = 0, svi = 0;
     int     n = 0;
     bool    clipped = false;
@@ -217,12 +238,16 @@ static bool measure_port(adc_oneshot_unit_handle_t unit, adc_channel_t vch,
         if (adc_oneshot_read(unit, vch, &v) != ESP_OK) return false;
         if (adc_oneshot_read(unit, ich, &i) != ESP_OK) return false;
         if (i <= ADC_CLIP_LOW || i >= ADC_CLIP_HIGH) clipped = true;
+        vs[n] = (int16_t)v;
+        is[n] = (int16_t)i;
         sv  += v;       si  += i;
         svv += (int64_t)v * v;
         sii += (int64_t)i * i;
         svi += (int64_t)v * i;
         n++;
     }
+    // A quarter cycle must be at least one whole sample, so the window needs
+    // 8 samples per two cycles before quadrature means anything.
     if (n < RMS_MIN_SAMPLES) return false;
 
     // Variance / covariance of the AC components. double, not float: the
@@ -234,9 +259,21 @@ static bool measure_port(adc_oneshot_unit_handle_t unit, adc_channel_t vch,
     if (var_v < 0) var_v = 0;   // rounding only; variance cannot be negative
     if (var_i < 0) var_i = 0;
 
+    // Quadrature: the same product, but against the voltage from a quarter
+    // cycle earlier. The window is exactly two cycles, so that is n/8 samples.
+    const int lag = n / 8;
+    double cov_q = 0.0;
+    if (lag > 0) {
+        int64_t svqi = 0;
+        for (int k = lag; k < n; k++) svqi += (int64_t)vs[k - lag] * is[k];
+        const int m = n - lag;
+        cov_q = (double)svqi / m - mv * mi;
+    }
+
     const double mv_per_count = ADC_FULL_MV / ADC_MAX_COUNT;
     out->vrms_mv = (int)lround(sqrt(var_v) * mv_per_count);
     out->irms_mv = (int)lround(sqrt(var_i) * mv_per_count);
+    out->q_mv2   = (int)lround(cov_q * mv_per_count * mv_per_count);
     out->vbias_mv = (int)lround(mv * mv_per_count);
     out->ibias_mv = (int)lround(mi * mv_per_count);
     out->p_mv2   = (int)lround(cov * mv_per_count * mv_per_count);
@@ -418,7 +455,7 @@ void app_main(void)
     const adc_channel_t vch[NUM_PORTS] = { ADC1_CH[0], ADC1_CH[2], ADC2_CH[0], ADC2_CH[2] };
     const adc_channel_t ich[NUM_PORTS] = { ADC1_CH[1], ADC1_CH[3], ADC2_CH[1], ADC2_CH[3] };
 
-    char         line[220];
+    char         line[280];
     ac_reading_t r[NUM_PORTS];
     int64_t      last_sweep_us = esp_timer_get_time();
     int64_t      last_log_us   = 0;
@@ -455,11 +492,11 @@ void app_main(void)
             }
 
             const int len = snprintf(line, sizeof(line),
-                "T2,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
-                r[0].vrms_mv, r[0].irms_mv, r[0].p_mv2,
-                r[1].vrms_mv, r[1].irms_mv, r[1].p_mv2,
-                r[2].vrms_mv, r[2].irms_mv, r[2].p_mv2,
-                r[3].vrms_mv, r[3].irms_mv, r[3].p_mv2,
+                "T3,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+                r[0].vrms_mv, r[0].irms_mv, r[0].p_mv2, r[0].q_mv2,
+                r[1].vrms_mv, r[1].irms_mv, r[1].p_mv2, r[1].q_mv2,
+                r[2].vrms_mv, r[2].irms_mv, r[2].p_mv2, r[2].q_mv2,
+                r[3].vrms_mv, r[3].irms_mv, r[3].p_mv2, r[3].q_mv2,
                 relaymask, ocmask);
             if (len > 0 && len < (int)sizeof(line)) {
                 uart_write_bytes(LINK_UART_PORT, line, len);

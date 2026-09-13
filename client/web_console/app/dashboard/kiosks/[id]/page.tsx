@@ -97,6 +97,14 @@ function PortCard({
               OVERCURRENT
             </Badge>
           )}
+          {/* Current with the relay OPEN: the socket may be live while the
+              system believes it is off. Reported, never hidden, even though
+              power on an open relay is otherwise forced to zero. */}
+          {data?.welded_relay_suspected && (
+            <Badge color="red" size="sm" variant="filled">
+              RELAY MAY BE WELDED
+            </Badge>
+          )}
           <div
             style={{
               width: 10,

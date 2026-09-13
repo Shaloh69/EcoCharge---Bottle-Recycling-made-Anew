@@ -116,6 +116,9 @@ const telemetrySchema = z.object({
         // `overcurrent` was silently dropped until 2026-09-11. Load metering
         // uses only this; older frames without it are never enforced on.
         watts: z.number().optional(),
+        // Quadrature product, rev 5.2.0+ firmware. With it the server can
+        // cancel the sensors' fixed phase error (calibrationService.ts).
+        watts_q: z.number().optional(),
       }),
     )
     .optional(),

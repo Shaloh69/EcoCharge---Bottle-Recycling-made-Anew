@@ -41,6 +41,11 @@ type Settings = {
   calib_current_mult_p2: string;
   calib_current_mult_p3: string;
   calib_current_mult_p4: string;
+  calib_phase_deg_p1: string;
+  calib_phase_deg_p2: string;
+  calib_phase_deg_p3: string;
+  calib_phase_deg_p4: string;
+  welded_relay_amps: string;
 };
 
 const DEFAULTS: Settings = {
@@ -70,6 +75,11 @@ const DEFAULTS: Settings = {
   calib_current_mult_p2: "1",
   calib_current_mult_p3: "1",
   calib_current_mult_p4: "1",
+  calib_phase_deg_p1: "0",
+  calib_phase_deg_p2: "0",
+  calib_phase_deg_p3: "0",
+  calib_phase_deg_p4: "0",
+  welded_relay_amps: "0.3",
 };
 
 function SettingRow({
@@ -326,9 +336,34 @@ export default function SettingsPage() {
                     set(`calib_current_mult_p${n}` as keyof Settings, v)
                   }
                 />
-                {n < 4 && <Divider />}
+                <Divider />
               </div>
             ))}
+            {([1, 2, 3, 4] as const).map((n) => (
+              <div key={`ph${n}`}>
+                <SettingRow
+                  label={`Port ${n} phase correction`}
+                  min={-180}
+                  step={0.5}
+                  sub="Cancels the sensors' fixed phase error. Calibrate with a soldering iron plugged in and the relay closed"
+                  unit="°"
+                  value={settings[`calib_phase_deg_p${n}` as keyof Settings]}
+                  onChange={(v) =>
+                    set(`calib_phase_deg_p${n}` as keyof Settings, v)
+                  }
+                />
+                <Divider />
+              </div>
+            ))}
+            <SettingRow
+              label="Welded-relay alarm"
+              min={0.15}
+              step={0.05}
+              sub="Current above this with the relay OPEN flags the port — the socket may be live when it should be off"
+              unit="A"
+              value={settings.welded_relay_amps}
+              onChange={(v) => set("welded_relay_amps", v)}
+            />
           </Card>
 
           <Card withBorder p="lg" radius="md">

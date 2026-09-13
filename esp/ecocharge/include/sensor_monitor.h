@@ -9,7 +9,8 @@ typedef struct {
     uint8_t  port;
     float    current_amps;    // RMS
     float    voltage_volts;   // RMS
-    float    power_watts;     // REAL power, mean(v*i) - not voltage x current
+    float    power_watts;     // IN-PHASE product, mean(v*i) - not voltage x current
+    float    power_var;       // QUADRATURE product; server rotates the pair
     int      relay_on;
     int      overcurrent;
 } port_sensor_data_t;

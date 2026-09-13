@@ -54,6 +54,22 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   calib_current_mult_p2: "1",
   calib_current_mult_p3: "1",
   calib_current_mult_p4: "1",
+  // Sensor phase correction, degrees, per port. Rotates the (in-phase,
+  // quadrature) pair the firmware reports, cancelling a FIXED sensor phase
+  // error - the current sensors' orientation plus the ZMPT filter's lag -
+  // without touching the load's own power factor. A scalar could not: a phone
+  // charger draws current out of phase by its own amount, and scaling would
+  // corrupt that.
+  // Calibrate with a RESISTIVE load (a soldering iron, PF = 1): the correct
+  // angle is -atan2(q, p) in degrees, which is what makes its power read
+  // +V x A instead of the measured -0.5 x V x A.
+  calib_phase_deg_p1: "0",
+  calib_phase_deg_p2: "0",
+  calib_phase_deg_p3: "0",
+  calib_phase_deg_p4: "0",
+  // Current on a port whose relay is OPEN means the contacts may be welded
+  // shut. Above the ~0.13 A sensor noise floor, below anything real.
+  welded_relay_amps: "0.3",
 };
 
 let _cache: Record<string, string> | null = null;
