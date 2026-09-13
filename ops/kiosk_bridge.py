@@ -298,6 +298,18 @@ class Bridge:
                         payload = {}
                 obj = {"cmd": cmd.get("command_type") or cmd.get("type")
                        or cmd.get("command")}
+                # The API names this field `duration_seconds`; the board's
+                # protocol calls it `duration`. Found 2026-09-13: only "port"
+                # and "duration" were copied, so every activate_port arrived
+                # with NO duration, the firmware read 0 = unlimited, and its
+                # own auto-off timer never armed. The port then stayed live
+                # until the server sent a deactivate or ESP32-B's independent
+                # one-hour ceiling fired - and that firmware timer exists for
+                # exactly the case where the server or this bridge dies
+                # mid-session.
+                if "duration_seconds" in payload and "duration" not in payload:
+                    payload = {**payload,
+                               "duration": payload["duration_seconds"]}
                 obj.update({k: v for k, v in payload.items()
                             if k in ("port", "duration")})
                 if obj["cmd"]:
