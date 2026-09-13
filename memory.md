@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-13 (evening) — SSE never worked through the tunnel; wiring completed; rejection reasons
+
+**The dashboard said STREAMING and "Waiting for telemetry" at the same time, and that was the real bug.** Measured, not guessed: the same kiosk stream delivered **4 events in 14 s via localhost and ZERO bytes in 70 s through the tunnel**, with headers arriving instantly both ways. Cloudflare's own TryCloudflare docs say it plainly — *"Quick Tunnels do not support Server-Sent Events (SSE)."* Every browser client reaches this API through a quick tunnel, so **no live event has ever reached a browser in production.**
+
+Worse than a stale dashboard: the kiosk deposit flow waits for `bottleInBin` over that same channel, so **every deposit through the public URL would have hit the 12 s bin-confirmation timeout and awarded nothing.** The slot rail only ever updated on page load. This had been invisible for a month because of a well-intentioned 2026-08-11 fix that moved the "connected" badge from first-message to `onopen` — correct for real SSE, but through a quick tunnel `onopen` fires on headers while no data ever follows, so the badge read LIVE on a dead stream. **A liveness indicator that cannot distinguish "connected" from "receiving" is not a liveness indicator.**
+
+**Fix: long-polling underneath the same function names** (`openAdminSSE`, `openKioskSSE`), so no caller changed and event shapes are identical. `EventChannel` in `sseService.ts` buffers the last 100 events per channel with sequence numbers; `GET /api/admin/events?after=N` and `GET /api/kiosk/:id/events?after=N` hold a request up to 25 s and return the moment an event arrives. Resets (first poll, API restart, client fell behind the buffer) return a fresh snapshot instead of a gap. Verified **through the tunnel**: snapshot in 0.4 s, then an event every ~5 s matching telemetry cadence. 9 unit tests on the channel (43 total). SSE endpoints stay for anything reaching the API directly. Kept quick tunnels rather than moving to a named tunnel, per the 2026-08-12 decision.
+
+**WIRING IS COMPLETE (user, 2026-09-13): sensors, relays, motors.** I had told the user the readings were floating-pin noise; that explanation was wrong once wiring was confirmed, and I corrected it. What the first live readings actually show, relays off and nothing plugged in: pin Vrms **P1 486-515 mV, P2 348-371, P3 303-321, P4 21-42**, currents at the ACS712 noise floor, real power ±0.2 W, `link=up`, `oc=0x0`. Two anomalies recorded rather than smoothed over: **port 4's voltage sensor reads ~15x below ports 1-3**, and **all three ultrasonics return exactly 400.0 cm**, which is the no-echo timeout constant, not a distance. Also settled: **`VOLTAGE_SCALE` cannot be one global constant** — ports 1-3 differ by up to 1.7x on the same mains because each ZMPT101B has its own gain pot, so calibration needs per-port factors, ideally as server-side multipliers so recalibration never means a reflash.
+
+**Also:** the kiosk rejected bottles with one message for three different failures — an AI-server outage blamed the user's bottle, and nothing-detected looked identical to low-confidence. `lib/rejection.ts` classifies them (any judged frame outranks unreachable attempts) and the result screen now explains which happened; the scan-loop rejection also used to strand the user on the deposit page with no retry button. The dashboard's port tiles now show **real power** instead of V×I, which multiplied noise by noise into a plausible-looking 4.8 W.
+
+**How to apply:** never assume a stream works because the connection opened — check bytes. And when a transport is constrained by infrastructure (quick tunnels), fix the transport under the existing API rather than re-litigating the infrastructure decision.
+
+---
+
 ## 2026-09-13 (20th session, cont.) — Four decisions closed; device detection + energy billing; the sensors were never measuring AC
 
 **Decisions from the user, all four `[!]` items closed:** YOLO26 update is in the paper · languages are **English, Bisaya, Tagalog** · the paper describes the **Node** backend · the overcurrent trip is **a separate feature** from the new load policy. Checklist now shows zero blocked items; two follow-ups were split out honestly rather than silently closed (the conveyor-vs-servo paper paragraph, which the "Node" answer didn't cover, and building the language switcher itself).

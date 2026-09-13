@@ -1,5 +1,24 @@
 # EcoCharge — Hardware Wiring Diagram
 
+
+> ### 2026-09-13 — WIRING COMPLETE (user), first live sensor readings
+>
+> The user confirmed the kiosk is fully wired: **sensors, relays and motors**. Everything below
+> describes the intended wiring; this note records what the hardware actually reported once it
+> was connected, with rev 5 true-RMS firmware on both boards.
+>
+> Measured baseline with relays OFF and nothing plugged in (2026-09-13, rev 5 RMS firmware): pin Vrms **P1 486-515 mV · P2 348-371 · P3 303-321 · P4 21-42**; pin Irms 8-18 mV on every port (the ACS712 noise floor); **real power -0.1 to +0.2 W everywhere**; `relays=0x0 oc=0x0 link=up`; ultrasonics **entrance / bin-top / bin-bot all exactly 400.0 cm**, which is `ULTRASONIC_MAX_DISTANCE_CM` — the no-echo timeout value, not a distance.
+>
+> **Reads correctly:** the A-B UART link (`sensor_link: true`, `link=up`), the relay states
+> (`relays=0x0`, all off at boot as the fail-safe requires), and the overcurrent flags (`oc=0x0`).
+> Current sensors sit at their noise floor, which is the right answer with no load.
+>
+> **Does not read correctly yet:** port 4's voltage sensor (~15x below ports 1-3) and all three
+> ultrasonics (returning the 400 cm no-echo constant). See `08-master-checklist.md` Phase C.
+>
+> **Nothing is calibrated.** `VOLTAGE_SCALE` is still the 75.76 placeholder and must become
+> per-port, because each ZMPT101B module has its own gain pot.
+
 Part of the thesis evidence pack (`docs/planning/08-master-checklist.md` Phase H). Transcribed directly from the real pin maps in `esp/ecocharge/include/config.h` (ESP32-A) and `esp/esp32_sensor/src/main.c` (ESP32-B). **Both firmwares compile clean** — verified 2026-08-25.
 
 > **Hardware revision 5.0.0 — 2026-09-11. WiFi is gone from ESP32-A; the kiosk PC is the uplink.**

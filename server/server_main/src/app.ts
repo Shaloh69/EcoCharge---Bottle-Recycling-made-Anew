@@ -65,7 +65,12 @@ export function createApp() {
 
     res.on("finish", () => {
       const ms = Date.now() - start;
-      log.request(req.method, req.path, res.statusCode, ms);
+      // Long-poll requests return every few seconds per open client; logging
+      // each successful one would bury everything else. Failures still log.
+      const isPoll = req.path.endsWith("/events");
+      if (!isPoll || res.statusCode >= 400) {
+        log.request(req.method, req.path, res.statusCode, ms);
+      }
 
       if (res.statusCode >= 400) {
         const body = req.body && typeof req.body === "object" ? req.body : {};

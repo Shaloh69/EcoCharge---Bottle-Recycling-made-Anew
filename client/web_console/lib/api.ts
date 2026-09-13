@@ -341,6 +341,8 @@ export interface KioskCommand {
 }
 export interface SseEvent {
   type: "telemetry" | "overview" | "unsupportedLoad";
+  fsmState?: string;
+  bottleAtEntrance?: boolean;
   kioskId?: number;
   portData?: TelemetryPort[];
   portStatus?: PortStatus[];
@@ -359,33 +361,85 @@ export interface SseEvent {
   kiosks_online?: number;
 }
 
-// ── SSE helper ───────────────────────────────────────────────────────────────
+// ── Live event stream (long-poll) ────────────────────────────────────────────
+/**
+ * Live admin events: telemetry, overview, unsupported-load alerts.
+ *
+ * LONG-POLL, NOT SSE — changed 2026-09-13. Cloudflare Quick Tunnels do not
+ * support Server-Sent Events (their own docs say so), and this console is only
+ * ever reached through one. Measured: the stream's headers arrived instantly
+ * but ZERO bytes of events followed in 70 s. So the dashboard sat on "Waiting
+ * for telemetry" while the API was broadcasting a frame every 5 s.
+ *
+ * It also explains why nobody noticed. The 2026-08-11 fix below moved the
+ * "connected" badge from first-message to `onopen`, which was right for plain
+ * SSE — but through a quick tunnel `onopen` fires (headers arrive) while no
+ * data ever does, so the badge read LIVE on a dead stream. Here `onOpen` fires
+ * only once a poll has actually returned a body.
+ *
+ * The name is kept so callers did not have to change. Same events, same shapes.
+ */
 export function openAdminSSE(
   onEvent: (event: SseEvent) => void,
   onError?: () => void,
   onOpen?: () => void,
 ): () => void {
-  const token = auth.getToken();
-  const API = process.env.NEXT_PUBLIC_API_URL ?? "";
-  const es = new EventSource(`${API}/api/admin/sse?token=${token ?? ""}`);
+  let stopped = false;
+  let controller: AbortController | null = null;
+  let after = -1; // -1 asks the server for a full snapshot first
+  let opened = false;
 
-  /**
-   * Real bug found 2026-08-11 on a live screenshot: the dashboard's connection
-   * badge was driven off the first *message*, not the connection itself. With
-   * an idle fleet the server legitimately sends nothing, so a perfectly healthy
-   * stream sat on "Connecting…" forever and looked broken. `onopen` is the
-   * signal that actually means "connected".
-   */
-  es.onopen = () => onOpen?.();
+  const loop = async () => {
+    while (!stopped) {
+      controller = new AbortController();
+      // Longer than the server's 25 s hold, so a slow tunnel isn't a failure.
+      const timeout = setTimeout(() => controller?.abort(), 40_000);
 
-  es.onmessage = (e) => {
-    try {
-      onEvent(JSON.parse(e.data) as SseEvent);
-    } catch {
-      /* ignore */
+      try {
+        const tok = auth.getToken();
+        const res = await fetch(`${API}/api/admin/events?after=${after}`, {
+          headers: tok ? { Authorization: `Bearer ${tok}` } : {},
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        if (res.status === 401) {
+          auth.clear();
+          window.location.href = "/login";
+
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const body = (await res.json()) as { seq: number; events: SseEvent[] };
+
+        if (!opened) {
+          opened = true;
+          onOpen?.();
+        }
+        after = body.seq;
+        for (const ev of body.events) {
+          try {
+            onEvent(ev);
+          } catch {
+            /* one bad handler must not stop the stream */
+          }
+        }
+      } catch {
+        if (stopped) return;
+        opened = false;
+        onError?.();
+        await new Promise((r) => setTimeout(r, 3000));
+      } finally {
+        clearTimeout(timeout);
+      }
     }
   };
-  if (onError) es.onerror = onError;
 
-  return () => es.close();
+  void loop();
+
+  return () => {
+    stopped = true;
+    controller?.abort();
+  };
 }

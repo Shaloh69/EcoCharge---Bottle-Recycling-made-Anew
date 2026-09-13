@@ -293,27 +293,74 @@ export interface KioskSSEEvent {
   binLevel?: number;
 }
 
-// ── SSE ──────────────────────────────────────────────────────────────────────
+// ── Live kiosk events (long-poll) ────────────────────────────────────────────
+/**
+ * Port status, bottleAtEntrance, bottleInBin and unsupportedLoad events.
+ *
+ * LONG-POLL, NOT SSE — changed 2026-09-13. Cloudflare Quick Tunnels do not
+ * support Server-Sent Events, and this app reaches the API through one (it
+ * needs HTTPS for the camera). Measured: headers instantly, then zero bytes of
+ * events in 70 s. The consequence was worse than a stale slot rail: the
+ * deposit flow waits for `bottleInBin` over this channel, so every deposit
+ * through the public URL would have run out its 12 s timeout and awarded
+ * nothing. The name is kept so callers did not change; events are identical.
+ */
 export function openKioskSSE(
   kioskId: number,
   onEvent: (event: KioskSSEEvent) => void,
   onError?: () => void,
 ): () => void {
-  const tok =
-    typeof window !== "undefined" ? sessionStorage.getItem("token") : null;
-  const url = `${API}/api/kiosk/${kioskId}/sse${tok ? `?token=${tok}` : ""}`;
-  const es = new EventSource(url);
+  let stopped = false;
+  let controller: AbortController | null = null;
+  let after = -1; // -1 asks for the current port status first
 
-  es.onmessage = (e) => {
-    try {
-      onEvent(JSON.parse(e.data));
-    } catch {
-      /* ignore */
+  const loop = async () => {
+    while (!stopped) {
+      controller = new AbortController();
+      // Longer than the server's 25 s hold, so a slow tunnel isn't a failure.
+      const timeout = setTimeout(() => controller?.abort(), 40_000);
+
+      try {
+        const tok = token.get();
+        const res = await fetch(
+          `${API}/api/kiosk/${kioskId}/events?after=${after}`,
+          {
+            headers: tok ? { Authorization: `Bearer ${tok}` } : {},
+            cache: "no-store",
+            signal: controller.signal,
+          },
+        );
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as {
+          seq: number;
+          events: KioskSSEEvent[];
+        };
+
+        after = body.seq;
+        for (const ev of body.events) {
+          try {
+            onEvent(ev);
+          } catch {
+            /* one bad handler must not stop the stream */
+          }
+        }
+      } catch {
+        if (stopped) return;
+        onError?.();
+        await new Promise((r) => setTimeout(r, 3000));
+      } finally {
+        clearTimeout(timeout);
+      }
     }
   };
-  if (onError) es.onerror = onError;
 
-  return () => es.close();
+  void loop();
+
+  return () => {
+    stopped = true;
+    controller?.abort();
+  };
 }
 
 // ── types ────────────────────────────────────────────────────────────────────

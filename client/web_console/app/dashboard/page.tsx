@@ -271,7 +271,17 @@ export default function DashboardPage() {
                                   fw={700}
                                   size="md"
                                 >
-                                  {(p.voltage * p.current).toFixed(1)}W
+                                  {/* REAL power when the firmware measured it
+                                      (rev 5.1.0+). V x I is apparent power: on
+                                      unwired sensors it multiplies mains hum by
+                                      mains hum and shows ~4.8 W on a port with
+                                      nothing plugged in, where real power reads
+                                      ~0.2 W because uncorrelated noise cancels
+                                      in mean(v*i). */}
+                                  {typeof p.watts === "number"
+                                    ? p.watts.toFixed(1)
+                                    : (p.voltage * p.current).toFixed(1)}
+                                  W
                                 </Text>
                                 <Text
                                   c="dimmed"

@@ -6,6 +6,10 @@ import { motion } from "framer-motion";
 import { BackButton } from "@/components/kiosk/BackButton";
 import { KioskHeader } from "@/components/kiosk/KioskHeader";
 import { HaloBadge } from "@/components/kiosk/HaloBadge";
+import { parseRejectReason, rejectionCopy } from "@/lib/rejection";
+
+/** Must match ACCEPT_CONFIDENCE in app/session/deposit/page.tsx. */
+const ACCEPT_CONFIDENCE = 0.5;
 
 const item = {
   initial: { opacity: 0, y: 16 },
@@ -17,6 +21,14 @@ function ResultContent() {
   const params = useSearchParams();
   const mode = params.get("mode") ?? "charge";
   const accepted = params.get("status") === "accepted";
+  // Query values are untrusted: unknown reasons fall back to generic copy, and
+  // a malformed confidence is dropped rather than rendered as "NaN%".
+  const conf = Number(params.get("conf"));
+  const copy = rejectionCopy(
+    parseRejectReason(params.get("reason")),
+    params.get("conf") !== null && Number.isFinite(conf) ? conf : null,
+    ACCEPT_CONFIDENCE,
+  );
 
   return (
     <div className="flex flex-col flex-1">
@@ -53,12 +65,12 @@ function ResultContent() {
             className="text-3xl font-extrabold mb-3"
             style={{ color: accepted ? "#16A34A" : "#DC2626" }}
           >
-            {accepted ? "Bottle Accepted!" : "Bottle Rejected"}
+            {accepted ? "Bottle Accepted!" : copy.title}
           </h2>
           <p className="text-[#4A6B58] text-lg leading-relaxed">
             {accepted
               ? `Credits earned! Mode: ${mode}`
-              : "Bottle does not meet requirements. Please try again."}
+              : copy.body}
           </p>
         </motion.div>
 
@@ -84,7 +96,7 @@ function ResultContent() {
             variants={item}
             onClick={() => router.push("/session/deposit")}
           >
-            Try Again
+            {copy.action}
           </motion.button>
         )}
       </motion.div>

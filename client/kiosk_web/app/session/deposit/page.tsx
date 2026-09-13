@@ -13,6 +13,12 @@ import {
   type KioskSSEEvent,
 } from "@/lib/api";
 import { useSuspendIdle } from "@/lib/idle-suspend";
+import {
+  classifyScanFailure,
+  rejectionCopy,
+  type RejectReason,
+  type ScanAttempt,
+} from "@/lib/rejection";
 import { BinBatteryGauge } from "@/components/kiosk/BinBatteryGauge";
 
 const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1");
@@ -207,6 +213,19 @@ function DepositContent() {
     [captureFrame, sharpnessScore],
   );
 
+  // ── Rejected → result screen, carrying the reason ──────────────────────────
+  const goToRejected = useCallback(
+    (reason: RejectReason, bestConfidence: number | null = null) => {
+      const q = new URLSearchParams({ mode, status: "rejected", reason });
+
+      if (bestConfidence !== null) {
+        q.set("conf", bestConfidence.toFixed(2));
+      }
+      router.push(`/session/result?${q.toString()}`);
+    },
+    [mode, router],
+  );
+
   // ── Scan loop — up to MAX_RETRIES attempts ─────────────────────────────────
   // The firmware auto-nudges the belt every BOTTLE_SCAN_INTERVAL_MS.
   // We wait the same interval so each attempt sees a fresh bottle position.
@@ -225,6 +244,8 @@ function DepositContent() {
     }
 
     let result: DetectionResult | null = null;
+    // Every attempt's outcome, so a failed loop can say WHY it failed.
+    const attempts: ScanAttempt[] = [];
 
     for (let i = 1; i <= MAX_RETRIES; i++) {
       setAttempt(i);
@@ -241,6 +262,11 @@ function DepositContent() {
         );
 
         result = await detectBottle(blob, sid);
+        attempts.push({
+          ok: true,
+          detected: result.detected,
+          confidence: result.confidence,
+        });
         console.log(
           `[Stage 3→kiosk] Detection result — detected=${result.detected} conf=${result.confidence} brand=${result.brand} vol=${result.volume_ml}mL`,
         );
@@ -249,6 +275,7 @@ function DepositContent() {
           `[Stage 1] Attempt ${i} failed — ${(err as Error).message}`,
         );
         setStatusMsg(`Attempt ${i} failed — retrying`);
+        attempts.push({ ok: false });
         continue;
       }
 
@@ -299,17 +326,33 @@ function DepositContent() {
     }
 
     // ── All retries exhausted — Rejected ─────────────────────────────────────
+    // Classified, not generic: an AI outage, an empty frame and a
+    // low-confidence bottle each need different advice (lib/rejection.ts).
+    const failure = classifyScanFailure(attempts);
+
+    console.log(
+      `[Stage 4] Bottle rejected — reason=${failure.reason} best=${failure.bestConfidence ?? "-"} attempts=${attempts.length}`,
+    );
     setPhase("rejected");
-    setStatusMsg("Bottle not recognised. Please try again.");
+    setStatusMsg(
+      rejectionCopy(failure.reason, failure.bestConfidence, ACCEPT_CONFIDENCE)
+        .title,
+    );
 
     try {
+      // Still sent for an outage: the bottle is physically on the belt and
+      // this is what returns it to the user.
       await kioskApi.rejectBottle(parseInt(sid));
     } catch {
       /* best-effort */
     }
 
     scanActive.current = false;
-  }, [captureBestFrame]);
+
+    // This path used to stop here, leaving the user on the deposit screen with
+    // no retry button. Route to the result screen like the bin paths do.
+    setTimeout(() => goToRejected(failure.reason, failure.bestConfidence), 2000);
+  }, [captureBestFrame, goToRejected]);
 
   // ── SSE listener — responds to bottle events from ESP32 telemetry ──────────
   // Bug fix: phase is NOT in the dependency array.
@@ -360,9 +403,7 @@ function DepositContent() {
         } else {
           setPhase("rejected");
           setStatusMsg("Bottle not detected in bin. No credits awarded.");
-          setTimeout(() => {
-            router.push(`/session/result?mode=${mode}&status=rejected`);
-          }, 2500);
+          setTimeout(() => goToRejected("bin_not_detected"), 2500);
         }
       }
     });
@@ -378,10 +419,7 @@ function DepositContent() {
         setPhase("rejected");
         setBinPending(false);
         setStatusMsg("Bin confirmation timed out. No credits awarded.");
-        setTimeout(
-          () => router.push(`/session/result?mode=${mode}&status=rejected`),
-          2000,
-        );
+        setTimeout(() => goToRejected("bin_timeout"), 2000);
       }
     }, 12000); // 10s firmware timeout + 2s SSE travel buffer
 

@@ -5,6 +5,7 @@ import prisma from "../prisma";
 import { requireAdmin } from "../middleware/auth";
 import {
   addAdminClient,
+  adminEvents,
   sseHeaders,
   broadcastToAdmin,
 } from "../services/sseService";
@@ -17,6 +18,7 @@ import {
 import { queueCommand, cancelKioskCommands } from "../services/commandService";
 import { log } from "../logger";
 import { AuthRequest } from "../types";
+import { getPortStatus } from "./kiosk";
 
 const router = Router();
 
@@ -721,6 +723,90 @@ router.get(
           acked_at: c.ackedAt,
         })),
       );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/** The admin dashboard's first-load state: overview + each kiosk's recent frame. */
+async function adminSnapshot(): Promise<object[]> {
+  const [
+    totalUsers,
+    totalDeposits,
+    activeCharging,
+    totalCreditsEarned,
+    kiosksOnline,
+    kiosks,
+  ] = await Promise.all([
+    prisma.user.count(),
+    prisma.bottleDeposit.count(),
+    prisma.chargingSession.count({ where: { status: "active" } }),
+    prisma.creditTransaction.aggregate({
+      where: { type: "EARN" },
+      _sum: { amount: true },
+    }),
+    prisma.kiosk.count({ where: { status: "online" } }),
+    prisma.kiosk.findMany({ select: { id: true } }),
+  ]);
+
+  const events: object[] = [
+    {
+      type: "overview",
+      total_users: totalUsers,
+      total_deposits: totalDeposits,
+      active_charging: activeCharging,
+      total_credits_earned: totalCreditsEarned._sum.amount ?? 0,
+      kiosks_online: kiosksOnline,
+    },
+  ];
+
+  // Only a RECENT frame counts as live. An old one would render a dead kiosk's
+  // last readings as if current; "Waiting for telemetry" is the honest state.
+  const freshAfter = new Date(Date.now() - 2 * 60 * 1000);
+  for (const k of kiosks) {
+    const row = await prisma.deviceTelemetry.findFirst({
+      where: { kioskId: k.id, timestamp: { gt: freshAfter } },
+      orderBy: { timestamp: "desc" },
+    });
+    if (!row?.portData) continue;
+    let ports: object[] = [];
+    try {
+      ports = JSON.parse(row.portData);
+    } catch {
+      continue;
+    }
+    events.push({
+      type: "telemetry",
+      kioskId: k.id,
+      ports,
+      portData: ports,
+      portStatus: await getPortStatus(k.id),
+      binLevel: row.binLevel ?? null,
+      timestamp: row.timestamp,
+    });
+  }
+  return events;
+}
+
+/**
+ * GET /events?after=<seq> — long-poll replacement for /sse, which cannot work
+ * through a Cloudflare quick tunnel (see sseService.ts). Returns
+ * `{ seq, reset, events }`; pass `seq` back as `after` on the next call.
+ */
+router.get(
+  "/events",
+  async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const raw = Number.parseInt(String(req.query.after ?? "-1"), 10);
+      const after = Number.isFinite(raw) ? raw : -1;
+      const r = await adminEvents.wait(after, (cleanup) =>
+        req.on("close", cleanup),
+      );
+      const events = r.reset ? await adminSnapshot() : r.events;
+
+      if (res.writableEnded || req.destroyed) return;
+      res.json({ seq: r.seq, reset: r.reset, events });
     } catch (err) {
       next(err);
     }

@@ -21,6 +21,7 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import { addToast } from "@/lib/toast";
 import {
   admin,
+  openAdminSSE,
   type Kiosk,
   type KioskCommand,
   type PortStatus,
@@ -28,8 +29,6 @@ import {
 } from "@/lib/api";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { BinGauge } from "@/components/admin/BinGauge";
-
-const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 // Real command status -> StatusBadge mapping, per docs/planning/02-design-mandate.md
 // SS3: "command PENDING (amber) / ACKED (green) / FAILED/EXPIRED (red)".
@@ -262,18 +261,11 @@ export default function KioskDetailPage({
   }, [refresh]);
 
   useEffect(() => {
-    const token =
-      typeof window !== "undefined"
-        ? sessionStorage.getItem("admin_token")
-        : null;
-    const es = new EventSource(
-      `${API}/api/admin/sse${token ? `?token=${token}` : ""}`,
-    );
-
-    es.onmessage = (e) => {
+    // Shared long-poll helper (lib/api.ts). This page used to open its own
+    // EventSource, which through a Cloudflare quick tunnel never delivers an
+    // event - so every port card stayed empty.
+    return openAdminSSE((ev) => {
       try {
-        const ev = JSON.parse(e.data);
-
         if (ev.type === "unsupportedLoad" && ev.kioskId === kioskId) {
           addToast({
             title: `Port ${ev.port}: unsupported device cut off`,
@@ -284,7 +276,7 @@ export default function KioskDetailPage({
         if (ev.type === "telemetry" && ev.kioskId === kioskId) {
           if (ev.portData) setPorts(ev.portData);
           if (ev.portStatus) setPortStatus(ev.portStatus);
-          if (ev.binLevel !== undefined) setBinLevel(ev.binLevel);
+          if (typeof ev.binLevel === "number") setBinLevel(ev.binLevel);
           if (ev.fsmState) setFsmState(ev.fsmState);
           if (ev.bottleAtEntrance !== undefined)
             setBottleAtEntrance(ev.bottleAtEntrance);
@@ -292,9 +284,7 @@ export default function KioskDetailPage({
       } catch {
         /* ignore */
       }
-    };
-
-    return () => es.close();
+    });
   }, [kioskId]);
 
   const send = useCallback(

@@ -72,12 +72,25 @@ four, then whatever specific phase or doc the current task actually touches.
   untrusted readings**: enforcement is off by default, and a port is trusted
   only after a near-zero reading with its relay OFF. Don't loosen either guard
   to "make detection work" on uncalibrated sensors. **Trust has a known blind
-  spot:** it rejects a sensor that reports phantom load, but an UNWIRED sensor
-  also reads ~0 and passes — all four ports read `monitoring` right after the
-  rev 5 flash with nothing wired. With enforcement on, a dead current sensor
-  never meters energy or catches an appliance (it fails toward time-only
-  billing, not toward wrong rejections). So calibration against a real load
-  must come before the enforcement switch, not after.
+  spot:** it rejects a sensor that reports phantom load, but a sensor that
+  reads ~0 because it is unwired, unpowered or dead also passes. With
+  enforcement on, a dead current sensor never meters energy or catches an
+  appliance (it fails toward time-only billing, not toward wrong rejections).
+  So calibration against a real load must come before the enforcement switch,
+  not after.
+- **WIRING IS COMPLETE as of 2026-09-13 (user: "Everything is Wired" —
+  sensors, relays, motors), but NOTHING IS CALIBRATED and two readings do not
+  yet look right.** Do not describe the hardware as unwired again; do not treat
+  any volts/amps figure as true. Measured baseline with relays OFF and nothing plugged in (2026-09-13, rev 5 RMS firmware): pin Vrms **P1 486-515 mV · P2 348-371 · P3 303-321 · P4 21-42**; pin Irms 8-18 mV on every port (the ACS712 noise floor); **real power -0.1 to +0.2 W everywhere**; `relays=0x0 oc=0x0 link=up`; ultrasonics **entrance / bin-top / bin-bot all exactly 400.0 cm**, which is `ULTRASONIC_MAX_DISTANCE_CM` — the no-echo timeout value, not a distance.
+  Two things to resolve at the bench before trusting the numbers:
+  1. **`VOLTAGE_SCALE` is wrong and cannot be one global constant.** Ports 1-3
+     sit at 486 / 351 / 306 mV for what should be the same mains — ZMPT101B
+     modules have a per-board gain pot, so each port needs its OWN scale
+     factor. With the placeholder 75.76 they read 37 / 28 / 25 V.
+  2. **Port 4 reads ~21-42 mV, roughly 15x below ports 1-3, and all three
+     ultrasonics return the no-echo value.** That pattern is what an
+     unpowered or unconnected module looks like, so check port 4's voltage
+     module and the ultrasonics' 5 V supply and ECHO pins first.
 - **`relay_control.c`'s boot-off fail-safe is load-bearing.** Every relay is
   driven OFF at boot before any task starts, specifically so a reboot
   mid-session can't leave a charging port energized with nothing tracking

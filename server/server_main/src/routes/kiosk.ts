@@ -16,7 +16,11 @@ import {
   type DeviceClass,
 } from "../services/loadMeteringService";
 import { queueCommand } from "../services/commandService";
-import { addKioskClient, sseHeaders } from "../services/sseService";
+import {
+  addKioskClient,
+  kioskEvents,
+  sseHeaders,
+} from "../services/sseService";
 import { log } from "../logger";
 import { AuthRequest } from "../types";
 
@@ -634,6 +638,41 @@ router.get(
         return;
       }
       res.json(await getPortStatus(kioskId));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/**
+ * GET /:id/events?after=<seq> — long-poll replacement for /:id/sse, which
+ * cannot work through a Cloudflare quick tunnel (see sseService.ts). Same
+ * events, same shapes. On a reset the client gets the current port status so
+ * the slot rail is never blank while it waits for the next telemetry frame.
+ */
+router.get(
+  "/:id/events",
+  requireAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const kioskId = parseInt(req.params.id);
+      const kiosk = await prisma.kiosk.findUnique({ where: { id: kioskId } });
+      if (!kiosk) {
+        res.status(404).json({ error: "kiosk not found" });
+        return;
+      }
+
+      const raw = Number.parseInt(String(req.query.after ?? "-1"), 10);
+      const after = Number.isFinite(raw) ? raw : -1;
+      const r = await kioskEvents(String(kioskId)).wait(after, (cleanup) =>
+        req.on("close", cleanup),
+      );
+      const events = r.reset
+        ? [{ type: "ports", ports: await getPortStatus(kioskId) }]
+        : r.events;
+
+      if (res.writableEnded || req.destroyed) return;
+      res.json({ seq: r.seq, reset: r.reset, events });
     } catch (err) {
       next(err);
     }
