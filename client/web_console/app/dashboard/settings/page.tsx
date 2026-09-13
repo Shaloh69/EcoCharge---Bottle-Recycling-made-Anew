@@ -70,7 +70,7 @@ const DEFAULTS: Settings = {
   calib_voltage_mult_p1: "4.04",
   calib_voltage_mult_p2: "5.11",
   calib_voltage_mult_p3: "6.36",
-  calib_voltage_mult_p4: "1",
+  calib_voltage_mult_p4: "5.01",
   calib_current_mult_p1: "1",
   calib_current_mult_p2: "1",
   calib_current_mult_p3: "1",
@@ -309,11 +309,7 @@ export default function SettingsPage() {
                   label={`Port ${n} voltage`}
                   min={0.1}
                   step={0.01}
-                  sub={
-                    n === 4
-                      ? "Uncalibrated: this module reads no mains yet"
-                      : "meter volts ÷ reported volts"
-                  }
+                  sub="meter volts ÷ reported volts"
                   unit="×"
                   value={settings[`calib_voltage_mult_p${n}` as keyof Settings]}
                   onChange={(v) =>

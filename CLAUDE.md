@@ -91,11 +91,10 @@ four, then whatever specific phase or doc the current task actually touches.
      line in ESP32-B's log** (a powered ACS712/ZMPT idles at mid-rail): V
      channels 2183-2228 mV, I channels 2296-2478 mV, all eight healthy.
      So the remaining faults are on the AC side, not the supply side:
-     **port 4's voltage module reads 20-22 mV against ports 1-3's 300-490**
-     despite a normal 2212 mV bias (its mains input is not connected, or its
-     gain pot is wound down), and **no current sensor has ever responded to a
-     load** — check that each socket's live wire actually passes THROUGH the
-     ACS712's IP+/IP- terminals in series. The ultrasonics still return the
+     **Port 4's voltage module read 20-22 mV** despite a normal 2212 mV bias —
+     its **gain pot was wound all the way down**; turning it up fixed it
+     (2026-09-13). **All four current sensors work**: they were never broken,
+     just unable to see small loads — a soldering iron reads correctly. The ultrasonics still return the
      400 cm no-echo value (check 5 V and the ECHO divider).
 - **`relay_control.c`'s boot-off fail-safe is load-bearing.** Every relay is
   driven OFF at boot before any task starts, specifically so a reboot
