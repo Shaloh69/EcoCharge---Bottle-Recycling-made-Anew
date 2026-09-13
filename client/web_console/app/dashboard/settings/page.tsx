@@ -33,6 +33,14 @@ type Settings = {
   load_max_device_watts: string;
   load_reject_after_seconds: string;
   sensor_idle_tolerance_watts: string;
+  calib_voltage_mult_p1: string;
+  calib_voltage_mult_p2: string;
+  calib_voltage_mult_p3: string;
+  calib_voltage_mult_p4: string;
+  calib_current_mult_p1: string;
+  calib_current_mult_p2: string;
+  calib_current_mult_p3: string;
+  calib_current_mult_p4: string;
 };
 
 const DEFAULTS: Settings = {
@@ -53,6 +61,15 @@ const DEFAULTS: Settings = {
   load_max_device_watts: "130",
   load_reject_after_seconds: "15",
   sensor_idle_tolerance_watts: "10",
+  // Set 2026-09-13 from a 238 V meter reading at each socket, relay CLOSED.
+  calib_voltage_mult_p1: "4.04",
+  calib_voltage_mult_p2: "5.11",
+  calib_voltage_mult_p3: "6.36",
+  calib_voltage_mult_p4: "1",
+  calib_current_mult_p1: "1",
+  calib_current_mult_p2: "1",
+  calib_current_mult_p3: "1",
+  calib_current_mult_p4: "1",
 };
 
 function SettingRow({
@@ -261,6 +278,57 @@ export default function SettingsPage() {
               value={settings.max_charging_seconds}
               onChange={(v) => set("max_charging_seconds", v)}
             />
+          </Card>
+
+          <Card withBorder p="lg" radius="md">
+            <Text fw={700} size="sm">
+              Sensor Calibration (per port)
+            </Text>
+            <Text c="dimmed" mb="xs" size="xs">
+              Multiplies what the firmware reports. Each port needs its own
+              factor because every voltage module has its own gain pot. To
+              recalibrate: energise the port, measure the socket with a meter,
+              and set the factor to meter ÷ reading. Measure with the relay
+              CLOSED — an open relay leaves the socket floating and the sensor
+              shows stray pickup, not a real voltage.
+            </Text>
+            <Divider />
+            {([1, 2, 3, 4] as const).map((n) => (
+              <div key={`v${n}`}>
+                <SettingRow
+                  label={`Port ${n} voltage`}
+                  min={0.1}
+                  step={0.01}
+                  sub={
+                    n === 4
+                      ? "Uncalibrated: this module reads no mains yet"
+                      : "meter volts ÷ reported volts"
+                  }
+                  unit="×"
+                  value={settings[`calib_voltage_mult_p${n}` as keyof Settings]}
+                  onChange={(v) =>
+                    set(`calib_voltage_mult_p${n}` as keyof Settings, v)
+                  }
+                />
+                <Divider />
+              </div>
+            ))}
+            {([1, 2, 3, 4] as const).map((n) => (
+              <div key={`c${n}`}>
+                <SettingRow
+                  label={`Port ${n} current`}
+                  min={0.1}
+                  step={0.01}
+                  sub="Uncalibrated until a load above the sensor's ~0.13 A noise floor is measured"
+                  unit="×"
+                  value={settings[`calib_current_mult_p${n}` as keyof Settings]}
+                  onChange={(v) =>
+                    set(`calib_current_mult_p${n}` as keyof Settings, v)
+                  }
+                />
+                {n < 4 && <Divider />}
+              </div>
+            ))}
           </Card>
 
           <Card withBorder p="lg" radius="md">

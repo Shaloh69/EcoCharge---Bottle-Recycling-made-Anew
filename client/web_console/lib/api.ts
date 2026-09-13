@@ -319,6 +319,8 @@ export interface PortStatus {
   relay_on: boolean;
   watts: number;
   watts_measured?: boolean;
+  /** False while the relay is open: the socket is dead and the reading is pickup. */
+  voltage_valid?: boolean;
   remaining_seconds: number | null;
   elapsed_seconds: number | null;
   device_class?: "idle" | "phone" | "powerbank" | "laptop" | "unsupported" | null;

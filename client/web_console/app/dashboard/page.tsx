@@ -290,7 +290,7 @@ export default function DashboardPage() {
                                   size="10px"
                                 >
                                   {p.current.toFixed(2)}A ·{" "}
-                                  {p.voltage.toFixed(1)}V
+                                  {p.relay_on ? `${p.voltage.toFixed(1)}V` : "off"}
                                 </Text>
                               </Card>
                             </PulseValue>

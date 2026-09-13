@@ -11,6 +11,7 @@ import { broadcastToAdmin, broadcastToKiosk } from "../services/sseService";
 import { getPortStatus } from "./kiosk";
 import { awardCredits } from "../services/creditService";
 import { getSettings } from "../services/settingsService";
+import { applyCalibration } from "../services/calibrationService";
 import {
   DEVICE_CLASS_LABEL,
   meterTick,
@@ -150,7 +151,10 @@ router.post(
       // Fill in the port number when the device omits it, so stored rows and
       // the admin console can always identify which port a reading belongs to
       // rather than relying on array position surviving every hop.
-      const ports = rawPorts.map((p, i) => ({ ...p, port: p.port ?? i + 1 }));
+      const numbered = rawPorts.map((p, i) => ({ ...p, port: p.port ?? i + 1 }));
+      // Then correct each port by its own calibration factor, once, here - so
+      // every consumer downstream sees the same corrected numbers.
+      const ports = applyCalibration(numbered, await getSettings());
       const kioskId = req.kiosk!.id;
 
       await touchKiosk(kioskId);

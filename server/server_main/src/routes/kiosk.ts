@@ -113,6 +113,13 @@ async function getPortStatus(kioskId: number) {
       current: portData.current ?? 0,
       watts,
       watts_measured: measured,
+      // An OPEN relay leaves the socket conductor floating, and a floating line
+      // picks up stray mains voltage - which the per-port calibration factor
+      // then multiplies into a plausible-looking 130-147 V on a socket that a
+      // meter reads at 3.3 V. The reading is still recorded (zeroing it would
+      // hide a welded-closed relay, the one fault this number could reveal),
+      // but consumers must not present it as the socket's voltage.
+      voltage_valid: reading.relayOn,
       remaining_seconds: remainingSeconds,
       elapsed_seconds: elapsedSeconds,
       started_at: activeSession?.startedAt.toISOString() ?? null,

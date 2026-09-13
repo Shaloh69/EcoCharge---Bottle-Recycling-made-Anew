@@ -29,6 +29,31 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   load_reject_after_seconds: "15",
   // A de-energised port reading more than this proves the sensor is wrong.
   sensor_idle_tolerance_watts: "10",
+
+  // ── Per-port sensor calibration (services/calibrationService.ts) ──────────
+  // Multipliers applied to what the firmware reports, added 2026-09-13.
+  //
+  // PER-PORT, not global, because every ZMPT101B module has its own gain pot:
+  // with the same 238 V mains on all four sockets, ports 1-3 reported 58.9,
+  // 46.6 and 37.4 V. A single VOLTAGE_SCALE cannot be right for all of them.
+  //
+  // Server-side rather than in the firmware, so recalibrating is a Settings
+  // edit, not a reflash of a board bolted inside the kiosk.
+  //
+  // Voltage set 2026-09-13 from a meter reading of 238 V at each socket, taken
+  // with the relay CLOSED - an open relay leaves the socket floating and the
+  // sensor reads stray pickup (~34 V), which is not a real measurement.
+  // Port 4 stays 1.0: its voltage module is powered but sees no mains yet.
+  calib_voltage_mult_p1: "4.04",
+  calib_voltage_mult_p2: "5.11",
+  calib_voltage_mult_p3: "6.36",
+  calib_voltage_mult_p4: "1",
+  // Current is UNCALIBRATED: no load large enough to clear the ACS712-20A
+  // noise floor (~0.13 A, about 30 W at 238 V) has been measured yet.
+  calib_current_mult_p1: "1",
+  calib_current_mult_p2: "1",
+  calib_current_mult_p3: "1",
+  calib_current_mult_p4: "1",
 };
 
 let _cache: Record<string, string> | null = null;

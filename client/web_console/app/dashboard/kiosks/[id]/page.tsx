@@ -115,7 +115,14 @@ function PortCard({
       {data && (
         <SimpleGrid cols={3} mb="sm" spacing={6}>
           {[
-            { label: "V", value: data.voltage?.toFixed(1) ?? "—" },
+            {
+              label: "V",
+              // Only while the relay is closed; see voltage_valid in kiosk.ts.
+              value:
+                status && status.voltage_valid === false
+                  ? "—"
+                  : (data.voltage?.toFixed(1) ?? "—"),
+            },
             { label: "A", value: data.current?.toFixed(2) ?? "—" },
             {
               // Real power when the firmware measured it; V x I otherwise,

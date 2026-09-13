@@ -43,6 +43,81 @@ Part of the thesis evidence pack (`docs/planning/08-master-checklist.md` Phase H
 
 ---
 
+## AC mains side — one charging port (×4)
+
+Confirmed with the user 2026-09-13, and consistent with the measurements: **live
+runs in series through the relay and the current sensor; neutral goes straight
+to the socket, with the voltage sensor across the socket.**
+
+```
+AC MAINS
+  L (live) ──► RELAY COM
+               RELAY NO ──► ACS712  IP+
+                            ACS712  IP− ──► SOCKET  L
+  N (neutral) ─────────────────────────────► SOCKET  N
+  E (earth) ───────────────────────────────► SOCKET  E
+
+  ZMPT101B AC input ── across SOCKET L and SOCKET N   (load side, after the relay)
+```
+
+Low-voltage side of each module: `VCC → 5 V`, `GND → common with ESP32-B`,
+`OUT → that port's ADC channel` (channel map earlier in this document).
+
+**The ACS712 senses only current that flows THROUGH it.** The live wire must be
+cut, with both ends landing in the `IP+` / `IP−` screw terminals. A wire routed
+past or beside the module reads nothing.
+
+**The voltage sensor is on the load side**, proven rather than assumed: energising
+each relay moved its reading (ports 1-3 went 34→59, 25→47, 22→37 V) while a
+supply-side tap would not have moved at all.
+
+### Three consequences of this topology, all measured
+
+**1. An idle socket reads a phantom voltage.** With the relay open the socket
+conductor floats, and a high-impedance sensor picks up stray mains — the same
+effect as a meter reading 3.3 V at a dead socket. Uncalibrated that showed as
+22-34 V; once the per-port calibration factors were applied it became 130-147 V
+on a socket that is genuinely dead.
+
+So `getPortStatus` returns **`voltage_valid`**, true only while the relay is
+closed, and the console shows "—" rather than a number when it is false. The
+reading itself is still recorded: zeroing it would hide a **welded-closed
+relay**, which is the one fault this number could reveal.
+
+*Optional hardware fix:* a bleeder resistor (100-220 kΩ, ≥1 W) across each
+socket's L and N drains the floating line, removes the phantom reading, and
+restores "voltage present while the relay is open" as a real fault signal.
+
+**2. Voltage must be calibrated PER PORT.** Each ZMPT101B has its own gain pot,
+so the same 238 V mains read 58.9 / 46.6 / 37.4 V on ports 1-3. The factors live
+in admin Settings (`calib_voltage_mult_p1..p4`), applied at ingestion by
+`services/calibrationService.ts` — no reflash to recalibrate. **Always measure
+with the relay CLOSED**, or you will calibrate against pickup.
+
+**3. The current sensor cannot see small loads.** An ACS712-20A puts out
+100 mV/A, and the measured noise floor is ~12-14 mV RMS ≈ **0.13 A ≈ 30 W at
+238 V**. A phone charger (5-15 W) and a sleeping monitor (<1 W) are both below
+it — which is why an energised socket with a monitor plugged in still read the
+bare noise floor. A 5 A part (185 mV/A) or a clamp CT would be needed to meter
+phone-class loads by RMS alone.
+
+> ### ⚠ ADC headroom: the current sensors run at 5 V
+>
+> Measured idle bias is 2.3-2.5 V, which is an ACS712 powered from 5 V. Two
+> consequences for an ESP32 whose ADC tops out near 3.1 V usable and 3.6 V
+> absolute maximum:
+>
+> - **Measurable range ends around 4 A RMS.** Beyond that the waveform clips.
+>   The firmware treats clipping as overcurrent, so it fails safe — and 4 A is
+>   far above anything this kiosk should serve (130 W ≈ 0.55 A).
+> - **A real fault could damage the board.** At 15 A the module would output
+>   ~4.0 V, past the pin's absolute maximum.
+>
+> Fix: a 2:1 divider (two 10 kΩ resistors) on each `OUT` pin, which brings the
+> full sensor range inside the ADC and protects the pin. If fitted, halve
+> `CURRENT_SENSOR_SENSITIVITY` in `esp/ecocharge/include/config.h` to match.
+
+
 ## Why the split is what it is
 
 Four charging ports each need voltage **and** current — **eight analog channels**. That number drives the whole design.
