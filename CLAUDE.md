@@ -130,6 +130,18 @@ four, then whatever specific phase or doc the current task actually touches.
      (2026-09-13). **All four current sensors work**: they were never broken,
      just unable to see small loads — a soldering iron reads correctly. The ultrasonics still return the
      400 cm no-echo value (check 5 V and the ECHO divider).
+- **Never let stdio bypass an installed UART driver on the console UART.**
+  `host_link.c` installed the driver on UART0 for RX and left `printf` writing
+  to the same FIFO in polling mode, with a comment claiming this *avoided*
+  "racing two writers" — it was what created them. ESP-IDF requires
+  `uart_vfs_dev_use_driver()` once the driver owns the console UART; it was
+  never called anywhere in this repo. Cost: every ~5 minutes ESP32-A dumped
+  ~260 kB in twenty seconds — **15,179 copies of one 15-byte fragment**, a
+  partial write retried against a FIFO the ISR was mutating. Fixed in A 5.2.2,
+  which also builds each telemetry frame in one buffer and emits it with a
+  single `fwrite`: six separate `printf`s gave another task's `ESP_LOG` six
+  chances to land *inside* a frame, and the bridge silently drops such a line
+  as unparseable, so the loss looked like a missed sample.
 - **`relay_control.c`'s boot-off fail-safe is load-bearing.** Every relay is
   driven OFF at boot before any task starts, specifically so a reboot
   mid-session can't leave a charging port energized with nothing tracking

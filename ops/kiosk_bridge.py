@@ -469,7 +469,7 @@ class Bridge:
         # only when a window looks wrong: a healthy line every 10 s forever is
         # noise that buries the one that matters.
         win_start, win_bytes, win_reads, win_empty, win_lines = time.time(), 0, 0, 0, 0
-        win_noise = None
+        win_noise, win_noise_n = [], 0
         # A healthy 10 s window is ~2.8 kB: five telemetry lines plus a little
         # log text. One window on 2026-09-14 carried 249 kB - twenty seconds of
         # saturated wire - and the bridge threw all of it away unseen, because
@@ -485,11 +485,17 @@ class Bridge:
                                 f"ec_lines={win_lines} buf_len={len(buf)} "
                                 f"port={self.port_name}")
                 elif win_bytes > NOISE_BYTES:
-                    log("DIAG", f"10s carried {win_bytes} bytes of mostly "
-                                f"non-{TX_PREFIX} output (ec_lines={win_lines}). "
-                                f"First such line: {(win_noise or '')[:160]!r}")
+                    # Counts first: whether these are whole lines or shredded
+                    # ones is the difference between "A is printing too often"
+                    # and "A's ring buffer is overflowing", and the samples say
+                    # which without needing a serial capture and an outage.
+                    log("DIAG", f"10s carried {win_bytes} bytes: "
+                                f"ec_lines={win_lines} other_lines={win_noise_n} "
+                                f"(avg {win_bytes // max(win_noise_n, 1)} B/line)")
+                    for i, s in enumerate(win_noise):
+                        log("DIAG", f"  sample {i + 1} ({len(s)} B): {s[:200]!r}")
                 win_start, win_bytes, win_reads, win_empty, win_lines = time.time(), 0, 0, 0, 0
-                win_noise = None
+                win_noise, win_noise_n = [], 0
             # Connected but hearing nothing: either the wrong board, or the
             # right one went quiet. Both are fixed by detecting again.
             if self.ser and time.time() - self.last_rx > SILENCE_SECONDS:
@@ -530,8 +536,17 @@ class Bridge:
                 line, buf = buf.split("\n", 1)
                 line = line.strip()
                 if not line.startswith(TX_PREFIX):
-                    if win_noise is None and line:
-                        win_noise = line
+                    if line:
+                        win_noise_n += 1
+                        # Keep the first two and the most recent: a flood that
+                        # starts mid-line but settles into whole lines looks
+                        # different from one that is fragmented throughout.
+                        if len(win_noise) < 2:
+                            win_noise.append(line)
+                        elif len(win_noise) == 2:
+                            win_noise.append(line)
+                        else:
+                            win_noise[2] = line
                     continue           # ordinary log output
                 # Ground truth for "the console is slow": how long since the
                 # previous line from the board, measured by the process that

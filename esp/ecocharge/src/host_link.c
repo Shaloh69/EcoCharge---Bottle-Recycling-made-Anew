@@ -5,6 +5,7 @@
 #include "relay_control.h"
 #include "conveyor_motor.h"
 #include "driver/uart.h"
+#include "driver/uart_vfs.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -25,7 +26,12 @@
 // to the outside world at all.
 #define HOSTLINK_UART      UART_NUM_0
 #define HOSTLINK_RX_BUF    1024
+#define HOSTLINK_TX_BUF    2048
 #define HOSTLINK_LINE_MAX  256
+// A full telemetry line measures ~580 bytes: 42 of header, four ports at ~110,
+// and ~95 of ultrasonics and link state. 768 leaves headroom without putting
+// anything large on a task stack.
+#define HOSTLINK_TX_MAX    768
 
 static bool s_host_seen = false;
 static char s_line[HOSTLINK_LINE_MAX];
@@ -35,16 +41,38 @@ bool host_link_host_seen(void) { return s_host_seen; }
 
 esp_err_t host_link_init(void)
 {
-    // Install the driver for RX only. TX deliberately stays on plain printf:
-    // ESP_LOG already writes that way, so protocol lines and log lines
-    // interleave in the correct order instead of racing two writers.
-    esp_err_t ret = uart_driver_install(HOSTLINK_UART, HOSTLINK_RX_BUF, 0, 0, NULL, 0);
+    // Install the driver, then route stdio THROUGH it.
+    //
+    // The original comment here said the driver was installed "for RX only"
+    // and that TX "deliberately stays on plain printf", so log lines and
+    // protocol lines would interleave in order rather than racing two
+    // writers. That reasoning was backwards: it is exactly what created two
+    // writers. ESP-IDF requires that once the UART driver owns the console
+    // UART, stdio is routed through it — otherwise printf keeps writing to
+    // the TX FIFO in polling mode while the driver's ISR touches the same
+    // hardware.
+    //
+    // The bill came due on 2026-09-14. Roughly every five minutes ESP32-A
+    // emitted ~260 kB in about twenty seconds: 15,179 copies of the 15-byte
+    // string `sor_link":true}`, the tail of this file's last telemetry
+    // printf, repeating while a partial write was retried against a FIFO
+    // being mutated underneath it. Telemetry survived only because the bridge
+    // discards anything without the EC> prefix.
+    //
+    // A TX ring buffer comes with it: with stdio on the driver, a zero-length
+    // TX buffer would make every printf block until the last byte reached the
+    // FIFO, which would stall whichever task happened to log.
+    esp_err_t ret = uart_driver_install(HOSTLINK_UART, HOSTLINK_RX_BUF,
+                                        HOSTLINK_TX_BUF, 0, NULL, 0);
     if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
         // ESP_ERR_INVALID_STATE means the console already installed it, which
         // is fine — we can read from it either way.
         ESP_LOGE(HL_TAG, "UART driver install failed: %s", esp_err_to_name(ret));
         return ret;
     }
+    // Unconditional, including the INVALID_STATE path: the hazard is stdio
+    // bypassing an installed driver, and the driver is installed either way.
+    uart_vfs_dev_use_driver(HOSTLINK_UART);
 
     ESP_LOGI(HL_TAG, "Host link ready on UART0 — commands in with \"%s\", telemetry out with \"%s\"",
              HOSTLINK_RX_PREFIX, HOSTLINK_TX_PREFIX);
@@ -158,36 +186,62 @@ void host_link_send_event(const char *type, const char *json_fields)
     }
 }
 
+// Assembled here, not on a task stack, and written in one call. Safe because
+// only the telemetry task calls host_link_send_telemetry(); if that ever stops
+// being true this needs a lock or a stack buffer.
+static char s_tx[HOSTLINK_TX_MAX];
+
 void host_link_send_telemetry(void)
 {
     // Same shape the HTTP client used to POST to /api/devices/telemetry, so
     // the bridge can forward it with no reshaping and the server contract is
     // untouched.
-    printf("%s{\"t\":\"telemetry\",\"kiosk_id\":%d,\"ports\":[",
-           HOSTLINK_TX_PREFIX, KIOSK_ID);
+    //
+    // Built in one buffer and emitted with ONE write. Six separate printf()
+    // calls meant six chances for another task's ESP_LOG line to land inside
+    // a telemetry frame — the bridge drops such a line as unparseable, so
+    // those losses were invisible and simply looked like a missed sample.
+    int n = snprintf(s_tx, sizeof(s_tx),
+                     "%s{\"t\":\"telemetry\",\"kiosk_id\":%d,\"ports\":[",
+                     HOSTLINK_TX_PREFIX, KIOSK_ID);
 
     for (int i = 0; i < NUM_CHARGING_PORTS; i++) {
+        if (n < 0 || n >= (int)sizeof(s_tx)) break;
         port_sensor_data_t d = {0};
         sensor_get_port((uint8_t)(i + 1), &d);
         // "watts" is REAL power measured on ESP32-B (mean of v*i over two
         // mains cycles), added rev 5.1.0. The server prefers it over
         // voltage x current, which overstates a phone charger's draw by ~2x
         // at its typical power factor of ~0.5.
-        printf("{\"port\":%d,\"current\":%.3f,\"voltage\":%.1f,\"watts\":%.1f,"
-               "\"watts_q\":%.1f,\"relay_on\":%s,\"overcurrent\":%s}%s",
-               i + 1,
-               d.current_amps,
-               d.voltage_volts,
-               d.power_watts,
-               d.power_var,
-               d.relay_on    ? "true" : "false",
-               d.overcurrent ? "true" : "false",
-               (i < NUM_CHARGING_PORTS - 1) ? "," : "");
+        n += snprintf(s_tx + n, sizeof(s_tx) - (size_t)n,
+                      "{\"port\":%d,\"current\":%.3f,\"voltage\":%.1f,\"watts\":%.1f,"
+                      "\"watts_q\":%.1f,\"relay_on\":%s,\"overcurrent\":%s}%s",
+                      i + 1,
+                      d.current_amps,
+                      d.voltage_volts,
+                      d.power_watts,
+                      d.power_var,
+                      d.relay_on    ? "true" : "false",
+                      d.overcurrent ? "true" : "false",
+                      (i < NUM_CHARGING_PORTS - 1) ? "," : "");
     }
 
-    ultrasonic_data_t us = ultrasonic_get();
-    printf("],\"ultrasonic\":{\"entrance_cm\":%.1f,\"bin_top_cm\":%.1f,"
-           "\"bin_bot_cm\":%.1f},\"sensor_link\":%s}\n",
-           us.entrance_cm, us.bin_top_cm, us.bin_bot_cm,
-           sensor_link_is_up() ? "true" : "false");
+    if (n >= 0 && n < (int)sizeof(s_tx)) {
+        ultrasonic_data_t us = ultrasonic_get();
+        n += snprintf(s_tx + n, sizeof(s_tx) - (size_t)n,
+                      "],\"ultrasonic\":{\"entrance_cm\":%.1f,\"bin_top_cm\":%.1f,"
+                      "\"bin_bot_cm\":%.1f},\"sensor_link\":%s}\n",
+                      us.entrance_cm, us.bin_top_cm, us.bin_bot_cm,
+                      sensor_link_is_up() ? "true" : "false");
+    }
+
+    // snprintf reports what it WOULD have written, so this catches truncation
+    // rather than shipping a half line the bridge would only throw away.
+    if (n < 0 || n >= (int)sizeof(s_tx)) {
+        ESP_LOGW(HL_TAG, "telemetry line needed %d bytes of %d — frame dropped",
+                 n, (int)sizeof(s_tx));
+        return;
+    }
+
+    fwrite(s_tx, 1, (size_t)n, stdout);
 }
