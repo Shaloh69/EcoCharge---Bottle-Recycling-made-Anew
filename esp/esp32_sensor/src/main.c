@@ -133,6 +133,14 @@ typedef struct {
     int  vrms_mv;   // RMS of the voltage signal's AC component at the pin
     int  irms_mv;   // RMS of the current signal's AC component at the pin
     int  p_mv2;     // mean of (v_ac x i_ac): real power, uncalibrated
+    // DC bias of each channel. Diagnostic only, never sent to A - but it is
+    // the one number that separates "sensor present and powered" from "sensor
+    // unpowered or disconnected": a powered ACS712/ZMPT idles at mid-rail
+    // (~1.6-2.5 V), a dead or absent one sits near 0 mV or pinned at the rail.
+    // Added 2026-09-13 because an energised socket with a monitor plugged in
+    // still read the bare noise floor, and RMS alone cannot tell those apart.
+    int  vbias_mv;
+    int  ibias_mv;
     bool clipped;   // a current sample hit an ADC rail during the window
 } ac_reading_t;
 
@@ -229,6 +237,8 @@ static bool measure_port(adc_oneshot_unit_handle_t unit, adc_channel_t vch,
     const double mv_per_count = ADC_FULL_MV / ADC_MAX_COUNT;
     out->vrms_mv = (int)lround(sqrt(var_v) * mv_per_count);
     out->irms_mv = (int)lround(sqrt(var_i) * mv_per_count);
+    out->vbias_mv = (int)lround(mv * mv_per_count);
+    out->ibias_mv = (int)lround(mi * mv_per_count);
     out->p_mv2   = (int)lround(cov * mv_per_count * mv_per_count);
     out->clipped = clipped;
     return true;
@@ -463,6 +473,11 @@ void app_main(void)
                          r[0].vrms_mv, r[0].irms_mv, r[1].vrms_mv, r[1].irms_mv,
                          r[2].vrms_mv, r[2].irms_mv, r[3].vrms_mv, r[3].irms_mv,
                          relaymask, ocmask, s_link_up ? "up" : "DOWN");
+                // Bias line: ~1600-2500 mV on both channels means the module is
+                // powered and connected. Near 0 (or at the rail) means it is not.
+                ESP_LOGI(TAG, "BIAS  mV V/I  1:%d/%d  2:%d/%d  3:%d/%d  4:%d/%d",
+                         r[0].vbias_mv, r[0].ibias_mv, r[1].vbias_mv, r[1].ibias_mv,
+                         r[2].vbias_mv, r[2].ibias_mv, r[3].vbias_mv, r[3].ibias_mv);
             }
         }
 

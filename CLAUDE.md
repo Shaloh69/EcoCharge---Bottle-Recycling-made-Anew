@@ -87,10 +87,16 @@ four, then whatever specific phase or doc the current task actually touches.
      sit at 486 / 351 / 306 mV for what should be the same mains — ZMPT101B
      modules have a per-board gain pot, so each port needs its OWN scale
      factor. With the placeholder 75.76 they read 37 / 28 / 25 V.
-  2. **Port 4 reads ~21-42 mV, roughly 15x below ports 1-3, and all three
-     ultrasonics return the no-echo value.** That pattern is what an
-     unpowered or unconnected module looks like, so check port 4's voltage
-     module and the ultrasonics' 5 V supply and ECHO pins first.
+  2. **Every sensor module is POWERED — measured 2026-09-13 via the new DC-bias
+     line in ESP32-B's log** (a powered ACS712/ZMPT idles at mid-rail): V
+     channels 2183-2228 mV, I channels 2296-2478 mV, all eight healthy.
+     So the remaining faults are on the AC side, not the supply side:
+     **port 4's voltage module reads 20-22 mV against ports 1-3's 300-490**
+     despite a normal 2212 mV bias (its mains input is not connected, or its
+     gain pot is wound down), and **no current sensor has ever responded to a
+     load** — check that each socket's live wire actually passes THROUGH the
+     ACS712's IP+/IP- terminals in series. The ultrasonics still return the
+     400 cm no-echo value (check 5 V and the ECHO divider).
 - **`relay_control.c`'s boot-off fail-safe is load-bearing.** Every relay is
   driven OFF at boot before any task starts, specifically so a reboot
   mid-session can't leave a charging port energized with nothing tracking
