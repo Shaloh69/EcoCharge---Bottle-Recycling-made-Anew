@@ -678,7 +678,10 @@ class Bridge:
 
 def main():
     ap = argparse.ArgumentParser(description="EcoCharge kiosk serial<->API bridge")
-    ap.add_argument("--port", required=True, help="serial port, e.g. COM5")
+    # Defaults to auto-detection rather than being required: pinning a COM
+    # number is the mistake this flag keeps re-learning (see detect_port).
+    ap.add_argument("--port", default="auto",
+                    help="serial port, e.g. COM5, or 'auto' (default)")
     # Optional on purpose. The tunnel hostname rotates on every restart (nine
     # times so far); baking it into the Scheduled Task's action string means
     # re-registering the task on every rotation, which is the same pain this
@@ -691,7 +694,25 @@ def main():
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--dry-run", action="store_true",
                     help="read and print, never POST -- for first bring-up")
+    # Flashing the wrong board is a real hazard: the two adapters are identical
+    # and swap across reboots, and writing A's firmware onto B would take out
+    # the relay controller. The bridge already knows how to tell them apart, so
+    # the flashing script asks it rather than re-implementing the guess.
+    ap.add_argument("--detect-only", action="store_true",
+                    help="print the port ESP32-A is on, then exit")
     args = ap.parse_args()
+
+    if args.detect_only:
+        # No single-instance claim and no API needed: this neither holds a port
+        # nor talks to the backend. It does need the running bridge stopped
+        # first, since only one process can open the port.
+        found = Bridge(args.port, "http://unused", args.kiosk_id,
+                       baud=args.baud, dry_run=True).detect_port()
+        if not found:
+            log("ERROR", "ESP32-A not found on any port")
+            sys.exit(1)
+        print(found)
+        sys.exit(0)
 
     if not claim_single_instance():
         log("ERROR", "another bridge instance is already running -- exiting. "
