@@ -74,6 +74,23 @@ four, then whatever specific phase or doc the current task actually touches.
   now runs with `--port auto`: it probes each port for the `EC>` prefix that
   only A emits, and re-detects after 60 s of silence. Identify a board by what
   it SAYS (`EC>` = A, `ECOCHARGE-B:` = B), never by its port number.
+- **BOTH USB serial ports must be read, not just ESP32-A's.** An unread second
+  adapter stalls the first. Found 2026-09-14 after the console was reported as
+  slow to update: telemetry reached the API in ~20 s bursts separated by
+  **~70 s of total silence, sixteen times in half an hour**, on a ~90 s cycle.
+  It was not the long-poll (proved by an A/B test), not the POST path (no slow
+  POSTs logged), and not a wedged board — during a stall the bridge read
+  **zero bytes** while ESP32-B still reported `link=up`, so A's CPU was running.
+  The decisive capture: holding only A's port open, A went quiet at 30 s and
+  resumed at **95.2 s, the exact instant a script opened COM5** (B's console).
+  Two identical CP210x adapters share one USB path on this PC, and nothing was
+  ever draining B, which logs continuously. `kiosk_bridge.py` now runs a
+  `drain_loop()` that holds every non-A port open and reads it into the bin —
+  after which the ~70 s gaps went to **zero**. It releases those ports before
+  any re-detection (the adapters swap across reboots, so a drained port could
+  be A) and hands one back immediately if it ever sees `EC>` on it. Do not
+  "simplify" the bridge by dropping it: the burst-and-gap pattern has already
+  been misdiagnosed twice, once as two competing bridges and once as SSE.
 - **Only ever ONE bridge process.** Two of them fight over the same COM port:
   each re-detects after 60 s of silence and steals the port back, so telemetry
   arrives in ~15 s bursts with minute-long gaps and *no error anywhere*. Seen

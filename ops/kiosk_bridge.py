@@ -32,6 +32,10 @@ ordinary ESP_LOG output on the same wire:
 
 Anything without the prefix is log noise and is ignored.
 
+The bridge also holds ESP32-B's console port open and reads it into the bin.
+That is not tidiness: an unread second adapter stalls A's stream for ~70 s at
+a time. See drain_loop().
+
 Usage
 -----
     python kiosk_bridge.py --port COM5 --api https://<host> [--kiosk-id 1]
@@ -143,6 +147,11 @@ class Bridge:
         # Wall clock of the last EC> line, for the silence check below.
         self.last_rx = time.time()
         self.counts = {"telemetry": 0, "events": 0, "commands": 0, "errors": 0}
+        # The OTHER board's console port -- opened and read purely to keep it
+        # drained. See drain_loop() for why that is load-bearing.
+        self.secondary = {}
+        self._sec_lock = threading.Lock()
+        self.secondary_bytes = 0
 
     # -- liveness ----------------------------------------------------------
     def _touch_heartbeat(self):
@@ -224,6 +233,10 @@ class Bridge:
         mid-reflash; that is a normal condition, not a reason to exit."""
         while not self.stop.is_set():
             if not self.port_name or self.port_name.lower() == "auto":
+                # Let go of the other board's port first: detection has to be
+                # able to open every candidate, and after a reboot the adapter
+                # we were draining may well be the one A is now on.
+                self.close_secondary("re-detecting A")
                 found = self.detect_port()
                 if not found:
                     log("WARN", "ESP32-A not found on any port -- retrying in 5s")
@@ -254,6 +267,120 @@ class Bridge:
                 self.stop.wait(5)
         return False
 
+    # -- the other board's port ---------------------------------------------
+    #
+    # ESP32-B logs to its own USB console continuously and nothing was reading
+    # it. Measured 2026-09-13/14: with COM5 (B) unopened, ESP32-A's telemetry
+    # arrived in ~25 s bursts separated by ~70 s of total silence -- zero bytes
+    # at the PC, no reset marker, and B still reporting `link=up`, so A's CPU
+    # was running the whole time. The decisive observation: in a 150 s capture
+    # holding only A's port open, A went quiet at 30 s and resumed at 95.2 s,
+    # the exact instant a script opened COM5. Two identical CP210x adapters
+    # share one USB path here, and an unread one stalls the other.
+    #
+    # So the second port is not optional book-keeping -- keeping it drained is
+    # what keeps A's stream flowing. B's lines are discarded, except the few
+    # that say a relay was cut, which are worth having in the bridge log.
+    SECONDARY_ALERTS = ("OVERCURRENT", "CUTTING", "ALL RELAYS OFF", "ceiling")
+
+    def secondary_candidates(self):
+        """Every serial port that is not the one ESP32-A is on."""
+        out = []
+        try:
+            for p in list_ports.comports():
+                if p.device == self.port_name:
+                    continue
+                if p.vid == 0x10C4 or "CP210" in (p.description or ""):
+                    out.append(p.device)
+        except Exception as e:
+            log("WARN", f"drain: cannot list serial ports: {e}")
+        return out
+
+    def close_secondary(self, why):
+        with self._sec_lock:
+            for dev, s in list(self.secondary.items()):
+                try:
+                    s.close()
+                except Exception:
+                    pass
+                log("INFO", f"released {dev} ({why})")
+            self.secondary.clear()
+
+    def drain_loop(self):
+        buf = {}
+        while not self.stop.is_set():
+            # Only ever hold a second port while A is positively identified and
+            # open. Otherwise let everything go: the adapters are identical and
+            # re-enumerate across reboots, so a port drained on a guess could
+            # be A itself -- which would lock the bridge out of its own board.
+            if not self.ser or not self.port_name or self.port_name.lower() == "auto":
+                if self.secondary:
+                    self.close_secondary("A not open")
+                self.stop.wait(1)
+                continue
+
+            for dev in self.secondary_candidates():
+                if dev in self.secondary:
+                    continue
+                try:
+                    s = serial.Serial()
+                    s.port = dev
+                    s.baudrate = self.baud
+                    s.timeout = 0.2
+                    s.dtr = False      # never reset a board just to drain it
+                    s.rts = False
+                    s.open()
+                except Exception as e:
+                    log("INFO", f"drain: cannot open {dev} ({e})")
+                    continue
+                with self._sec_lock:
+                    self.secondary[dev] = s
+                buf[dev] = ""
+                log("INFO", f"draining {dev} -- second board's console")
+
+            for dev, s in list(self.secondary.items()):
+                try:
+                    raw = s.read(4096)
+                except Exception as e:
+                    log("WARN", f"drain: read failed on {dev}: {e}")
+                    with self._sec_lock:
+                        self.secondary.pop(dev, None)
+                    try:
+                        s.close()
+                    except Exception:
+                        pass
+                    continue
+                if not raw:
+                    continue
+                self.secondary_bytes += len(raw)
+                buf[dev] += raw.decode("utf-8", errors="replace")
+                release = False
+                while "\n" in buf[dev]:
+                    line, buf[dev] = buf[dev].split("\n", 1)
+                    line = line.strip()
+                    if line.startswith(TX_PREFIX):
+                        # This is ESP32-A. Detection put the reader on the
+                        # wrong port, so hand this one back immediately rather
+                        # than sit on the board the bridge actually needs.
+                        log("ERROR", f"{dev} emits {TX_PREFIX} -- that is "
+                                     f"ESP32-A, not the sensor board. Releasing.")
+                        release = True
+                        break
+                    if any(k in line for k in self.SECONDARY_ALERTS):
+                        log("WARN", f"<- B {line[:160]}")
+                if release:
+                    with self._sec_lock:
+                        self.secondary.pop(dev, None)
+                    try:
+                        s.close()
+                    except Exception:
+                        pass
+                    continue
+                if len(buf[dev]) > 8192:
+                    buf[dev] = buf[dev][-1024:]   # partial line, never a leak
+
+            self.stop.wait(0.05)
+
     def send_command(self, obj):
         if not self.ser:
             return False
@@ -281,8 +408,9 @@ class Bridge:
         if self.dry_run:
             return
         try:
-            r = requests.post(f"{self.api}/api/devices/telemetry",
-                              json=payload, headers=self._headers, timeout=10)
+            r = self._timed("telemetry POST", lambda: requests.post(
+                f"{self.api}/api/devices/telemetry",
+                json=payload, headers=self._headers, timeout=10))
             if r.status_code >= 400:
                 log("WARN", f"telemetry POST {r.status_code}: {r.text[:120]}")
                 self.counts["errors"] += 1
@@ -291,6 +419,16 @@ class Bridge:
             # streaming and the next POST will succeed once it is back.
             log("WARN", f"telemetry POST failed: {e}")
             self.counts["errors"] += 1
+
+    def _timed(self, what, fn):
+        """Run fn, and log if it took long enough to stall the reader."""
+        t0 = time.time()
+        try:
+            return fn()
+        finally:
+            took = time.time() - t0
+            if took > 3:
+                log("WARN", f"{what} took {took:.1f}s -- reader blocked that long")
 
     def poll_commands(self):
         if self.dry_run:
@@ -324,7 +462,34 @@ class Bridge:
     def reader_loop(self):
         buf = ""
         self.last_rx = time.time()
+        # Raw accounting, independent of parsing: separates "no bytes are
+        # arriving" from "bytes arrive but no EC> line is recognised". This is
+        # what proved the stall was upstream of the parser -- windows of
+        # bytes=0 empty_reads=10 while the port was open and healthy. Reported
+        # only when a window looks wrong: a healthy line every 10 s forever is
+        # noise that buries the one that matters.
+        win_start, win_bytes, win_reads, win_empty, win_lines = time.time(), 0, 0, 0, 0
+        win_noise = None
+        # A healthy 10 s window is ~2.8 kB: five telemetry lines plus a little
+        # log text. One window on 2026-09-14 carried 249 kB - twenty seconds of
+        # saturated wire - and the bridge threw all of it away unseen, because
+        # anything without the EC> prefix is noise by definition. Telemetry was
+        # unaffected, but "something printed a quarter of a megabyte and we do
+        # not know what" is not a thing to leave in a log. Keep one sample.
+        NOISE_BYTES = 20000
         while not self.stop.is_set():
+            if time.time() - win_start >= 10:
+                if win_bytes == 0 or win_lines == 0:
+                    log("DIAG", f"10s of nothing usable: bytes={win_bytes} "
+                                f"reads={win_reads} empty_reads={win_empty} "
+                                f"ec_lines={win_lines} buf_len={len(buf)} "
+                                f"port={self.port_name}")
+                elif win_bytes > NOISE_BYTES:
+                    log("DIAG", f"10s carried {win_bytes} bytes of mostly "
+                                f"non-{TX_PREFIX} output (ec_lines={win_lines}). "
+                                f"First such line: {(win_noise or '')[:160]!r}")
+                win_start, win_bytes, win_reads, win_empty, win_lines = time.time(), 0, 0, 0, 0
+                win_noise = None
             # Connected but hearing nothing: either the wrong board, or the
             # right one went quiet. Both are fixed by detecting again.
             if self.ser and time.time() - self.last_rx > SILENCE_SECONDS:
@@ -342,7 +507,12 @@ class Bridge:
                 if not self.open_serial():
                     return
             try:
-                chunk = self.ser.read(256).decode("utf-8", errors="replace")
+                raw = self.ser.read(256)
+                win_reads += 1
+                win_bytes += len(raw)
+                if not raw:
+                    win_empty += 1
+                chunk = raw.decode("utf-8", errors="replace")
             except Exception as e:
                 log("WARN", f"serial read failed: {e} -- reopening")
                 try:
@@ -360,7 +530,17 @@ class Bridge:
                 line, buf = buf.split("\n", 1)
                 line = line.strip()
                 if not line.startswith(TX_PREFIX):
+                    if win_noise is None and line:
+                        win_noise = line
                     continue           # ordinary log output
+                # Ground truth for "the console is slow": how long since the
+                # previous line from the board, measured by the process that
+                # owns the port. Anything over a few seconds is the board
+                # pausing or this loop being blocked - both worth knowing.
+                win_lines += 1
+                gap = time.time() - self.last_rx
+                if gap > 5:
+                    log("WARN", f"{gap:.1f}s gap between board lines")
                 self.last_rx = time.time()
                 body = line[len(TX_PREFIX):]
                 try:
@@ -458,7 +638,9 @@ class Bridge:
                          f"events={self.counts['events']} "
                          f"commands={self.counts['commands']} "
                          f"errors={self.counts['errors']} "
-                         f"serial={'up' if self.ser else 'down'}")
+                         f"serial={'up' if self.ser else 'down'} "
+                         f"drained={','.join(self.secondary) or 'none'} "
+                         f"drain_bytes={self.secondary_bytes}")
 
     def run(self):
         log("START", f"bridge starting -- port={self.port_name} api={self.api} "
@@ -466,7 +648,8 @@ class Bridge:
         if not self.open_serial():
             return 1
         threads = [threading.Thread(target=t, daemon=True)
-                   for t in (self.reader_loop, self.command_loop, self.stats_loop)]
+                   for t in (self.reader_loop, self.command_loop,
+                             self.drain_loop, self.stats_loop)]
         for t in threads:
             t.start()
         try:

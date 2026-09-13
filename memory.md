@@ -6,6 +6,25 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-14 — "The UI takes a long time to update": an unread USB port was stalling the other one
+
+**The user plugged a 60 W soldering iron into a socket and the console did not move.** The complaint sounded like a UI problem and was not one. Measured at the API's own access log: telemetry arrived in ~20 s bursts separated by **~70 s of complete silence, sixteen gaps in half an hour**, on a steady ~90 s cycle. Everything downstream of the serial port was healthy the whole time.
+
+**What it was not**, each ruled out by a measurement rather than by reasoning:
+- Not the command long-poll — disabling it changed nothing.
+- Not the POST path — the bridge's `_timed` wrapper logged no slow POST.
+- Not a crashed or wedged ESP32-A — during a stall the bridge read **zero bytes** on an open port with no reset marker, while ESP32-B, which watches A's 1 Hz heartbeat on a separate UART, still reported `link=up`. A's CPU was running and choosing not to speak.
+
+**What it was.** A 150 s capture holding *only* A's port open: A went quiet at 30 s and resumed at **95.2 s — the exact instant the script opened COM5**, ESP32-B's console. Two identical CP210x adapters share one USB path on the kiosk PC, B logs continuously, and **nothing had ever read B's port**. An unread adapter stalls its neighbour.
+
+**The fix is four lines of intent and about a hundred of care:** `kiosk_bridge.py` now runs a `drain_loop()` that holds every non-A serial port open and reads it into the bin. The care is in the failure modes — it releases those ports before any re-detection, because the two adapters swap across reboots and a port drained on a guess could be A itself, which would lock the bridge out of its own board; and if it ever sees an `EC>` line on a drained port it hands that port back immediately. B's lines are discarded except the handful that say a relay was cut, which now reach the bridge log for free.
+
+**Result, from the API log rather than from the bridge's own account of itself:** sixteen ~70 s gaps in the half hour before the restart, and **none** after it. Median cadence 2 s, which is `TELEMETRY_POST_MS`.
+
+**How to apply.** Three separate hypotheses here were plausible, cheap to believe, and wrong — and each had a matching precedent in this repo (two competing bridges, SSE through a quick tunnel, a pinned COM number). What ended it was not a better guess but a capture with a timestamp on every read: the byte accounting said the data never arrived, which moved the search upstream of everything that had been suspected. **When a stream is bursty, measure at the receiving end first and find out whether the bytes exist at all** before theorising about what is dropping them. The 10 s `DIAG` line that proved it now logs only when a window is empty — a healthy heartbeat every 10 s forever is noise that buries the one line that matters.
+
+---
+
 ## 2026-09-13 (evening) — SSE never worked through the tunnel; wiring completed; rejection reasons
 
 **The dashboard said STREAMING and "Waiting for telemetry" at the same time, and that was the real bug.** Measured, not guessed: the same kiosk stream delivered **4 events in 14 s via localhost and ZERO bytes in 70 s through the tunnel**, with headers arriving instantly both ways. Cloudflare's own TryCloudflare docs say it plainly — *"Quick Tunnels do not support Server-Sent Events (SSE)."* Every browser client reaches this API through a quick tunnel, so **no live event has ever reached a browser in production.**
