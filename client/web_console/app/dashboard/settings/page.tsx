@@ -75,10 +75,10 @@ const DEFAULTS: Settings = {
   calib_current_mult_p2: "1",
   calib_current_mult_p3: "1",
   calib_current_mult_p4: "1",
-  calib_phase_deg_p1: "0",
-  calib_phase_deg_p2: "0",
-  calib_phase_deg_p3: "0",
-  calib_phase_deg_p4: "0",
+  calib_phase_deg_p1: "151.5",
+  calib_phase_deg_p2: "155.0",
+  calib_phase_deg_p3: "153.6",
+  calib_phase_deg_p4: "154.4",
   welded_relay_amps: "0.3",
 };
 

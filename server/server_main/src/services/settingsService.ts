@@ -67,10 +67,14 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   // Calibrate with a RESISTIVE load (a soldering iron, PF = 1): the correct
   // angle is -atan2(q, p) in degrees, which is what makes its power read
   // +V x A instead of the measured -0.5 x V x A.
-  calib_phase_deg_p1: "0",
-  calib_phase_deg_p2: "0",
-  calib_phase_deg_p3: "0",
-  calib_phase_deg_p4: "0",
+  // Measured 2026-09-13 with a soldering iron, using only samples respecting
+  // |p + jq| <= Vrms*Irms. All four within a few degrees of each other, which
+  // is what a systematic sensor error looks like (current sensors fitted the
+  // same way round, ~180 deg, plus ~26 deg of ZMPT filter lag).
+  calib_phase_deg_p1: "151.5",
+  calib_phase_deg_p2: "155.0",
+  calib_phase_deg_p3: "153.6",
+  calib_phase_deg_p4: "154.4",
   // Current on a port whose relay is OPEN means the contacts may be welded
   // shut. Above the ~0.13 A sensor noise floor, below anything real.
   welded_relay_amps: "0.3",

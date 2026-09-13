@@ -106,6 +106,14 @@ describe("sensor phase correction", () => {
     expect(rotatePower(12, 5, 0)).toBe(12);
   });
 
+  it("turns the real measured pair into positive power at the fitted angle", () => {
+    // Port 4, 2026-09-13 12:35:14: p = -25.5, q = -10.4, V*A = 40.7.
+    const corrected = rotatePower(-25.5, -10.4, 154.4);
+
+    expect(corrected).toBeCloseTo(27.5, 0);
+    expect(corrected).toBeLessThan(40.7); // never exceeds apparent power
+  });
+
   it("applies the rotation through applyCalibration, before the scale factors", () => {
     const s = {
       ...SETTING_DEFAULTS,
