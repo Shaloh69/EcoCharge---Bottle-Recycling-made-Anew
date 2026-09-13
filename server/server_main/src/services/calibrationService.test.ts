@@ -31,7 +31,13 @@ describe("per-port calibration", () => {
   });
 
   it("scales real power by BOTH factors, since watts is volts times amps", () => {
-    const s = { ...S, calib_voltage_mult_p1: "4", calib_current_mult_p1: "2" };
+    // Phase pinned to 0: this test is about the scale factors alone.
+    const s = {
+      ...S,
+      calib_voltage_mult_p1: "4",
+      calib_current_mult_p1: "2",
+      calib_phase_deg_p1: "0",
+    };
     const [p] = applyCalibration([{ port: 1, voltage: 50, current: 0.5, watts: 10 }], s);
 
     expect(p.voltage).toBe(200);
@@ -40,7 +46,7 @@ describe("per-port calibration", () => {
   });
 
   it("leaves a port alone when its factors are 1", () => {
-    const s = { ...S, calib_voltage_mult_p4: "1" };
+    const s = { ...S, calib_voltage_mult_p4: "1", calib_phase_deg_p4: "0" };
     const [p] = applyCalibration([{ port: 4, voltage: 1.6, current: 0.09, watts: 0.1 }], s);
 
     expect(p).toEqual({ port: 4, voltage: 1.6, current: 0.09, watts: 0.1 });
