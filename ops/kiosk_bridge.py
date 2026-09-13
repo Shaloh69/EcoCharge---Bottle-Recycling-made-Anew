@@ -48,6 +48,7 @@ from datetime import datetime
 
 try:
     import serial  # pyserial, already present as a PlatformIO dependency
+    from serial.tools import list_ports
 except ImportError:
     print("pyserial is required:  python -m pip install pyserial", file=sys.stderr)
     sys.exit(1)
@@ -61,6 +62,12 @@ except ImportError:
 
 TX_PREFIX = "EC>"   # board -> PC
 RX_PREFIX = "EC<"   # PC -> board
+
+# How long a probe listens to one port for an "EC>" line before moving on.
+PROBE_SECONDS = 5.0
+# Silence this long on an open port means we are listening to the wrong board
+# (or the right one has stopped), so re-detect rather than sit there quietly.
+SILENCE_SECONDS = 60.0
 
 
 # Scheduled Tasks discard stdout, so a bridge that only printed would be
@@ -104,6 +111,8 @@ class Bridge:
         self.ser = None
         self.stop = threading.Event()
         self.last_telemetry = None
+        # Wall clock of the last EC> line, for the silence check below.
+        self.last_rx = time.time()
         self.counts = {"telemetry": 0, "events": 0, "commands": 0, "errors": 0}
 
     # -- liveness ----------------------------------------------------------
@@ -124,10 +133,74 @@ class Bridge:
             pass  # never let a failed heartbeat write take down the bridge
 
     # -- serial ------------------------------------------------------------
+    def detect_port(self):
+        """Find the port ESP32-A is actually on, by listening for the EC>
+        prefix that only A emits.
+
+        Needed because Windows re-enumerates USB serial adapters: after the
+        kiosk PC rebooted on 2026-09-13 the two identical CP210x boards swapped
+        (A moved from COM5 to COM9, and COM8 stopped existing altogether). The
+        bridge was pinned to COM5, so it sat happily connected to ESP32-B --
+        serial "up", zero telemetry, and no error anywhere. Detecting a board
+        by what it SAYS rather than by a port number cannot be fooled that way.
+        """
+        candidates = []
+        try:
+            for p in list_ports.comports():
+                # Both boards are CP210x (VID 0x10C4); prefer those, but fall
+                # back to anything if the VID is not reported.
+                is_cp210 = p.vid == 0x10C4 or "CP210" in (p.description or "")
+                candidates.append((0 if is_cp210 else 1, p.device))
+        except Exception as e:
+            log("WARN", f"cannot list serial ports: {e}")
+            return None
+        candidates.sort()
+
+        log("INFO", "detecting ESP32-A on: " +
+                    (", ".join(d for _, d in candidates) or "(no ports found)"))
+        for _, dev in candidates:
+            if self.stop.is_set():
+                return None
+            try:
+                probe = serial.Serial()
+                probe.port = dev
+                probe.baudrate = self.baud
+                probe.timeout = 0.5
+                probe.dtr = False      # never reset a board just to look at it
+                probe.rts = False
+                probe.open()
+            except Exception as e:
+                log("INFO", f"  {dev}: cannot open ({e})")
+                continue
+            try:
+                deadline = time.time() + PROBE_SECONDS
+                buf = ""
+                while time.time() < deadline:
+                    buf += probe.read(256).decode("utf-8", errors="replace")
+                    if TX_PREFIX in buf:
+                        log("INFO", f"  {dev}: ESP32-A found")
+                        return dev
+                head = buf.strip().splitlines()[:1]
+                log("INFO", f"  {dev}: not ESP32-A "
+                            f"({head[0][:60] if head else 'silent'})")
+            finally:
+                try:
+                    probe.close()
+                except Exception:
+                    pass
+        return None
+
     def open_serial(self):
         """Open the port, retrying forever. The board may be unplugged or
         mid-reflash; that is a normal condition, not a reason to exit."""
         while not self.stop.is_set():
+            if not self.port_name or self.port_name.lower() == "auto":
+                found = self.detect_port()
+                if not found:
+                    log("WARN", "ESP32-A not found on any port -- retrying in 5s")
+                    self.stop.wait(5)
+                    continue
+                self.port_name = found
             try:
                 # DTR/RTS must be de-asserted BEFORE the port is opened. On
                 # these dev boards they drive EN/IO0, and pyserial asserts both
@@ -215,7 +288,21 @@ class Bridge:
     # -- loops -------------------------------------------------------------
     def reader_loop(self):
         buf = ""
+        self.last_rx = time.time()
         while not self.stop.is_set():
+            # Connected but hearing nothing: either the wrong board, or the
+            # right one went quiet. Both are fixed by detecting again.
+            if self.ser and time.time() - self.last_rx > SILENCE_SECONDS:
+                log("WARN", f"no EC> line for {SILENCE_SECONDS:.0f}s on "
+                            f"{self.port_name} -- re-detecting")
+                try:
+                    self.ser.close()
+                except Exception:
+                    pass
+                self.ser = None
+                self.port_name = None
+                self.last_rx = time.time()
+                continue
             if not self.ser:
                 if not self.open_serial():
                     return
@@ -239,6 +326,7 @@ class Bridge:
                 line = line.strip()
                 if not line.startswith(TX_PREFIX):
                     continue           # ordinary log output
+                self.last_rx = time.time()
                 body = line[len(TX_PREFIX):]
                 try:
                     obj = json.loads(body)

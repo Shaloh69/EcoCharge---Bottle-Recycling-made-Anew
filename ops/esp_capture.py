@@ -1,8 +1,13 @@
 """Reset an ESP32 dev board over its CP210x and print what it says.
 
-Usage (on the kiosk PC): python esp_capture.py COM8 8 [--no-reset]
-  COM5 = ESP32-A (stop EcoChargeBridgeWatchdog + EcoChargeBridge first; the
-  bridge owns the port), COM8 = ESP32-B.
+Usage (on the kiosk PC): python esp_capture.py COM9 8 [--no-reset]
+
+Port numbers are not stable - Windows re-enumerated the two identical CP210x
+adapters across a reboot on 2026-09-13 (A went COM5 -> COM9, COM8 vanished).
+Identify a board by its output, not its number: lines starting with "EC>" are
+ESP32-A, lines containing "ECOCHARGE-B:" are ESP32-B. Stop
+EcoChargeBridgeWatchdog and EcoChargeBridge first if you are reading A, since
+the bridge owns that port.
 
 Fixed 2026-09-13: printing ESP_LOG output to a Windows console crashed with
 UnicodeEncodeError on the em-dashes in the firmware logs (cp1252), losing the

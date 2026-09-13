@@ -63,8 +63,17 @@ four, then whatever specific phase or doc the current task actually touches.
   power** (uncorrelated noise cancels in mean(v×i), as it should). Always flash
   BOTH boards together: a mismatched pair reads the link as down and B cuts
   every relay. Never read AC sensors with single samples or short averages
-  again. `ops/esp_capture.py` reads a board's boot log (COM5 = A, stop the
-  bridge first; COM8 = B).
+  again. `ops/esp_capture.py` reads a board's boot log; stop the bridge first
+  if you are reading A.
+- **COM port numbers are NOT stable — never pin anything to one.** The kiosk
+  PC rebooted 2026-09-13 22:12 and Windows re-enumerated the two identical
+  CP210x adapters: ESP32-A moved COM5 -> COM9, COM8 stopped existing, and B
+  took COM5. The bridge was pinned to `--port COM5`, so it connected happily
+  to **B** and reported `serial=up` with `telemetry=0` — no error anywhere,
+  and the dashboard just said "Waiting for telemetry". `ops/kiosk_bridge.py`
+  now runs with `--port auto`: it probes each port for the `EC>` prefix that
+  only A emits, and re-detects after 60 s of silence. Identify a board by what
+  it SAYS (`EC>` = A, `ECOCHARGE-B:` = B), never by its port number.
 - **Load policy and the overcurrent trip are separate layers** (user,
   2026-09-13). The trip (ESP32-B, 15 A RMS) is wiring protection. The
   "phones, power banks, laptops only" policy and energy-based credit use live
