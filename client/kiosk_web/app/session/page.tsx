@@ -33,8 +33,14 @@ export default function SessionPage() {
   const router = useRouter();
   const kioskId = parseInt(KIOSK_ID);
 
-  const { ports, receivedAt, loading, availablePorts, soonestFreeSeconds } =
-    usePorts(kioskId);
+  const {
+    ports,
+    receivedAt,
+    loading,
+    availablePorts,
+    soonestFreeSeconds,
+    rejection,
+  } = usePorts(kioskId);
 
   const [credits, setCredits] = useState<number | null>(null);
   const [tariff, setTariff] = useState<Tariff | null>(null);
@@ -309,7 +315,7 @@ export default function SessionPage() {
       {loading && ports.length === 0 ? (
         <SlotRailSkeleton />
       ) : (
-        <SlotRail ports={ports} receivedAt={receivedAt} />
+        <SlotRail ports={ports} receivedAt={receivedAt} rejection={rejection} />
       )}
     </div>
   );

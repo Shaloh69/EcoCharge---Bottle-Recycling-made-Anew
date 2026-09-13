@@ -1,5 +1,5 @@
 "use client";
-import type { PortStatus } from "@/lib/api";
+import type { PortStatus, UnsupportedLoadNotice } from "@/lib/api";
 
 import { useEffect, useState } from "react";
 import { Plug, Zap } from "lucide-react";
@@ -59,6 +59,8 @@ export interface SlotRailProps {
   variant?: "rail" | "inline";
   /** Optional per-port connector label (e.g. "USB-C"), shown when picking. */
   portTypes?: Record<number, string>;
+  /** A port just cut for an unsupported device - shown above the slots. */
+  rejection?: UnsupportedLoadNotice | null;
 }
 
 export function SlotRail({
@@ -68,6 +70,7 @@ export function SlotRail({
   selected = null,
   variant = "rail",
   portTypes,
+  rejection = null,
 }: SlotRailProps) {
   useSecondsTick();
 
@@ -110,6 +113,27 @@ export function SlotRail({
           {ports.filter((p) => p.available).length} of {ports.length} free
         </span>
       </div>
+
+      {rejection && (
+        // role="alert": announced immediately, because the slot the user just
+        // plugged into has gone idle and this is the only explanation.
+        <div
+          role="alert"
+          style={{
+            background: "#FEF2F2",
+            border: "1px solid #FCA5A5",
+            borderRadius: 16,
+            color: "#991B1B",
+            fontSize: 20,
+            lineHeight: 1.35,
+            marginBottom: 14,
+            padding: "14px 18px",
+          }}
+        >
+          <strong>Slot {rejection.port} was switched off.</strong>{" "}
+          {rejection.message}
+        </div>
+      )}
 
       <div className="grid grid-cols-4" style={{ gap: 14 }}>
         {ports.map((p) => {
@@ -203,6 +227,13 @@ export function SlotRail({
                       {remaining <= 0
                         ? "finishing"
                         : `${formatDuration(remaining)} left`}
+                    </span>
+                  )}
+                  {/* Only once the sensor is trusted: a label derived from
+                      noise would be worse than no label. */}
+                  {p.device_label && p.metering !== "untrusted" && (
+                    <span style={{ color: "#4A6B58", fontSize: 16 }}>
+                      {p.device_label}
                     </span>
                   )}
                 </>

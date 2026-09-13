@@ -19,6 +19,10 @@ function sessionToJson(s: {
   creditsUsed: number;
   durationSeconds: number;
   wattSnapshot: number | null;
+  energyWh: number;
+  peakWatts: number | null;
+  deviceClass: string | null;
+  endReason: string | null;
   startedAt: Date;
   endedAt: Date | null;
   status: string;
@@ -31,6 +35,10 @@ function sessionToJson(s: {
     credits_used: s.creditsUsed,
     duration_seconds: s.durationSeconds,
     watt_snapshot: s.wattSnapshot,
+    energy_wh: s.energyWh,
+    peak_watts: s.peakWatts,
+    device_class: s.deviceClass,
+    end_reason: s.endReason,
     started_at: s.startedAt,
     ended_at: s.endedAt,
     status: s.status,
@@ -154,7 +162,11 @@ router.post(
 
       const updated = await prisma.chargingSession.update({
         where: { id },
-        data: { status: "interrupted", endedAt: new Date() },
+        data: {
+          status: "interrupted",
+          endReason: "user_stopped",
+          endedAt: new Date(),
+        },
       });
 
       await queueCommand(session.kioskId, "deactivate_port", {

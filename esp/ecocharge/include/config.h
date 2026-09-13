@@ -42,7 +42,7 @@
 // System Identity
 // ----------------------------------------------------------------------------
 #define LOG_TAG             "ECOCHARGE"
-#define FIRMWARE_VERSION    "5.0.0"
+#define FIRMWARE_VERSION    "5.1.0"
 
 // ----------------------------------------------------------------------------
 // Conveyor Motor — L298N H-Bridge Driver
@@ -73,12 +73,23 @@
 #define NUM_CHARGING_PORTS   4
 #define RELAY_MAX_ON_SEC     3600
 
-// Kept here because ESP32-A still REPORTS these values in telemetry, and
-// because the conversion from raw ADC counts stays on this board - B sends raw
-// counts so recalibration only ever means reflashing one board.
+// Calibration stays on this board: B (rev 5.0.0+) sends RMS millivolts measured
+// AT THE ADC PIN plus uncalibrated real power, and these constants turn them
+// into mains volts, amps and watts. Recalibrating = reflashing ONE board.
+//
+//   amps  = Irms_pin_mV / 1000 / CURRENT_SENSOR_SENSITIVITY
+//   volts = Vrms_pin_mV / 1000 * VOLTAGE_SCALE
+//   watts = p_mV2 / 1e6 * VOLTAGE_SCALE / CURRENT_SENSOR_SENSITIVITY
+//
+// !! VOLTAGE_SCALE IS NOT CALIBRATED FOR RMS. 75.76 predates rev 5, when the
+// firmware was (wrongly) scaling a DC bias. Set it from a real meter once the
+// voltage sensors are wired:  VOLTAGE_SCALE = meter_Vrms / (reported_V / 75.76).
+// Until then every volts and watts figure is off by an unknown constant factor.
+//
+// CURRENT_SENSOR_VOFFSET is no longer used: RMS subtracts each window's own
+// measured bias, so a fixed offset constant (and its drift) drops out.
 #define CURRENT_SENSOR_SENSITIVITY  0.100f
-#define CURRENT_SENSOR_VOFFSET      1.65f
-#define CURRENT_OVERCURRENT_AMPS    15.0f
+#define CURRENT_OVERCURRENT_AMPS    15.0f   // B trips at this Irms, locally
 #define CURRENT_OVERCURRENT_HOLD_MS 2000
 #define VOLTAGE_SCALE        75.76f
 #define ADC_VREF_MV          3300

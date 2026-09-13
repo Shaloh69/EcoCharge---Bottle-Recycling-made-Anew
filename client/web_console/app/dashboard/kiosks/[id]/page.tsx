@@ -23,6 +23,7 @@ import {
   admin,
   type Kiosk,
   type KioskCommand,
+  type PortStatus,
   type TelemetryPort,
 } from "@/lib/api";
 import { StatusBadge } from "@/components/admin/StatusBadge";
@@ -48,15 +49,23 @@ function commandStatus(status: KioskCommand["status"]) {
   }
 }
 
+const METERING_TEXT: Record<NonNullable<PortStatus["metering"]>, string> = {
+  enforced: "Load limits enforced",
+  monitoring: "Monitoring only - not enforced",
+  untrusted: "Sensor not trusted - time-only billing",
+};
+
 function PortCard({
   port,
   data,
+  status,
   onActivate,
   onDeactivate,
   busy,
 }: {
   port: number;
   data?: TelemetryPort;
+  status?: PortStatus;
   onActivate: (port: number, duration: number) => void;
   onDeactivate: (port: number) => void;
   busy: boolean;
@@ -110,11 +119,15 @@ function PortCard({
             { label: "V", value: data.voltage?.toFixed(1) ?? "—" },
             { label: "A", value: data.current?.toFixed(2) ?? "—" },
             {
-              label: "W",
+              // Real power when the firmware measured it; V x I otherwise,
+              // which overstates a charger's draw at typical power factors.
+              label: typeof data.watts === "number" ? "W (real)" : "W (V×I)",
               value:
-                data.voltage && data.current
-                  ? (data.voltage * data.current).toFixed(1)
-                  : "—",
+                typeof data.watts === "number"
+                  ? data.watts.toFixed(1)
+                  : data.voltage && data.current
+                    ? (data.voltage * data.current).toFixed(1)
+                    : "—",
             },
           ].map(({ label, value }) => (
             <Card
@@ -132,6 +145,36 @@ function PortCard({
             </Card>
           ))}
         </SimpleGrid>
+      )}
+
+      {status && (
+        <Stack gap={4} mb="sm">
+          {status.device_label && status.metering !== "untrusted" && (
+            <Badge
+              color={status.device_class === "unsupported" ? "red" : "teal"}
+              size="sm"
+              variant="light"
+            >
+              {status.device_label}
+            </Badge>
+          )}
+          {typeof status.energy_wh === "number" &&
+            typeof status.energy_budget_wh === "number" && (
+              <Text ff="var(--font-mono)" size="10px">
+                {status.energy_wh.toFixed(2)} / {status.energy_budget_wh.toFixed(1)} Wh
+                {status.remaining_seconds !== null &&
+                  ` · ${Math.ceil(status.remaining_seconds / 60)} min left`}
+              </Text>
+            )}
+          {status.metering && (
+            <Text
+              c={status.metering === "untrusted" ? "orange" : "dimmed"}
+              size="10px"
+            >
+              {METERING_TEXT[status.metering]}
+            </Text>
+          )}
+        </Stack>
       )}
 
       <Group gap="xs" wrap="nowrap">
@@ -183,6 +226,7 @@ export default function KioskDetailPage({
     null,
   );
   const [ports, setPorts] = useState<TelemetryPort[]>([]);
+  const [portStatus, setPortStatus] = useState<PortStatus[]>([]);
   const [binLevel, setBinLevel] = useState(0);
   const [fsmState, setFsmState] = useState<string>("—");
   const [bottleAtEntrance, setBottleAtEntrance] = useState(false);
@@ -230,8 +274,16 @@ export default function KioskDetailPage({
       try {
         const ev = JSON.parse(e.data);
 
+        if (ev.type === "unsupportedLoad" && ev.kioskId === kioskId) {
+          addToast({
+            title: `Port ${ev.port}: unsupported device cut off`,
+            description: `${Math.round(ev.watts ?? 0)} W exceeds the ${ev.maxWatts} W limit. ${ev.refundedCredits ?? 0} credit(s) refunded.`,
+            color: "danger",
+          });
+        }
         if (ev.type === "telemetry" && ev.kioskId === kioskId) {
           if (ev.portData) setPorts(ev.portData);
+          if (ev.portStatus) setPortStatus(ev.portStatus);
           if (ev.binLevel !== undefined) setBinLevel(ev.binLevel);
           if (ev.fsmState) setFsmState(ev.fsmState);
           if (ev.bottleAtEntrance !== undefined)
@@ -454,6 +506,7 @@ export default function KioskDetailPage({
               busy={busy}
               data={ports.find((p) => p.port === port)}
               port={port}
+              status={portStatus.find((p) => p.port === port)}
               onActivate={(p, dur) =>
                 send("activate_port", { port: p, duration_seconds: dur })
               }

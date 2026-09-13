@@ -43,6 +43,25 @@ async function main() {
   }
   console.log(`kiosk ${kioskId} = ${kiosk.name}`);
 
+  // Seeding writes ACTIVE charging sessions. On a kiosk with real hardware
+  // those are not inert: session expiry queues deactivate_port, and load
+  // metering now acts on them. The staging kiosk this was written for was
+  // deleted 2026-09-13, so refuse any kiosk that has reported telemetry in
+  // the last day. `clear` stays allowed everywhere - it only removes rows
+  // this script created.
+  if (mode === "seed") {
+    const recent = await prisma.deviceTelemetry.count({
+      where: { kioskId, timestamp: { gt: new Date(Date.now() - 86_400_000) } },
+    });
+    if (recent > 0) {
+      console.log(
+        `REFUSING: kiosk ${kioskId} has ${recent} telemetry row(s) in the last 24 h - ` +
+          `it has real hardware. Demo sessions belong on a kiosk with none.`,
+      );
+      process.exit(1);
+    }
+  }
+
   if (mode === "clear") {
     const del = await prisma.chargingSession.deleteMany({
       where: { kioskId, wattSnapshot: MARKER },

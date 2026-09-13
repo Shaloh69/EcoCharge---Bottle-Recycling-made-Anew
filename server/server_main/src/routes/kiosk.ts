@@ -7,6 +7,14 @@ import { guestActionAllowed } from "../middleware/rateLimit";
 import { config } from "../config";
 import { creditsForVolume, awardCredits } from "../services/creditService";
 import { getSettings, SETTING_DEFAULTS } from "../services/settingsService";
+import {
+  DEVICE_CLASS_LABEL,
+  classifyWatts,
+  isTrusted,
+  policyFromSettings,
+  remainingSeconds as meterRemaining,
+  type DeviceClass,
+} from "../services/loadMeteringService";
 import { queueCommand } from "../services/commandService";
 import { addKioskClient, sseHeaders } from "../services/sseService";
 import { log } from "../logger";
@@ -27,8 +35,13 @@ async function getPortStatus(kioskId: number) {
     orderBy: { timestamp: "desc" },
   });
 
-  let ports: Array<{ voltage?: number; current?: number; relay_on?: boolean }> =
-    [];
+  let ports: Array<{
+    port?: number;
+    voltage?: number;
+    current?: number;
+    watts?: number;
+    relay_on?: boolean;
+  }> = [];
   if (latest?.portData) {
     try {
       ports = JSON.parse(latest.portData);
@@ -37,36 +50,85 @@ async function getPortStatus(kioskId: number) {
     }
   }
 
+  const policy = policyFromSettings(await getSettings());
+  const now = new Date();
+
   const results = [];
   for (let portNumber = 1; portNumber <= 4; portNumber++) {
-    const portData = ports[portNumber - 1] ?? {};
+    // By port number when the frame carries one; array position only as a
+    // fallback for rows stored before 2026-09-11.
+    const portData =
+      ports.find((p) => p.port === portNumber) ?? ports[portNumber - 1] ?? {};
     const activeSession = await prisma.chargingSession.findFirst({
       where: { kioskId, portNumber, status: "active" },
     });
+
+    // Real power when the firmware measured it (rev 5.1.0+). V x I is kept
+    // only as a display fallback: it overstates a charger's draw by ~2x at
+    // typical power factors and is never used for enforcement.
+    const measured = typeof portData.watts === "number";
+    const watts = measured
+      ? (portData.watts as number)
+      : (portData.voltage ?? 0) * (portData.current ?? 0);
+    const trusted = isTrusted(kioskId, portNumber);
+    const reading = {
+      watts: measured ? (portData.watts as number) : null,
+      relayOn: portData.relay_on ?? false,
+    };
 
     let remainingSeconds: number | null = null;
     let elapsedSeconds: number | null = null;
     if (activeSession) {
       elapsedSeconds = Math.max(
         0,
-        Math.floor((Date.now() - activeSession.startedAt.getTime()) / 1000),
+        Math.floor((now.getTime() - activeSession.startedAt.getTime()) / 1000),
       );
-      remainingSeconds = Math.max(
-        0,
-        activeSession.durationSeconds - elapsedSeconds,
+      remainingSeconds = meterRemaining(
+        activeSession,
+        reading,
+        policy,
+        now,
+        trusted,
       );
     }
+
+    // The device class shown: the session's recorded class while charging,
+    // otherwise a live classification - but only from a trusted sensor.
+    const liveClass: DeviceClass | null =
+      trusted && measured && reading.relayOn
+        ? classifyWatts(watts, policy)
+        : null;
+    const deviceClass = (activeSession?.deviceClass ??
+      liveClass) as DeviceClass | null;
 
     results.push({
       port: portNumber,
       available: !activeSession,
-      relay_on: portData.relay_on ?? false,
+      relay_on: reading.relayOn,
       voltage: portData.voltage ?? 0,
       current: portData.current ?? 0,
-      watts: (portData.voltage ?? 0) * (portData.current ?? 0),
+      watts,
+      watts_measured: measured,
       remaining_seconds: remainingSeconds,
       elapsed_seconds: elapsedSeconds,
       started_at: activeSession?.startedAt.toISOString() ?? null,
+      device_class: deviceClass,
+      device_label: deviceClass ? DEVICE_CLASS_LABEL[deviceClass] : null,
+      energy_wh: activeSession
+        ? Number(activeSession.energyWh.toFixed(3))
+        : null,
+      energy_budget_wh: activeSession
+        ? activeSession.creditsUsed * policy.whPerCredit
+        : null,
+      // "enforced": metering can end or reject a session on this port.
+      // "monitoring": readings are trusted but enforcement is switched off.
+      // "untrusted": the sensor has not proven itself; time-only billing.
+      metering: !trusted
+        ? "untrusted"
+        : policy.enforce
+          ? "enforced"
+          : "monitoring",
+      max_device_watts: policy.maxDeviceWatts,
     });
   }
   return results;
@@ -546,6 +608,12 @@ router.get(
         ],
         minutes_per_credit: num("base_minutes_per_credit"),
         max_charging_seconds: num("max_charging_seconds"),
+        // What the kiosk accepts, and whether a credit is also an energy
+        // allowance. The Start screen must not promise "10 minutes" to a
+        // laptop owner once energy billing is on: at 60 W a credit is 5 min.
+        wh_per_credit: num("energy_budget_wh_per_credit"),
+        max_device_watts: num("load_max_device_watts"),
+        load_limits_enforced: s.load_enforcement_enabled === "true",
       });
     } catch (err) {
       next(err);

@@ -3,6 +3,17 @@ import { getSettings, n } from "./settingsService";
 import { queueCommand } from "./commandService";
 import { log } from "../logger";
 
+/**
+ * The TIME allowance a session buys. Energy is metered live instead
+ * (loadMeteringService.ts), and the session ends at whichever runs out first.
+ *
+ * Fixed 2026-09-13. This used to derive the duration from ONE port reading
+ * taken at start - before activate_port had even been queued, so of a port
+ * with its relay OFF. A real sensor reads ~0 there (so it silently fell back
+ * to time); the unwired sensors read ~170 V x 7 A = 1,200 W of noise, which
+ * with 5 Wh per credit bought about FIFTEEN SECONDS of charging per credit.
+ * The reading is still recorded as `wattSnapshot` for the audit trail.
+ */
 export async function calcDurationSeconds(
   kioskId: number,
   portNumber: number,
@@ -13,31 +24,24 @@ export async function calcDurationSeconds(
     where: { kioskId },
     orderBy: { timestamp: "desc" },
   });
-  let wattSnapshot: number | null = null;
-  let durationSeconds: number;
 
+  let wattSnapshot: number | null = null;
   if (latest?.portData) {
-    const ports: Array<{ voltage?: number; current?: number }> = JSON.parse(
-      latest.portData,
-    );
-    const port = ports[portNumber - 1];
-    if (
-      port?.voltage &&
-      port?.current &&
-      port.voltage > 0 &&
-      port.current > 0
-    ) {
-      wattSnapshot = port.voltage * port.current;
-      const whBudget = credits * n(s, "energy_budget_wh_per_credit");
-      durationSeconds = Math.round((whBudget * 3600) / wattSnapshot);
-    } else {
-      durationSeconds = credits * n(s, "base_minutes_per_credit") * 60;
+    try {
+      const ports: Array<{ port?: number; watts?: number }> = JSON.parse(
+        latest.portData,
+      );
+      const port = ports.find((p) => p.port === portNumber);
+      if (typeof port?.watts === "number") wattSnapshot = port.watts;
+    } catch {
+      /* audit-only field; a bad row must not block a session */
     }
-  } else {
-    durationSeconds = credits * n(s, "base_minutes_per_credit") * 60;
   }
 
-  durationSeconds = Math.min(durationSeconds, n(s, "max_charging_seconds"));
+  const durationSeconds = Math.min(
+    credits * n(s, "base_minutes_per_credit") * 60,
+    n(s, "max_charging_seconds"),
+  );
   return { durationSeconds, wattSnapshot };
 }
 
@@ -71,7 +75,11 @@ export async function reconcileStaleSessions(): Promise<void> {
     );
     await prisma.chargingSession.update({
       where: { id: session.id },
-      data: { status: "error", endedAt: new Date() },
+      data: {
+        status: "error",
+        endReason: "device_offline",
+        endedAt: new Date(),
+      },
     });
     await queueCommand(session.kioskId, "deactivate_port", {
       port: session.portNumber,

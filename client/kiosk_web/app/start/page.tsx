@@ -279,7 +279,25 @@ export default function StartPage() {
                 <strong style={{ color: "#14231B" }}>
                   {tariff.minutes_per_credit} minutes
                 </strong>{" "}
-                of charging.
+                of charging
+                {tariff.load_limits_enforced && tariff.wh_per_credit
+                  ? ` (or ${tariff.wh_per_credit} Wh - larger devices use credits faster)`
+                  : ""}
+                .
+              </p>
+              <p
+                style={{
+                  color: "#4A6B58",
+                  fontSize: 20,
+                  marginTop: 6,
+                  textAlign: "center",
+                }}
+              >
+                For phones, power banks and laptops
+                {tariff.max_device_watts
+                  ? ` (up to ${tariff.max_device_watts} W)`
+                  : ""}
+                .
               </p>
             </motion.div>
           )}

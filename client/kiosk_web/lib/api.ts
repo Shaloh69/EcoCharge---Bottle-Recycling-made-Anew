@@ -88,6 +88,10 @@ export interface Tariff {
   }>;
   minutes_per_credit: number;
   max_charging_seconds: number;
+  /** Added 2026-09-13; optional so an older API build does not break the page. */
+  wh_per_credit?: number;
+  max_device_watts?: number;
+  load_limits_enforced?: boolean;
 }
 
 export const kioskApi = {
@@ -236,13 +240,42 @@ export interface PortStatus {
   elapsed_seconds: number | null;
   /** ISO timestamp the active session began. Null when the port is free. */
   started_at: string | null;
+  /**
+   * What is plugged in, judged by measured draw (added 2026-09-13). Null when
+   * the sensor is not trusted yet - the kiosk shows nothing rather than a
+   * guess made from noise. Phone vs power bank overlaps in practice, so the
+   * label is "most likely", never identification.
+   */
+  device_class?: "idle" | "phone" | "powerbank" | "laptop" | "unsupported" | null;
+  device_label?: string | null;
+  /** Energy used this session and what the spent credits allow. */
+  energy_wh?: number | null;
+  energy_budget_wh?: number | null;
+  /** enforced | monitoring | untrusted - see loadMeteringService.ts. */
+  metering?: "enforced" | "monitoring" | "untrusted";
+  max_device_watts?: number;
+}
+
+/** Sent when a port is cut for drawing more than a phone/power bank/laptop. */
+export interface UnsupportedLoadNotice {
+  port: number;
+  message: string;
+  refundedCredits: number;
+  /** Local receipt time, so the notice can expire on its own. */
+  at: number;
 }
 
 // ── SSE event types ───────────────────────────────────────────────────────────
 export interface KioskSSEEvent {
   // port telemetry broadcast
-  type?: "ports" | "bottleInBin";
+  type?: "ports" | "bottleInBin" | "unsupportedLoad";
   ports?: PortStatus[];
+  // unsupportedLoad
+  port?: number;
+  watts?: number | null;
+  maxWatts?: number;
+  refundedCredits?: number;
+  message?: string;
   // bottle FSM fields
   bottleAtEntrance?: boolean;
   fsmState?: string;

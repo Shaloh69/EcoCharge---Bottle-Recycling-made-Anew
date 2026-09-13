@@ -24,20 +24,41 @@
 //
 // Protocol (ASCII, newline-terminated):
 //
-//   B -> A, every SAMPLE_PERIOD_MS:
-//     "T,<v1>,<i1>,<v2>,<i2>,<v3>,<i3>,<v4>,<i4>,<relaymask>,<ocmask>\n"
-//        eight raw 12-bit ADC counts; two bitmasks, bit0=port1..bit3=port4.
+//   B -> A, once per measurement sweep (~150-200 ms):
+//     "T2,<v1>,<i1>,<p1>,<v2>,<i2>,<p2>,<v3>,<i3>,<p3>,<v4>,<i4>,<p4>,<relaymask>,<ocmask>\n"
+//        v = RMS of the voltage sensor's AC signal at the ADC pin, millivolts
+//        i = RMS of the current sensor's AC signal at the ADC pin, millivolts
+//        p = mean(v x i) of the two AC signals, millivolts squared (signed) —
+//            REAL power before calibration, not V x I
+//        two bitmasks, bit0=port1..bit3=port4.
 //
 //   A -> B:
 //     "R,<port>,<0|1>\n"   set one relay (port 1..4)
 //     "X\n"                all relays off
 //     "P\n"                heartbeat — A is alive
 //
-// Raw counts are sent, not volts and amps: A owns the calibration constants, so
-// recalibrating the sensors means reflashing one board rather than two. B keeps
-// only the raw threshold it needs for its own trip.
+// Pin-level millivolts are sent, not volts and amps: A owns the calibration
+// constants, so recalibrating the sensors means reflashing one board rather
+// than two. B keeps only the threshold it needs for its own trip.
+//
+// REVISION 5.0.0 (2026-09-13) — TRUE RMS. Rev 4 averaged eight back-to-back
+// ADC reads and sent that as a "raw count". The kiosk's ports are 220 V AC
+// outlets, and both sensors output an AC waveform riding on a DC bias, so a
+// few microseconds of averaging returns one arbitrary point on the sine wave:
+//   - voltage read as the sensor's BIAS times the scale factor (the ~164 V
+//     that was being reported), never the mains RMS;
+//   - current read as a random instantaneous value of either sign;
+//   - the overcurrent trip compared single instantaneous samples against a
+//     threshold and required 2 s of CONSECUTIVE samples above it. A real AC
+//     overload crosses zero 120 times a second, so the hold counter would keep
+//     resetting and the trip could fail to fire on exactly the fault it exists
+//     for. Nothing ever exercised it with a real load, so nothing showed it.
+// Each port is now sampled continuously over two full mains cycles, with the
+// DC bias measured from the same window (so sensor offset drift cancels), and
+// the trip acts on RMS current.
 // ============================================================================
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -50,7 +71,7 @@
 #include "esp_timer.h"
 
 #define TAG "ECOCHARGE-B"
-#define FIRMWARE_VERSION "4.0.0"
+#define FIRMWARE_VERSION "5.0.0"
 
 // ── UART link to ESP32-A ────────────────────────────────────────────────────
 //     ESP32-B GPIO17 (TX) ---> ESP32-A GPIO17 (RX)
@@ -77,19 +98,43 @@ static const adc_channel_t ADC2_CH[4] = {   // SW3 V, SW3 I, SW4 V, SW4 I
     ADC_CHANNEL_8, ADC_CHANNEL_9, ADC_CHANNEL_7, ADC_CHANNEL_6,
 };
 
-#define SAMPLE_PERIOD_MS   100    // matches ESP32-A's FSM tick
-#define OVERSAMPLE_COUNT   8
+// Pause between sweeps. A full sweep already takes 4 x RMS_WINDOW_US of
+// sampling, so frames go out every ~150-200 ms rather than every 100 ms.
+#define SAMPLE_PERIOD_MS   10
+
+// ── AC measurement ─────────────────────────────────────────────────────────
+// Philippine mains is 60 Hz. The window is TWO full cycles: RMS over a whole
+// number of cycles is exact, and two keeps a slightly-off window from biasing
+// the result much. Ports are sampled one after another, so a sweep is ~133 ms.
+#define MAINS_HZ           60
+#define RMS_WINDOW_US      (2 * 1000000 / MAINS_HZ)
+#define RMS_MAX_SAMPLES    4000    // bound the loop whatever the read speed
+#define RMS_MIN_SAMPLES    40      // fewer than this and the RMS is not credible
+#define ADC_FULL_MV        3300.0
+#define ADC_MAX_COUNT      4095.0
+// A current sample at either rail means the true signal went beyond what the
+// ADC can see, so the computed RMS UNDER-reads. Treated as overcurrent below.
+#define ADC_CLIP_LOW       4
+#define ADC_CLIP_HIGH      4091
 
 // ── Safety ─────────────────────────────────────────────────────────────────
-// Raw-count equivalent of the 15 A trip, derived with the same constants A
-// uses: raw = (offset + amps * sensitivity) / vref * 4095
-//           = (1.65 + 15.0 * 0.100) / 3.3 * 4095 = ~3908
-#define OVERCURRENT_RAW        3908
+// 15 A RMS through a 100 mV/A sensor is 1500 mV RMS at the pin — the same
+// sensitivity constant A uses (CURRENT_SENSOR_SENSITIVITY). This is WIRING
+// protection, far above anything a phone, power bank or laptop draws (~0.7 A
+// at 150 W); the "that is not a phone" policy lives on the server, not here.
+#define OVERCURRENT_IRMS_MV    1500
 #define OVERCURRENT_HOLD_MS    2000
 #define LINK_TIMEOUT_MS        5000    // A silent this long -> cut everything
 #define MAX_ON_MS              3600000 // independent 1-hour ceiling per port
 
 static adc_oneshot_unit_handle_t s_adc1, s_adc2;
+
+typedef struct {
+    int  vrms_mv;   // RMS of the voltage signal's AC component at the pin
+    int  irms_mv;   // RMS of the current signal's AC component at the pin
+    int  p_mv2;     // mean of (v_ac x i_ac): real power, uncalibrated
+    bool clipped;   // a current sample hit an ADC rail during the window
+} ac_reading_t;
 
 static bool     s_relay_on[NUM_PORTS]   = {false};
 static bool     s_tripped[NUM_PORTS]    = {false};
@@ -140,15 +185,53 @@ static void relays_init(void)
 // ---------------------------------------------------------------------------
 // ADC
 // ---------------------------------------------------------------------------
-static int read_avg(adc_oneshot_unit_handle_t unit, adc_channel_t ch)
+/**
+ * Measure one port's voltage and current over RMS_WINDOW_US.
+ *
+ * V and I are read alternately, so each pair is one ADC read apart (tens of
+ * microseconds — about 1 degree of a 60 Hz cycle), close enough for mean(v*i)
+ * to be real power. The DC bias is the window's own mean, so it is subtracted
+ * without a calibration constant and follows the sensor's drift.
+ *
+ * Returns false (and the caller skips the frame) on any read error or too few
+ * samples, rather than handing A a number that looks plausible.
+ */
+static bool measure_port(adc_oneshot_unit_handle_t unit, adc_channel_t vch,
+                         adc_channel_t ich, ac_reading_t *out)
 {
-    int64_t sum = 0;
-    int ok = 0;
-    for (int i = 0; i < OVERSAMPLE_COUNT; i++) {
-        int raw = 0;
-        if (adc_oneshot_read(unit, ch, &raw) == ESP_OK) { sum += raw; ok++; }
+    int64_t sv = 0, si = 0, svv = 0, sii = 0, svi = 0;
+    int     n = 0;
+    bool    clipped = false;
+
+    const int64_t end_us = esp_timer_get_time() + RMS_WINDOW_US;
+    while (esp_timer_get_time() < end_us && n < RMS_MAX_SAMPLES) {
+        int v = 0, i = 0;
+        if (adc_oneshot_read(unit, vch, &v) != ESP_OK) return false;
+        if (adc_oneshot_read(unit, ich, &i) != ESP_OK) return false;
+        if (i <= ADC_CLIP_LOW || i >= ADC_CLIP_HIGH) clipped = true;
+        sv  += v;       si  += i;
+        svv += (int64_t)v * v;
+        sii += (int64_t)i * i;
+        svi += (int64_t)v * i;
+        n++;
     }
-    return ok ? (int)(sum / ok) : -1;
+    if (n < RMS_MIN_SAMPLES) return false;
+
+    // Variance / covariance of the AC components. double, not float: the
+    // squared means are ~4e6 and the difference can be a few counts squared.
+    const double mv = (double)sv / n, mi = (double)si / n;
+    double var_v = (double)svv / n - mv * mv;
+    double var_i = (double)sii / n - mi * mi;
+    const double cov = (double)svi / n - mv * mi;
+    if (var_v < 0) var_v = 0;   // rounding only; variance cannot be negative
+    if (var_i < 0) var_i = 0;
+
+    const double mv_per_count = ADC_FULL_MV / ADC_MAX_COUNT;
+    out->vrms_mv = (int)lround(sqrt(var_v) * mv_per_count);
+    out->irms_mv = (int)lround(sqrt(var_i) * mv_per_count);
+    out->p_mv2   = (int)lround(cov * mv_per_count * mv_per_count);
+    out->clipped = clipped;
+    return true;
 }
 
 static void adc_init(void)
@@ -241,27 +324,17 @@ static void process_commands(void)
 }
 
 // ---------------------------------------------------------------------------
-static void safety_check(const int *current_raw)
+/**
+ * Protections that need no measurement: the per-port max-on ceiling and the
+ * link timeout. Split out so a sweep with a failed ADC read still runs them
+ * WITHOUT feeding fake zero readings into the trip, which would reset an
+ * overcurrent hold that was genuinely in progress.
+ */
+static void ceilings_check(void)
 {
     const int64_t now = esp_timer_get_time();
 
     for (int i = 0; i < NUM_PORTS; i++) {
-        if (!s_relay_on[i]) { s_oc_ms[i] = 0; continue; }
-
-        if (current_raw[i] >= OVERCURRENT_RAW) {
-            s_oc_ms[i] += SAMPLE_PERIOD_MS;
-            if (s_oc_ms[i] >= OVERCURRENT_HOLD_MS) {
-                ESP_LOGE(TAG, "Port %d OVERCURRENT (raw %d >= %d for %lu ms) — CUTTING",
-                         i + 1, current_raw[i], OVERCURRENT_RAW,
-                         (unsigned long)s_oc_ms[i]);
-                relay_apply(i, false);
-                s_tripped[i] = true;
-                s_oc_ms[i]   = 0;
-            }
-        } else {
-            s_oc_ms[i] = 0;
-        }
-
         // Independent ceiling. A tracks the server-issued duration, but if A
         // hangs with a relay closed nothing else would ever open it.
         if (s_relay_on[i] && s_on_since_us[i] &&
@@ -277,10 +350,47 @@ static void safety_check(const int *current_raw)
     }
 }
 
+/**
+ * @param r      this sweep's reading for every port
+ * @param dt_ms  real time since the previous sweep. The hold used to add a
+ *               fixed SAMPLE_PERIOD_MS per call, which silently stretches the
+ *               hold whenever a sweep takes longer than that — and an RMS sweep
+ *               always does.
+ */
+static void safety_check(const ac_reading_t *r, uint32_t dt_ms)
+{
+    for (int i = 0; i < NUM_PORTS; i++) {
+        if (!s_relay_on[i]) { s_oc_ms[i] = 0; continue; }
+
+        // Clipping counts as overcurrent: the RMS under-reads once the signal
+        // leaves the ADC's range, so "saturated" must never read as "fine".
+        const bool over = r[i].irms_mv >= OVERCURRENT_IRMS_MV || r[i].clipped;
+
+        if (over) {
+            s_oc_ms[i] += dt_ms;
+            if (s_oc_ms[i] >= OVERCURRENT_HOLD_MS) {
+                ESP_LOGE(TAG, "Port %d OVERCURRENT (Irms %d mV >= %d%s for %lu ms) — CUTTING",
+                         i + 1, r[i].irms_mv, OVERCURRENT_IRMS_MV,
+                         r[i].clipped ? ", ADC CLIPPED" : "",
+                         (unsigned long)s_oc_ms[i]);
+                relay_apply(i, false);
+                s_tripped[i] = true;
+                s_oc_ms[i]   = 0;
+            }
+        } else {
+            s_oc_ms[i] = 0;
+        }
+
+    }
+
+    ceilings_check();
+}
+
 void app_main(void)
 {
     printf("\n=== EcoCharge Charging Node (ESP32-B) v%s ===\n", FIRMWARE_VERSION);
     printf("Owns: 4 relays + all 8 analog channels (ports 1-4 voltage + current)\n");
+    printf("Measures true RMS over %d mains cycles at %d Hz.\n", 2, MAINS_HZ);
     printf("WiFi is intentionally never started - that is what frees ADC2.\n\n");
 
     relays_init();      // relays OFF first, before anything can fail
@@ -289,45 +399,44 @@ void app_main(void)
 
     s_last_heard_us = esp_timer_get_time();
 
-    ESP_LOGI(TAG, "Streaming every %d ms at %d baud; overcurrent raw>=%d for %d ms; "
+    ESP_LOGI(TAG, "Overcurrent: Irms >= %d mV (or ADC clipping) for %d ms; "
                   "link timeout %d ms",
-             SAMPLE_PERIOD_MS, LINK_UART_BAUD, OVERCURRENT_RAW,
-             OVERCURRENT_HOLD_MS, LINK_TIMEOUT_MS);
+             OVERCURRENT_IRMS_MV, OVERCURRENT_HOLD_MS, LINK_TIMEOUT_MS);
 
-    char line[160];
-    int  v[4], cur[4];
-    int  log_div = 0;
+    // SW1/SW2 on ADC1 (V,I pairs), SW3/SW4 on ADC2.
+    const adc_oneshot_unit_handle_t *unit[NUM_PORTS] = { &s_adc1, &s_adc1, &s_adc2, &s_adc2 };
+    const adc_channel_t vch[NUM_PORTS] = { ADC1_CH[0], ADC1_CH[2], ADC2_CH[0], ADC2_CH[2] };
+    const adc_channel_t ich[NUM_PORTS] = { ADC1_CH[1], ADC1_CH[3], ADC2_CH[1], ADC2_CH[3] };
+
+    char         line[220];
+    ac_reading_t r[NUM_PORTS];
+    int64_t      last_sweep_us = esp_timer_get_time();
+    int64_t      last_log_us   = 0;
 
     for (;;) {
-        process_commands();
-
         bool ok = true;
 
-        // SW1/SW2 on ADC1 (V,I,V,I) and SW3/SW4 on ADC2 (V,I,V,I)
-        const int a1v1 = read_avg(s_adc1, ADC1_CH[0]);
-        const int a1i1 = read_avg(s_adc1, ADC1_CH[1]);
-        const int a1v2 = read_avg(s_adc1, ADC1_CH[2]);
-        const int a1i2 = read_avg(s_adc1, ADC1_CH[3]);
-        const int a2v3 = read_avg(s_adc2, ADC2_CH[0]);
-        const int a2i3 = read_avg(s_adc2, ADC2_CH[1]);
-        const int a2v4 = read_avg(s_adc2, ADC2_CH[2]);
-        const int a2i4 = read_avg(s_adc2, ADC2_CH[3]);
+        for (int p = 0; p < NUM_PORTS; p++) {
+            // Commands are serviced between ports, not once per sweep, so an
+            // OFF from A waits at most one 33 ms window rather than a full
+            // ~133 ms sweep.
+            process_commands();
+            if (!measure_port(*unit[p], vch[p], ich[p], &r[p])) ok = false;
+        }
 
-        const int raw[8] = { a1v1, a1i1, a1v2, a1i2, a2v3, a2i3, a2v4, a2i4 };
-        for (int i = 0; i < 8; i++) if (raw[i] < 0) ok = false;
+        const int64_t now_us = esp_timer_get_time();
+        const uint32_t dt_ms = (uint32_t)((now_us - last_sweep_us) / 1000);
+        last_sweep_us = now_us;
 
         if (!ok) {
             // Skip the frame rather than send a value A would convert into a
             // plausible-looking reading. A keeps its last values and its own
-            // link-timeout applies.
+            // link-timeout applies. The ceilings still run; the trip keeps its
+            // hold state untouched until a real reading arrives.
             ESP_LOGW(TAG, "ADC read failure — skipping frame");
+            ceilings_check();
         } else {
-            v[0] = a1v1; cur[0] = a1i1;
-            v[1] = a1v2; cur[1] = a1i2;
-            v[2] = a2v3; cur[2] = a2i3;
-            v[3] = a2v4; cur[3] = a2i4;
-
-            safety_check(cur);
+            safety_check(r, dt_ms);
 
             int relaymask = 0, ocmask = 0;
             for (int i = 0; i < NUM_PORTS; i++) {
@@ -336,21 +445,29 @@ void app_main(void)
             }
 
             const int len = snprintf(line, sizeof(line),
-                "T,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
-                v[0], cur[0], v[1], cur[1], v[2], cur[2], v[3], cur[3],
+                "T2,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+                r[0].vrms_mv, r[0].irms_mv, r[0].p_mv2,
+                r[1].vrms_mv, r[1].irms_mv, r[1].p_mv2,
+                r[2].vrms_mv, r[2].irms_mv, r[2].p_mv2,
+                r[3].vrms_mv, r[3].irms_mv, r[3].p_mv2,
                 relaymask, ocmask);
-            uart_write_bytes(LINK_UART_PORT, line, len);
+            if (len > 0 && len < (int)sizeof(line)) {
+                uart_write_bytes(LINK_UART_PORT, line, len);
+            }
 
-            // Console mirror once a second, not every 100 ms — at 10 Hz this
-            // would flood the log and hide anything else.
-            if (++log_div >= (1000 / SAMPLE_PERIOD_MS)) {
-                log_div = 0;
-                ESP_LOGI(TAG, "V/I  1:%d/%d  2:%d/%d  3:%d/%d  4:%d/%d  relays=0x%X oc=0x%X link=%s",
-                         v[0], cur[0], v[1], cur[1], v[2], cur[2], v[3], cur[3],
+            // Console mirror once a second, not every sweep.
+            if (now_us - last_log_us >= 1000000) {
+                last_log_us = now_us;
+                ESP_LOGI(TAG, "Vrms/Irms mV  1:%d/%d  2:%d/%d  3:%d/%d  4:%d/%d  "
+                              "relays=0x%X oc=0x%X link=%s",
+                         r[0].vrms_mv, r[0].irms_mv, r[1].vrms_mv, r[1].irms_mv,
+                         r[2].vrms_mv, r[2].irms_mv, r[3].vrms_mv, r[3].irms_mv,
                          relaymask, ocmask, s_link_up ? "up" : "DOWN");
             }
         }
 
+        // Yield so the idle task runs; the sweep itself is ~133 ms of busy
+        // sampling, which is within the task watchdog by a wide margin.
         vTaskDelay(pdMS_TO_TICKS(SAMPLE_PERIOD_MS));
     }
 }

@@ -90,7 +90,7 @@ static void _test_sensors(selftest_results_t *r)
 
     for (int p = 1; p <= 4; p++) {
         port_sensor_data_t d = {0};
-        esp_err_t ret = sensor_get_port((uint8_t)p, &d);
+        sensor_get_port((uint8_t)p, &d);   // p is always in range here
 
         r->voltage[p - 1] = d.voltage_volts;
         r->current[p - 1] = d.current_amps;

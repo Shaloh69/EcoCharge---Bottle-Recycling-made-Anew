@@ -6,6 +6,44 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-13 (20th session, cont.) — Four decisions closed; device detection + energy billing; the sensors were never measuring AC
+
+**Decisions from the user, all four `[!]` items closed:** YOLO26 update is in the paper · languages are **English, Bisaya, Tagalog** · the paper describes the **Node** backend · the overcurrent trip is **a separate feature** from the new load policy. Checklist now shows zero blocked items; two follow-ups were split out honestly rather than silently closed (the conveyor-vs-servo paper paragraph, which the "Node" answer didn't cover, and building the language switcher itself).
+
+**The request:** the kiosk is for phones, power banks, maybe a laptop — detect what's plugged in, or make bigger devices consume more credits. Built both, as one rule: a credit buys 10 min **and** 5 Wh, and the session ends at whichever runs out first. Under ~30 W nothing changes; a 60 W laptop's credit lasts 5 min. Loads over 130 W for 15 s are cut and **refunded**. `services/loadMeteringService.ts`, thresholds in admin Settings.
+
+**Why it ships in monitoring mode, and why that's the point rather than a hedge.** Building it forced a look at what the sensors actually report, and **the firmware had never measured AC**: ESP32-B averaged eight back-to-back ADC reads — one arbitrary point on a 60 Hz sine wave. That single finding explains three things at once: the 164 V "voltage" (sensor bias × 75.76), the random 7 A "current", and — the serious one — **a rev 4 overcurrent trip that could not have fired on a real AC overload**, because it required 2 s of consecutive above-threshold samples on a signal that crosses zero 120 times a second. Rev 5 firmware (B 5.0.0 / A 5.1.0) measures true RMS and real power; built and verified on the strict toolchain, then **flashed to both boards the same day** — idle ports went from 1,200 W of noise to ±0.2 W real power, and all four now report `monitoring`. Known blind spot: an unwired sensor also reads ~0 and passes trust, so calibration must precede enforcement. Enforcement defaults off, and a port is only trusted after reading near-zero with its relay off. **Verified live:** all four ports report `metering:"untrusted"` and no device class while reading ~1,200 W of noise — refusing to act, exactly as designed.
+
+**Bugs found along the way, each a "green but wrong" case:**
+1. **~15 seconds of charge per credit, live today.** Session length was computed from one reading taken *before the relay switched on*; on noise that's 1,200 W, which is 15 s at 5 Wh/credit.
+2. **Admin Settings never saved anything** — envelope mismatch (`{settings}` vs flat), and the save re-wrote the values loaded at page open while toasting success. Would have made "turn enforcement on" silently not stick. Fixed from code; not yet confirmed by a live save (no console login this session).
+3. **The unit tests caught two metering bugs before deploy**: an appliance ended as "energy used, no refund" because the energy rule fired before the 15 s rejection window matured; and float summation ran a session one tick over budget. This is the case for writing the policy as a pure, testable function instead of inline in the telemetry route.
+4. **The physical kiosk had been showing the wrong kiosk.** `NEXT_PUBLIC_KIOSK_ID=2` pointed the touchscreen at an empty staging record while the hardware reports as kiosk 1. Rebuilt as kiosk 1, then deleted the staging kiosk (0 deposits, 0 charging — test residue only) after a fresh backup.
+
+**Also:** production migration applied cleanly after checking `_prisma_migrations` — its one failed row had `rolled_back_at` set, so `migrate deploy` was safe. `prisma generate` needed the API stopped first (the query engine DLL is locked while node runs).
+
+**Why this matters / how to apply:** the order is now fixed and it is hardware-first — flash both boards together → wire sensors → calibrate `VOLTAGE_SCALE` → load-test the trip → only then switch enforcement on. Don't enable enforcement to "see it work" before that; don't treat any volts/amps/watts figure as meaningful until calibration.
+
+---
+
+## 2026-09-11 (20th session) — The ESP→Admin fix was committed but never deployed; last session's "verified live" claim was wrong
+
+**The symptom:** the admin kiosk detail page showed Port 1-4 as IDLE with **no V/A/W grid at all**, FSM State `—`, Bin 0%, while the API log showed real telemetry arriving every 5 s (`voltage 164.2, current 7.23`).
+
+**What located the break, quickly:** `PortCard` renders the grid whenever `data` exists, regardless of field names. *No grid at all* therefore proved `ports` was empty — zero telemetry reaching the page — which ruled out the `current_a`/`voltage_v` naming bug (that renders a grid full of em-dashes) and pointed at the broadcast instead. Worth reusing: distinguish "wrong values" from "no values" before digging; they have disjoint causes.
+
+**Root cause: commit `9d8cdf0` fixed five files and deployed none of them.** The host was still running pre-fix code — `broadcastToAdmin` sending `ports` (the console reads `ev.portData`), and a `telemetrySchema` without `port`/`overcurrent`/`sensor_link`, so zod stripped them. The admin console's `.next/BUILD_ID` was stamped 20:23, predating the 21:05 commit.
+
+**CORRECTION to `9d8cdf0`'s commit message.** It claims *"Verified live: real values now reach the database with port and overcurrent intact, and the console shows an OVERCURRENT badge per port."* The console half was **false** — the deployed build never contained that code. Source and database were verified; the running system was not. Left uncorrected it would have read as proof in the thesis write-up.
+
+**Deployment performed:** copied `devices.ts` + `kiosk.ts` to the host, `npm run build` there, restarted `EcoChargeAPI` with Stop-/Start-ScheduledTask — not by PID, because **EngiRent also runs a `node dist/index.js` on this box** and an earlier PID-based attempt targeted a process that had already exited. Rebuilt `web_console` locally (the host cannot build Next.js) and copied `.next`; previous build retained as `next_old_2025` for rollback. Side effect worth noting: the restart cut telemetry POST latency from ~1862 ms to ~243 ms, so the old process had degraded over its ~46 min uptime.
+
+**A PowerShell trap that produced a false negative mid-session:** `Select-String -Path '...\kiosks\[id]\*.js'` silently matches **nothing** — `[id]` is a wildcard character class, not a literal. It made a correct deployment look like a failed one. Use `Get-ChildItem -LiteralPath ... -Recurse | Select-String`.
+
+**Why:** this repo's standing rule is that a green build proves nothing. This is one step further out — a *verified commit* proves nothing about the *running system*, and the gap is invisible because local greps of the repo all pass. **How to apply:** after any server or console fix, compare the deployed artifact's timestamp against the commit and grep the built output for a string unique to the change (here, `OVERCURRENT`) before claiming it works. Full chain now verified end to end: firmware `host_link.c:172` emits `{"port","current","voltage","relay_on","overcurrent"}` -> zod accepts all five -> DB -> `portData` broadcast -> PortCard.
+
+---
+
 ## 2026-09-11 (19th session) — Two ESP32-B replacement attempts, both unflashable; adopted EngiRent's Claude Code practices into this repo
 
 **Hardware: still no working ESP32-B.** Two different replacement boards were tried this session (one carried over from 2026-09-10, one freshly inserted today), neither survived long enough to take a flash:

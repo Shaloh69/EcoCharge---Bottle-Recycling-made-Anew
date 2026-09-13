@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 
 const AI_URL = process.env.AI_URL ?? "";
 const AI_KEY = process.env.AI_KEY ?? "";
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+// Server-side only. Prefer an internal address: kiosk_web and the API run on
+// the SAME host, so going out through the public tunnel and back is a
+// hairpin — measured 2026-09-13 at 11.9s for the API and a hard failure for
+// the AI server, which made this probe report the backend offline while it
+// was perfectly healthy. localhost also survives tunnel rotation.
+const API_URL =
+  process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "";
 
 function maskKey(k: string) {
   if (!k) return "(not set)";

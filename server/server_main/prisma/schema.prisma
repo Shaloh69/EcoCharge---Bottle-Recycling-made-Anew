@@ -123,6 +123,14 @@ model ChargingSession {
   creditsUsed     Int                   @map("credits_used")
   durationSeconds Int                   @map("duration_seconds")
   wattSnapshot    Float?                @map("watt_snapshot")
+  // Load metering (services/loadMeteringService.ts), added 2026-09-13.
+  // Only trusted readings are ever written here, so noise never becomes history.
+  energyWh        Float                 @default(0) @map("energy_wh")
+  peakWatts       Float?                @map("peak_watts")
+  deviceClass     String?               @map("device_class") @db.VarChar(20)
+  endReason       String?               @map("end_reason") @db.VarChar(30)
+  lastMeteredAt   DateTime?             @map("last_metered_at")
+  overLimitSince  DateTime?             @map("over_limit_since")
   startedAt       DateTime              @default(now()) @map("started_at")
   endedAt         DateTime?             @map("ended_at")
   status          ChargingSessionStatus @default(active)

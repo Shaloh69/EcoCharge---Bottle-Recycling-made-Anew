@@ -165,6 +165,18 @@ class _SlotStripState extends State<SlotStrip> {
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
+              if (occupied && p.deviceShortLabel != null)
+                Text(
+                  p.deviceShortLabel!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: p.deviceClass == 'unsupported'
+                        ? const Color(0xFFB91C1C)
+                        : AppColors.green950,
+                  ),
+                ),
             ],
           ],
         ),

@@ -8,6 +8,7 @@ import {
   NumberInput,
   Skeleton,
   Stack,
+  Switch,
   Text,
   Title,
 } from "@mantine/core";
@@ -25,6 +26,13 @@ type Settings = {
   base_minutes_per_credit: string;
   max_charging_seconds: string;
   electricity_rate_php_per_kwh: string;
+  load_enforcement_enabled: string;
+  load_idle_watts: string;
+  load_phone_max_watts: string;
+  load_powerbank_max_watts: string;
+  load_max_device_watts: string;
+  load_reject_after_seconds: string;
+  sensor_idle_tolerance_watts: string;
 };
 
 const DEFAULTS: Settings = {
@@ -37,6 +45,14 @@ const DEFAULTS: Settings = {
   base_minutes_per_credit: "10",
   max_charging_seconds: "3600",
   electricity_rate_php_per_kwh: "11.0",
+  // Mirrors SETTING_DEFAULTS in server settingsService.ts.
+  load_enforcement_enabled: "false",
+  load_idle_watts: "3",
+  load_phone_max_watts: "25",
+  load_powerbank_max_watts: "50",
+  load_max_device_watts: "130",
+  load_reject_after_seconds: "15",
+  sensor_idle_tolerance_watts: "10",
 };
 
 function SettingRow({
@@ -91,7 +107,7 @@ export default function SettingsPage() {
   useEffect(() => {
     admin
       .settings()
-      .then((s) => setSettings({ ...DEFAULTS, ...(s as Settings) }))
+      .then((s) => setSettings({ ...DEFAULTS, ...(s as Partial<Settings>) }))
       .catch(() =>
         addToast({
           title: "Failed to load settings",
@@ -112,7 +128,7 @@ export default function SettingsPage() {
         settings as Record<string, string>,
       );
 
-      setSettings({ ...DEFAULTS, ...(updated as Settings) });
+      setSettings({ ...DEFAULTS, ...(updated as Partial<Settings>) });
       addToast({
         title: "Settings saved",
         description: "All changes have been applied.",
@@ -220,7 +236,7 @@ export default function SettingsPage() {
               label="Energy budget per credit"
               min={1}
               step={0.5}
-              sub="Actual Wh allocated; dynamic duration based on real draw"
+              sub="A session ends once this much energy is used (when load limits are enforced) - bigger devices use credits faster"
               unit="Wh"
               value={settings.energy_budget_wh_per_credit}
               onChange={(v) => set("energy_budget_wh_per_credit", v)}
@@ -230,7 +246,7 @@ export default function SettingsPage() {
               label="Base minutes per credit"
               min={1}
               step={1}
-              sub="Fallback when no telemetry available"
+              sub="Time allowance per credit; the session ends at whichever runs out first"
               unit="min"
               value={settings.base_minutes_per_credit}
               onChange={(v) => set("base_minutes_per_credit", v)}
@@ -244,6 +260,101 @@ export default function SettingsPage() {
               unit="sec"
               value={settings.max_charging_seconds}
               onChange={(v) => set("max_charging_seconds", v)}
+            />
+          </Card>
+
+          <Card withBorder p="lg" radius="md">
+            <Text fw={700} size="sm">
+              Device Detection &amp; Load Limits
+            </Text>
+            <Text c="dimmed" mb="xs" size="xs">
+              The kiosk is for phones, power banks and laptops. Detection is by
+              measured wall power, so phone and power bank bands overlap. The
+              15 A overcurrent trip on the charging board is separate wiring
+              protection and is not affected by anything here.
+            </Text>
+            <Divider />
+            <Group justify="space-between" py="sm" wrap="nowrap">
+              <div>
+                <Text fw={500} size="sm">
+                  Enforce load limits
+                </Text>
+                <Text c="dimmed" size="xs">
+                  Cut unsupported devices and bill by energy. Leave OFF until
+                  the sensors are wired and calibrated - on uncalibrated
+                  readings this would reject every phone.
+                </Text>
+              </div>
+              <Switch
+                checked={settings.load_enforcement_enabled === "true"}
+                color="red"
+                onChange={(e) =>
+                  set(
+                    "load_enforcement_enabled",
+                    e.currentTarget.checked ? "true" : "false",
+                  )
+                }
+              />
+            </Group>
+            <Divider />
+            <SettingRow
+              label="Phone / small device up to"
+              min={1}
+              step={1}
+              sub="Wall watts; above the idle threshold"
+              unit="W"
+              value={settings.load_phone_max_watts}
+              onChange={(v) => set("load_phone_max_watts", v)}
+            />
+            <Divider />
+            <SettingRow
+              label="Power bank / fast-charge up to"
+              min={1}
+              step={1}
+              sub="Above this is treated as a laptop"
+              unit="W"
+              value={settings.load_powerbank_max_watts}
+              onChange={(v) => set("load_powerbank_max_watts", v)}
+            />
+            <Divider />
+            <SettingRow
+              label="Maximum allowed device"
+              min={10}
+              step={5}
+              sub="Above this is unsupported and the port is cut (credits refunded)"
+              unit="W"
+              value={settings.load_max_device_watts}
+              onChange={(v) => set("load_max_device_watts", v)}
+            />
+            <Divider />
+            <SettingRow
+              label="Cut after sustained over-limit"
+              min={5}
+              step={5}
+              sub="Longer than a charger's switch-on surge"
+              unit="sec"
+              value={settings.load_reject_after_seconds}
+              onChange={(v) => set("load_reject_after_seconds", v)}
+            />
+            <Divider />
+            <SettingRow
+              label="Idle threshold"
+              min={0}
+              step={0.5}
+              sub="Below this nothing is drawing (or the battery is full)"
+              unit="W"
+              value={settings.load_idle_watts}
+              onChange={(v) => set("load_idle_watts", v)}
+            />
+            <Divider />
+            <SettingRow
+              label="Sensor trust tolerance"
+              min={0}
+              step={1}
+              sub="A switched-off port reading more than this means the sensor is wrong"
+              unit="W"
+              value={settings.sensor_idle_tolerance_watts}
+              onChange={(v) => set("sensor_idle_tolerance_watts", v)}
             />
           </Card>
 

@@ -51,6 +51,33 @@ four, then whatever specific phase or doc the current task actually touches.
   holds. **Do not energize any port yet all the same**: the overcurrent trip
   has still never been tested with a real load, and that remains the single
   most safety-relevant open item in this repo.
+- **The ports are 220 V AC, so every measurement must be RMS — rev 4 was not.**
+  Found 2026-09-13: ESP32-B rev 4 averaged eight back-to-back ADC reads, which
+  on AC is one arbitrary point on the sine wave. The "~164 V" was the sensor's
+  DC bias × 75.76, current was random, and **the rev 4 overcurrent trip could
+  not have fired on a real AC overload** (it needed 2 s of consecutive
+  above-threshold samples; a 60 Hz wave crosses zero 120×/s). Rev 5 (B 5.0.0,
+  A 5.1.0) measures true RMS and real power over two mains cycles — **flashed to
+  both boards and verified end to end 2026-09-13**: idle ports went from
+  "164 V / 7.2 A / 1,200 W" to 1.5–38 V of pickup, ~0.1 A, and **±0.2 W real
+  power** (uncorrelated noise cancels in mean(v×i), as it should). Always flash
+  BOTH boards together: a mismatched pair reads the link as down and B cuts
+  every relay. Never read AC sensors with single samples or short averages
+  again. `ops/esp_capture.py` reads a board's boot log (COM5 = A, stop the
+  bridge first; COM8 = B).
+- **Load policy and the overcurrent trip are separate layers** (user,
+  2026-09-13). The trip (ESP32-B, 15 A RMS) is wiring protection. The
+  "phones, power banks, laptops only" policy and energy-based credit use live
+  in `server_main/src/services/loadMeteringService.ts`, **and never act on
+  untrusted readings**: enforcement is off by default, and a port is trusted
+  only after a near-zero reading with its relay OFF. Don't loosen either guard
+  to "make detection work" on uncalibrated sensors. **Trust has a known blind
+  spot:** it rejects a sensor that reports phantom load, but an UNWIRED sensor
+  also reads ~0 and passes — all four ports read `monitoring` right after the
+  rev 5 flash with nothing wired. With enforcement on, a dead current sensor
+  never meters energy or catches an appliance (it fails toward time-only
+  billing, not toward wrong rejections). So calibration against a real load
+  must come before the enforcement switch, not after.
 - **`relay_control.c`'s boot-off fail-safe is load-bearing.** Every relay is
   driven OFF at boot before any task starts, specifically so a reboot
   mid-session can't leave a charging port energized with nothing tracking
@@ -109,13 +136,63 @@ Tasks; **`/RU SYSTEM /RL HIGHEST` is load-bearing** and Logon Mode must read
 `AutoStart` is enabled for MySQL; `AutoAdminLogon` is still unset, so an
 unattended reboot with nobody signing in still leaves the database absent.
 
-Kiosk PC: `ecocharge@100.113.67.13` (Tailscale), used for ESP32 serial
-work. It intentionally has no Python by default — the standalone
-`esptool.exe` binary was chosen specifically to avoid that dependency; only
-install a real Python/PlatformIO stack there on explicit request, and expect
-an unpinned `platform = espressif32` to pull whatever ESP-IDF release is
-current, which can silently diverge from whatever built the last known-good
-binary.
+Kiosk PC: `ecocharge@100.113.67.13` (Tailscale). Since rev 5.0.0
+(2026-09-11) it is part of the running system, not just a flashing bench:
+ESP32-A has no WiFi, so `ops/kiosk_bridge.py` (Scheduled Task
+`EcoChargeBridge`, plus `EcoChargeBridgeWatchdog`) owns COM5 and relays
+telemetry and commands to the API. Python and PlatformIO were installed there
+2026-09-11 on explicit request; an unpinned `platform = espressif32` still
+pulls whatever ESP-IDF release is current.
+
+**Addresses that deliberately do NOT use a tunnel — never re-point these to
+one** (set 2026-09-13):
+- Kiosk PC bridge `ECOCHARGE_API_URL` = `http://desktop-gklhcri:30010`, over
+  Tailscale (WireGuard-encrypted). It had silently stayed on a dead
+  ninth-rotation hostname through two rotations, because re-pointing it was
+  never in the runbook.
+- Host server-side calls use localhost: API `AI_SERVER_URL` and kiosk_web
+  `AI_URL` = `http://localhost:30012`; kiosk_web `API_INTERNAL_URL` =
+  `http://localhost:30010`. Calling a same-host service through its public
+  tunnel is a hairpin — measured 11.9 s for the API and a hard failure for the
+  AI server, which made the kiosk report a healthy AI server as offline.
+- Only the browser-facing values still follow the tunnels:
+  `NEXT_PUBLIC_API_URL`, `ALLOWED_ORIGINS`, `APP_DOWNLOAD_URL`, and the Flutter
+  default in `api_service.dart`.
+
+## Brownout / power-loss recovery — STANDING RULE
+
+The host has lost power **three times** (2026-09-03, 2026-09-12, 2026-09-13).
+User's standing instruction, 2026-09-13: **every time it happens, rerun the
+entire service stack and record the incident in `ops/BROWNOUT-LOG.md`** — a
+file, not chat, so the history survives `/clear`.
+
+**Symptom:** every tunnel URL returns `530` and SSH to the host times out. If
+the kiosk PC is unreachable too, it is a site-wide power event, not a host bug.
+
+**Procedure — run it, don't re-derive it:**
+1. Host: copy `ops/brownout_recovery.ps1` to `C:\Users\transfer\` and run it.
+   It waits for MySQL, starts any service whose **port** is not bound, and
+   prints the rotated hostnames. It probes ports on purpose: after the
+   2026-09-03 brownout the AI server's task read `Running` for six minutes
+   while port 30012 was never bound.
+2. Verify all five new URLs from outside (`/health`, `/login`, `/`).
+3. Host: `ops/repoint_tunnels.ps1 -ApiUrl … -AdminUrl … -AiUrl … -KioskUrl … -WebUrl …`
+   — BOM-free, key-scoped, and it keeps the localhost values above.
+4. Dev machine: update both apps' `.env.local` and `api_service.dart`, rebuild
+   `web_console` and `kiosk_web`, confirm the new hostname is in
+   `.next/static/chunks` and no old hostname exists outside `.next/cache`.
+5. Ship each build as a tarball; **extract into a staging folder, then swap**.
+   Deleting `.next` before extracting is how the 2026-09-13 deploy was left
+   half-done when power dropped mid-command.
+6. Restart `EcoChargeAPI`. Verify `/api/app-config` shows the new download URL,
+   CORS preflight returns the new kiosk and admin origins, and kiosk
+   `/api/health-ai` and `/api/health-backend` both say `online:true`.
+7. Confirm a fresh `POST /telemetry 200` in
+   `D:\EcoCharge\logs\server_main\stdout.log`. If none: is the kiosk PC on?
+   Read `C:\EcoCharge\logs\bridge.log` there.
+8. Append the incident to `ops/BROWNOUT-LOG.md`, then report phase standings.
+
+**"All services listening" is half of recovery, not the end of it.**
 
 ## Claude Code process
 

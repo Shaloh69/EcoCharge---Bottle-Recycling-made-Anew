@@ -10,6 +10,13 @@ import {
 import { broadcastToAdmin, broadcastToKiosk } from "../services/sseService";
 import { getPortStatus } from "./kiosk";
 import { awardCredits } from "../services/creditService";
+import { getSettings } from "../services/settingsService";
+import {
+  DEVICE_CLASS_LABEL,
+  meterTick,
+  observeTrust,
+  policyFromSettings,
+} from "../services/loadMeteringService";
 import { log } from "../logger";
 import { DeviceRequest } from "../types";
 
@@ -103,6 +110,11 @@ const telemetrySchema = z.object({
         current: z.number().optional(),
         relay_on: z.boolean().optional(),
         overcurrent: z.boolean().optional(),
+        // REAL power from ESP32-B, rev 5.1.0+ firmware (mean of v*i over two
+        // mains cycles). Declared here or zod strips it — the exact way
+        // `overcurrent` was silently dropped until 2026-09-11. Load metering
+        // uses only this; older frames without it are never enforced on.
+        watts: z.number().optional(),
       }),
     )
     .optional(),
@@ -161,29 +173,105 @@ router.post(
           `inBin=${bottle_in_bin ?? false}`,
       );
 
-      // Auto-complete expired charging sessions
+      // ── Load metering + session end ─────────────────────────────────────────
+      // Replaces the old time-only expiry. Every tick: learn which ports'
+      // sensors can be trusted (from de-energised readings), meter energy on
+      // active sessions, detect the device class, and end a session on time,
+      // on its energy allowance, or for an unsupported load. See
+      // services/loadMeteringService.ts for why each rule is shaped as it is.
+      const policy = policyFromSettings(await getSettings());
+      const now = new Date();
+      const trustedByPort = new Map<number, boolean>();
+      for (const p of ports) {
+        trustedByPort.set(
+          p.port,
+          observeTrust(
+            kioskId,
+            p.port,
+            { watts: p.watts ?? null, relayOn: p.relay_on ?? false },
+            sensor_link ?? null,
+            policy,
+          ),
+        );
+      }
+
       const activeSessions = await prisma.chargingSession.findMany({
         where: { kioskId, status: "active" },
       });
 
       for (const session of activeSessions) {
-        const elapsed = Math.floor(
-          (Date.now() - session.startedAt.getTime()) / 1000,
+        const p = ports.find((x) => x.port === session.portNumber);
+        const reading = {
+          watts: p?.watts ?? null,
+          relayOn: p?.relay_on ?? false,
+        };
+        const r = meterTick(
+          session,
+          reading,
+          policy,
+          now,
+          trustedByPort.get(session.portNumber) ?? false,
         );
-        if (elapsed >= session.durationSeconds) {
-          log.charging(
-            `kiosk #${kioskId} — session #${session.id} expired (port ${session.portNumber}), auto-completing`,
-          );
+        const metered = {
+          energyWh: r.energyWh,
+          peakWatts: r.peakWatts,
+          deviceClass: r.deviceClass,
+          lastMeteredAt: r.lastMeteredAt,
+          overLimitSince: r.overLimitSince,
+        };
+
+        if (!r.end) {
           await prisma.chargingSession.update({
             where: { id: session.id },
-            data: { status: "completed", endedAt: new Date() },
+            data: metered,
           });
-          await queueCommand(kioskId, "deactivate_port", {
-            port: session.portNumber,
-          });
-          log.charging(
-            `kiosk #${kioskId} — queued deactivate_port for port ${session.portNumber}`,
+          continue;
+        }
+
+        const rejected = r.end.reason === "unsupported_load";
+        log.charging(
+          `kiosk #${kioskId} — session #${session.id} port ${session.portNumber} ended: ` +
+            `${r.end.reason} (energy ${r.energyWh.toFixed(2)} Wh, peak ${r.peakWatts?.toFixed(0) ?? "?"} W, ` +
+            `device ${r.deviceClass ?? "unknown"})`,
+        );
+        await prisma.chargingSession.update({
+          where: { id: session.id },
+          data: {
+            ...metered,
+            status: rejected ? "error" : "completed",
+            endReason: r.end.reason,
+            endedAt: now,
+          },
+        });
+        await queueCommand(kioskId, "deactivate_port", {
+          port: session.portNumber,
+        });
+
+        if (r.end.refund) {
+          await awardCredits(
+            session.userId,
+            session.creditsUsed,
+            "charging_refund",
+            session.id,
           );
+          log.chargingWarn(
+            `kiosk #${kioskId} — port ${session.portNumber} cut: ${reading.watts?.toFixed(0)} W exceeds ` +
+              `${policy.maxDeviceWatts} W for ${policy.rejectAfterSeconds}s; refunded ${session.creditsUsed} credit(s) to user #${session.userId}`,
+          );
+          const event = {
+            type: "unsupportedLoad",
+            kioskId,
+            port: session.portNumber,
+            watts: reading.watts,
+            maxWatts: policy.maxDeviceWatts,
+            refundedCredits: session.creditsUsed,
+            message:
+              `${DEVICE_CLASS_LABEL.unsupported} on port ${session.portNumber}. ` +
+              `This kiosk charges phones, power banks and laptops only. ` +
+              `Your ${session.creditsUsed} credit(s) were refunded.`,
+          };
+          broadcastToKiosk(String(kioskId), event);
+          broadcastToAdmin(event);
         }
       }
 
@@ -259,6 +347,11 @@ router.post(
         });
       }
 
+      // Port status is computed once and sent to BOTH audiences: it carries
+      // the per-session metering (device class, energy, remaining) that the
+      // raw telemetry frame does not.
+      const portStatus = await getPortStatus(kioskId);
+
       // Broadcast telemetry to admin SSE
       broadcastToAdmin({
         type: "telemetry",
@@ -272,6 +365,7 @@ router.post(
         // without a lockstep deploy of API and console.
         ports,
         portData: ports,
+        portStatus,
         sensorLink: sensor_link ?? null,
         binLevel: bin_level ?? null,
         ultrasonic: ultrasonic ?? null,
@@ -283,7 +377,6 @@ router.post(
       });
 
       // Broadcast port + FSM state to kiosk SSE clients
-      const portStatus = await getPortStatus(kioskId);
       broadcastToKiosk(String(kioskId), {
         type: "ports",
         ports: portStatus,

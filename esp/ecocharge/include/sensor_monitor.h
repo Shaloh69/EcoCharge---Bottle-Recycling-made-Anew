@@ -7,8 +7,9 @@
 
 typedef struct {
     uint8_t  port;
-    float    current_amps;
-    float    voltage_volts;
+    float    current_amps;    // RMS
+    float    voltage_volts;   // RMS
+    float    power_watts;     // REAL power, mean(v*i) - not voltage x current
     int      relay_on;
     int      overcurrent;
 } port_sensor_data_t;

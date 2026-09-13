@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // only if the tunnel process restarts (see esp/ecocharge/include/config.h's
 // RENDER_BASE_URL comment for how to find the current URL if it ever does).
 const _base = String.fromEnvironment('API_BASE_URL',
-    defaultValue: 'https://lower-mechanical-reserve-chevy.trycloudflare.com');
+    defaultValue: 'https://phillips-owners-containing-book.trycloudflare.com');
 
 class ApiUser {
   final int id;
@@ -132,6 +132,14 @@ class ApiPortStatus {
   /// Counts up from session start. Null when the port is free.
   final int? elapsedSeconds;
 
+  /// What is plugged in, judged by measured draw (server loadMeteringService,
+  /// added 2026-09-13): idle | phone | powerbank | laptop | unsupported.
+  /// Null until the port's sensor is trusted.
+  final String? deviceClass;
+
+  /// enforced | monitoring | untrusted.
+  final String? metering;
+
   const ApiPortStatus({
     required this.port,
     required this.available,
@@ -139,6 +147,8 @@ class ApiPortStatus {
     required this.watts,
     this.remainingSeconds,
     this.elapsedSeconds,
+    this.deviceClass,
+    this.metering,
   });
 
   factory ApiPortStatus.fromJson(Map<String, dynamic> j) => ApiPortStatus(
@@ -148,7 +158,28 @@ class ApiPortStatus {
         watts: (j['watts'] as num?)?.toDouble() ?? 0.0,
         remainingSeconds: (j['remaining_seconds'] as num?)?.toInt(),
         elapsedSeconds: (j['elapsed_seconds'] as num?)?.toInt(),
+        deviceClass: j['device_class'] as String?,
+        metering: j['metering'] as String?,
       );
+
+  /// Short label for a small tile, or null when there is nothing trustworthy
+  /// to say. Never shown from an untrusted sensor: a label guessed from noise
+  /// is worse than no label.
+  String? get deviceShortLabel {
+    if (metering == 'untrusted') return null;
+    switch (deviceClass) {
+      case 'phone':
+        return 'Phone';
+      case 'powerbank':
+        return 'Power bank';
+      case 'laptop':
+        return 'Laptop';
+      case 'unsupported':
+        return 'Unsupported';
+      default:
+        return null;
+    }
+  }
 
   static String formatDuration(int totalSeconds) {
     final s = totalSeconds < 0 ? 0 : totalSeconds;

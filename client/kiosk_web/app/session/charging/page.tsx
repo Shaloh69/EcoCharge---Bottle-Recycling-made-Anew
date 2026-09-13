@@ -31,7 +31,12 @@ export default function ChargingPage() {
 
   // Same source of truth as the main page's rail (one REST fetch, then SSE),
   // replacing this page's own bespoke charging.active() + SSE wiring.
-  const { ports, receivedAt, error: portsError } = usePorts(KIOSK_ID);
+  const {
+    ports,
+    receivedAt,
+    error: portsError,
+    rejection,
+  } = usePorts(KIOSK_ID);
   const live = !portsError;
 
   const deposit =
@@ -145,6 +150,7 @@ export default function ChargingPage() {
             portTypes={PORT_TYPES}
             ports={ports}
             receivedAt={receivedAt}
+            rejection={rejection}
             selected={selected}
             variant="inline"
             onSelect={setSelected}

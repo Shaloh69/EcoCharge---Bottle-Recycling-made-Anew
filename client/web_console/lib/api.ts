@@ -132,12 +132,27 @@ export const admin = {
     req<Paginated<Deposit>>(
       `/api/admin/ml-review?page=${page}&threshold=${threshold}`,
     ),
-  settings: () => req<Record<string, string>>("/api/admin/settings"),
-  saveSettings: (body: Record<string, string>) =>
-    req<Record<string, string>>("/api/admin/settings", {
+  /**
+   * Both directions use the `{ settings: {...} }` envelope the API actually
+   * speaks (server_main/src/routes/admin.ts GET/PUT /settings).
+   *
+   * Found 2026-09-13: these were typed and sent FLAT. On load the page spread
+   * `{ settings }` over its hardcoded defaults, so it only ever showed those
+   * defaults. On save, that stray nested `settings` object rode along in the
+   * body, zod accepted it, and the server wrote back the values loaded at page
+   * open - silently discarding every edit while the page toasted "Settings
+   * saved". Same failure class as the Paginated<T> bug: untyped at runtime,
+   * wrong in a way nothing flagged.
+   */
+  settings: () =>
+    req<{ settings: Record<string, string> }>("/api/admin/settings").then(
+      (r) => r.settings,
+    ),
+  saveSettings: (settings: Record<string, string>) =>
+    req<{ settings: Record<string, string> }>("/api/admin/settings", {
       method: "PUT",
-      body: JSON.stringify(body),
-    }),
+      body: JSON.stringify({ settings }),
+    }).then((r) => r.settings),
   analytics: () => req<Analytics>("/api/admin/analytics"),
 
   // ── kiosk CRUD ──────────────────────────────────────────────────────────────
@@ -288,8 +303,30 @@ export interface TelemetryPort {
   port: number;
   current: number;
   voltage: number;
+  /** REAL power from rev 5.1.0+ firmware. Absent on older frames. */
+  watts?: number;
   relay_on: boolean;
   overcurrent?: boolean;
+}
+
+/**
+ * Per-port session + load-metering view, broadcast as `portStatus` alongside
+ * the raw frame. Single producer: getPortStatus in server routes/kiosk.ts.
+ */
+export interface PortStatus {
+  port: number;
+  available: boolean;
+  relay_on: boolean;
+  watts: number;
+  watts_measured?: boolean;
+  remaining_seconds: number | null;
+  elapsed_seconds: number | null;
+  device_class?: "idle" | "phone" | "powerbank" | "laptop" | "unsupported" | null;
+  device_label?: string | null;
+  energy_wh?: number | null;
+  energy_budget_wh?: number | null;
+  metering?: "enforced" | "monitoring" | "untrusted";
+  max_device_watts?: number;
 }
 export interface KioskCommand {
   id: number;
@@ -303,9 +340,16 @@ export interface KioskCommand {
   acked_at?: string;
 }
 export interface SseEvent {
-  type: "telemetry" | "overview";
+  type: "telemetry" | "overview" | "unsupportedLoad";
   kioskId?: number;
   portData?: TelemetryPort[];
+  portStatus?: PortStatus[];
+  // unsupportedLoad
+  port?: number;
+  watts?: number | null;
+  maxWatts?: number;
+  refundedCredits?: number;
+  message?: string;
   binLevel?: number;
   // overview fields:
   total_users?: number;

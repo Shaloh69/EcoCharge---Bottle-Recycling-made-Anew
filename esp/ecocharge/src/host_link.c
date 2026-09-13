@@ -169,11 +169,16 @@ void host_link_send_telemetry(void)
     for (int i = 0; i < NUM_CHARGING_PORTS; i++) {
         port_sensor_data_t d = {0};
         sensor_get_port((uint8_t)(i + 1), &d);
-        printf("{\"port\":%d,\"current\":%.2f,\"voltage\":%.1f,"
+        // "watts" is REAL power measured on ESP32-B (mean of v*i over two
+        // mains cycles), added rev 5.1.0. The server prefers it over
+        // voltage x current, which overstates a phone charger's draw by ~2x
+        // at its typical power factor of ~0.5.
+        printf("{\"port\":%d,\"current\":%.3f,\"voltage\":%.1f,\"watts\":%.1f,"
                "\"relay_on\":%s,\"overcurrent\":%s}%s",
                i + 1,
                d.current_amps,
                d.voltage_volts,
+               d.power_watts,
                d.relay_on    ? "true" : "false",
                d.overcurrent ? "true" : "false",
                (i < NUM_CHARGING_PORTS - 1) ? "," : "");

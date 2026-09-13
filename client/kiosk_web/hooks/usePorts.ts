@@ -1,7 +1,15 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { kioskApi, openKioskSSE, type PortStatus } from "@/lib/api";
+import {
+  kioskApi,
+  openKioskSSE,
+  type PortStatus,
+  type UnsupportedLoadNotice,
+} from "@/lib/api";
+
+/** How long an unsupported-device notice stays on screen. */
+const REJECTION_NOTICE_MS = 30_000;
 
 /**
  * Live state of the four charging ports — `02-design-mandate.md` §4.7.2/§4.7.4.
@@ -26,6 +34,12 @@ export interface UsePortsResult {
   availablePorts: PortStatus[];
   /** Soonest `remaining_seconds` among occupied ports, or null. */
   soonestFreeSeconds: number | null;
+  /**
+   * Set when the server cut a port for an unsupported load (e.g. an
+   * appliance). Clears itself after REJECTION_NOTICE_MS. Without it the user
+   * would just watch the slot go idle with no idea why.
+   */
+  rejection: UnsupportedLoadNotice | null;
   refresh: () => Promise<void>;
 }
 
@@ -34,6 +48,9 @@ export function usePorts(kioskId: number): UsePortsResult {
   const [receivedAt, setReceivedAt] = useState<number>(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [rejection, setRejection] = useState<UnsupportedLoadNotice | null>(
+    null,
+  );
 
   // Avoids a late-returning fetch overwriting fresher SSE data.
   const lastUpdateRef = useRef(0);
@@ -77,6 +94,16 @@ export function usePorts(kioskId: number): UsePortsResult {
     })();
 
     const close = openKioskSSE(kioskId, (event) => {
+      if (event.type === "unsupportedLoad" && typeof event.port === "number") {
+        setRejection({
+          port: event.port,
+          message:
+            event.message ??
+            "That device draws too much power for this kiosk.",
+          refundedCredits: event.refundedCredits ?? 0,
+          at: Date.now(),
+        });
+      }
       if (event.ports && event.ports.length > 0) {
         apply(event.ports, Date.now());
         setError(false);
@@ -89,6 +116,13 @@ export function usePorts(kioskId: number): UsePortsResult {
       close();
     };
   }, [apply, kioskId]);
+
+  useEffect(() => {
+    if (!rejection) return;
+    const t = setTimeout(() => setRejection(null), REJECTION_NOTICE_MS);
+
+    return () => clearTimeout(t);
+  }, [rejection]);
 
   const availablePorts = ports.filter((p) => p.available);
 
@@ -105,6 +139,7 @@ export function usePorts(kioskId: number): UsePortsResult {
     error,
     availablePorts,
     soonestFreeSeconds,
+    rejection,
     refresh,
   };
 }
