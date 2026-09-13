@@ -87,7 +87,7 @@
 #include "esp_timer.h"
 
 #define TAG "ECOCHARGE-B"
-#define FIRMWARE_VERSION "5.1.0"
+#define FIRMWARE_VERSION "5.1.1"
 
 // ── UART link to ESP32-A ────────────────────────────────────────────────────
 //     ESP32-B GPIO17 (TX) ---> ESP32-A GPIO17 (RX)
@@ -261,13 +261,29 @@ static bool measure_port(adc_oneshot_unit_handle_t unit, adc_channel_t vch,
 
     // Quadrature: the same product, but against the voltage from a quarter
     // cycle earlier. The window is exactly two cycles, so that is n/8 samples.
+    //
+    // FIXED 2026-09-13 (rev 5.1.1). The first version multiplied RAW samples
+    // over indices lag..n-1 and subtracted mean(v)*mean(i) afterwards. That
+    // subset is 1.75 cycles, not a whole number, so its voltage mean is off by
+    // tens of counts - and that error multiplies the current channel's ~2950
+    // count DC bias. On the real board it reported quadrature 12x larger than
+    // the physical maximum (|q| can never exceed Vrms*Irms), independent of the
+    // load, so every phase calibration derived from it was nonsense. Caught
+    // because the "corrected" soldering-iron power came out 6-11x volts x amps.
+    //
+    // Now: bias removed per sample BEFORE multiplying, and the lag wraps around
+    // the window so the product spans exactly two cycles. Checked against a
+    // simulation at the real signal levels: stays within Vrms*Irms and tracks
+    // the load's phase (0 at 0 deg, full magnitude at 90 deg).
     const int lag = n / 8;
     double cov_q = 0.0;
     if (lag > 0) {
-        int64_t svqi = 0;
-        for (int k = lag; k < n; k++) svqi += (int64_t)vs[k - lag] * is[k];
-        const int m = n - lag;
-        cov_q = (double)svqi / m - mv * mi;
+        double sq = 0.0;
+        for (int k = 0; k < n; k++) {
+            const int kv = (k - lag + n) % n;
+            sq += ((double)vs[kv] - mv) * ((double)is[k] - mi);
+        }
+        cov_q = sq / n;
     }
 
     const double mv_per_count = ADC_FULL_MV / ADC_MAX_COUNT;

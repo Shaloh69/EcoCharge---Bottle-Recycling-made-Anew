@@ -45,11 +45,13 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   // sensor reads stray pickup (~34 V), which is not a real measurement.
   // Port 4 read ~20 mV at first - its module was powered (normal 2212 mV bias)
   // but its gain pot was wound all the way down, so no AC signal came through.
-  // Turning the pot up fixed it; calibrated the same way: 238 / 47.47 V.
+  // Turning the pot up fixed it; first set to 238 / 47.47 = 5.01, then refined
+  // to 5.21 by TRANSFER calibration: in one screenshot ports 1-3 (meter-
+  // calibrated) read a mean 237.3 V while port 4 read 228.0 on the same mains.
   calib_voltage_mult_p1: "4.04",
   calib_voltage_mult_p2: "5.11",
   calib_voltage_mult_p3: "6.36",
-  calib_voltage_mult_p4: "5.01",
+  calib_voltage_mult_p4: "5.21",
   // Current is UNCALIBRATED: no load large enough to clear the ACS712-20A
   // noise floor (~0.13 A, about 30 W at 238 V) has been measured yet.
   calib_current_mult_p1: "1",

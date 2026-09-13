@@ -15,7 +15,7 @@ describe("per-port calibration", () => {
     expect(calibrationFor(S, 1).voltage).toBeCloseTo(4.04);
     expect(calibrationFor(S, 2).voltage).toBeCloseTo(5.11);
     expect(calibrationFor(S, 3).voltage).toBeCloseTo(6.36);
-    expect(calibrationFor(S, 4).voltage).toBeCloseTo(5.01);
+    expect(calibrationFor(S, 4).voltage).toBeCloseTo(5.21);
   });
 
   it("turns the measured readings into the metered 238 V", () => {

@@ -70,7 +70,7 @@ const DEFAULTS: Settings = {
   calib_voltage_mult_p1: "4.04",
   calib_voltage_mult_p2: "5.11",
   calib_voltage_mult_p3: "6.36",
-  calib_voltage_mult_p4: "5.01",
+  calib_voltage_mult_p4: "5.21",
   calib_current_mult_p1: "1",
   calib_current_mult_p2: "1",
   calib_current_mult_p3: "1",
