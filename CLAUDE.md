@@ -128,8 +128,32 @@ four, then whatever specific phase or doc the current task actually touches.
      **Port 4's voltage module read 20-22 mV** despite a normal 2212 mV bias —
      its **gain pot was wound all the way down**; turning it up fixed it
      (2026-09-13). **All four current sensors work**: they were never broken,
-     just unable to see small loads — a soldering iron reads correctly. The ultrasonics still return the
-     400 cm no-echo value (check 5 V and the ECHO divider).
+     just unable to see small loads — a soldering iron reads correctly. The ultrasonics are now WIRED and still
+     return the 400 cm no-echo value — see the dedicated rule below.
+- **The ultrasonics are WIRED and still not echoing — wiring was never the
+  fault.** User confirmed the wiring 2026-09-14; measured the same day through
+  the bridge's new `SENSORS` line: `entrance_cm=400.0 bin_top_cm=400.0
+  bin_bot_cm=400.0`. 400.0 is `ULTRASONIC_MAX_DISTANCE_CM`, the no-echo timeout
+  constant, so all three sensors are connected and none is returning an echo.
+  Look at the 5 V rail and the ECHO divider, not the harness. **Never map that
+  number to a distance**: for a downward-facing bin sensor "very far" reads as
+  "empty", so a naive gauge shows 0% full on a bin that may be overflowing.
+  `services/binLevelService.ts` returns **null**, not 0, for any reading at or
+  above the max — and the kiosk renders null as an explicit "sensor not
+  responding", never as an empty battery.
+- **Five telemetry fields were silently dropped by the rev 5.0.0 rewrite, and
+  one of them broke deposits.** `api_client.c` sent `bottle_at_entrance`,
+  `bottle_in_bin`, `scan_timed_out`, `fsm_state` and `bin_level`;
+  `host_link.c`, which replaced it in 9d8cdf0, sent none. Every one is
+  `.optional()` in the server's zod schema, so an absent field raises nothing.
+  The server only looks for a pending deposit on `bottle_in_bin=true`, and the
+  kiosk deposit screen waits on the `bottleInBin` event that follows — so from
+  2026-09-11 to 2026-09-14 **every deposit ran out its bin-confirmation
+  timeout**. What hid it: the API's own log printed defaults for absent fields,
+  so `fsm=idle bin=?% entrance=false inBin=false` read exactly like
+  measurements. It now prints `MISSING` and names the bin fault. Restored in A
+  5.3.0. **When a schema is all-optional, a missing field and a false reading
+  are indistinguishable — log which one you actually got.**
 - **Never let stdio bypass an installed UART driver on the console UART.**
   `host_link.c` installed the driver on UART0 for RX and left `printf` writing
   to the same FIFO in polling mode, with a comment claiming this *avoided*

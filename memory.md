@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-14 (later) — Kiosk sensor readouts, an almost-full bin, and the five fields rev 5.0.0 quietly dropped
+
+**The ask was UI: show the other sensor readings on the kiosk, and design a state for "the bin is almost full."** Neither could be built honestly until two things were fixed, because the screen had nothing true to display.
+
+**The ultrasonics are wired and still not echoing, and that distinction matters.** The user confirmed the wiring; the bridge's new per-minute `SENSORS` line then measured it: `entrance_cm=400.0 bin_top_cm=400.0 bin_bot_cm=400.0`. 400.0 is `ULTRASONIC_MAX_DISTANCE_CM` — the no-echo timeout constant, not a distance. So all three are connected and none returns an echo: the fault is on the 5 V rail or the ECHO divider, not in the harness. **The trap is that this number is dangerous to believe.** For a downward-facing bin sensor, "very far away" means "empty", so any naive mapping shows 0% full on a bin that could be overflowing — and the kiosk deposit screen was already rendering `level={binLevel ?? 0}`.
+
+**Five telemetry fields had been silently dropped since 2026-09-11, and one of them broke every deposit.** `api_client.c` sent `bottle_at_entrance`, `bottle_in_bin`, `scan_timed_out`, `fsm_state` and `bin_level`. `host_link.c`, which replaced it in the rev 5.0.0 WiFi-removal rewrite, sent **none of them**, and every one is `.optional()` in the server's zod schema, so nothing anywhere complained. The server only goes looking for a pending deposit on `bottle_in_bin=true`, and the kiosk deposit screen waits on the `bottleInBin` event that follows — so for three days every deposit sat until its bin-confirmation timeout. **What hid it was a log line that invented its own data**: the API printed `fsm=${fsm_state ?? "idle"}` and `entrance=${bottle_at_entrance ?? false}`, so `fsm=idle bin=?% entrance=false inBin=false` read exactly like measurements of an idle kiosk. It now prints `MISSING`, and `bin=? (no_echo)`.
+
+**The general lesson, and it is the one worth keeping: when every field in a schema is optional, "absent" and "false" are indistinguishable downstream — so log which one actually arrived.** A default that looks like a plausible reading is worse than a blank.
+
+**What got built.** `binLevelService.ts` derives the percentage on the SERVER from the raw distances, not on the board — the same reasoning as the per-port calibration multipliers, so re-measuring the bin is a settings change rather than a reflash. It returns **null, never 0**, for a no-echo reading, a missing reading, or a distance outside the bin; 11 tests, one of them the exact 400.0 frame the hardware produces today. `bin_empty_cm` / `bin_full_cm` are settings and are still **unmeasured placeholders**. The kiosk broadcast now carries `binLevel`, `binStatus`, `ultrasonic` and `sensorLink`, none of which it sent before. `BinBatteryGauge` takes `number | null` and draws unknown as a hatched, unfilled battery. `BinAlmostFullBanner` fills the missing middle tier — the kiosk had only "fine" and a full-screen refusal at >= 95%, so the first warning anyone got was a rejected deposit — and it renders nothing at all when the level is unknown. `SensorReadout` on `/diag` shows every live reading and says `MISSING` or `no echo` rather than printing 400.0 cm. `PortStatus` also gained `watts_measured` and `voltage_valid`, which the server had been sending while the kiosk's interface declared neither — the same shape as the admin console's `current_a`/`voltage_v` bug.
+
+**Deployed and verified live**: API swapped via staging (`binLevelFrom` present in the deployed `dist`), kiosk web swapped, `GET /diag` -> 200 with the "Live sensors" panel in the served HTML, and the API log now reading `fsm=MISSING bin=? (no_echo)%`. Firmware A **5.3.0** restores the four FSM fields, built clean with all four names present in the image — **not flashed**, that needs someone at the bench.
+
+---
+
 ## 2026-09-14 — "The UI takes a long time to update": an unread USB port was stalling the other one
 
 **The user plugged a 60 W soldering iron into a socket and the console did not move.** The complaint sounded like a UI problem and was not one. Measured at the API's own access log: telemetry arrived in ~20 s bursts separated by **~70 s of complete silence, sixteen gaps in half an hour**, on a steady ~90 s cycle. Everything downstream of the serial port was healthy the whole time.
