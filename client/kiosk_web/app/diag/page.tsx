@@ -2,6 +2,10 @@
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 
+import { SensorReadout } from "@/components/kiosk/SensorReadout";
+
+const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1", 10);
+
 type Status = "idle" | "checking" | "ok" | "fail";
 
 interface CheckResult {
@@ -190,6 +194,15 @@ export default function DiagPage() {
             )}
           </div>
         )}
+      </div>
+
+      {/* Live hardware readings.
+          The checks above prove the SERVICES are reachable; they say nothing
+          about whether the kiosk can actually see a bottle or a bin. Those are
+          different failures with different fixes, so they get their own panel
+          rather than another green tick. */}
+      <div className="pt-4">
+        <SensorReadout kioskId={KIOSK_ID} />
       </div>
 
       {/* Run button */}

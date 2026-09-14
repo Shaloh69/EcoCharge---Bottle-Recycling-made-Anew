@@ -7,6 +7,7 @@ import { BatteryCharging, Clock, Plus, Recycle } from "lucide-react";
 import { KioskHeader } from "@/components/kiosk/KioskHeader";
 import { SlotRail, SlotRailSkeleton } from "@/components/kiosk/SlotRail";
 import { usePorts } from "@/hooks/usePorts";
+import { BinAlmostFullBanner } from "@/components/kiosk/BinAlmostFullBanner";
 import { kioskApi, user, type Tariff } from "@/lib/api";
 
 const KIOSK_ID = process.env.NEXT_PUBLIC_KIOSK_ID ?? "1";
@@ -40,6 +41,7 @@ export default function SessionPage() {
     availablePorts,
     soonestFreeSeconds,
     rejection,
+    sensors,
   } = usePorts(kioskId);
 
   const [credits, setCredits] = useState<number | null>(null);
@@ -310,6 +312,17 @@ export default function SessionPage() {
           </button>
         </motion.div>
       </motion.div>
+
+      {/* Nearly-full warning sits directly above the rail, so it is in the
+          same glance as the machine's other live state. It renders nothing
+          unless the bin level is both known and actually high. */}
+      <div className="px-12" style={{ marginBottom: 12 }}>
+        <BinAlmostFullBanner
+          almostFull={sensors.binAlmostFull}
+          level={sensors.binLevel}
+          status={sensors.binStatus}
+        />
+      </div>
 
       {/* ── The persistent four-socket rail, anchored at the bottom ────── */}
       {loading && ports.length === 0 ? (

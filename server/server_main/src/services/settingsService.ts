@@ -78,6 +78,22 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   // Current on a port whose relay is OPEN means the contacts may be welded
   // shut. Above the ~0.13 A sensor noise floor, below anything real.
   welded_relay_amps: "0.3",
+
+  // ── Bin fill level ────────────────────────────────────────────────────────
+  // Derived on the server from ESP32-A's raw ultrasonic distances, not on the
+  // board, so re-measuring the bin is a settings change rather than a reflash
+  // (the same reason the calibration multipliers above live here).
+  //
+  // PLACEHOLDERS - these two have NOT been measured against the real bin yet.
+  // Take them with the bin empty and with it full, from the top sensor.
+  bin_empty_cm: "60",
+  bin_full_cm: "12",
+  // A reading at or above this is the firmware's no-echo timeout value
+  // (ULTRASONIC_MAX_DISTANCE_CM), not a distance. Must match the firmware.
+  ultrasonic_max_cm: "400",
+  // The kiosk warns from here, and refuses deposits from the second one.
+  bin_almost_full_pct: "80",
+  bin_full_pct: "95",
 };
 
 let _cache: Record<string, string> | null = null;

@@ -9,6 +9,7 @@ import {
   kioskApi,
   openKioskSSE,
   session,
+  type BinStatus,
   type DetectionResult,
   type KioskSSEEvent,
 } from "@/lib/api";
@@ -63,6 +64,8 @@ function DepositContent() {
   const [credits, setCredits] = useState(0);
   const [binPending, setBinPending] = useState(false);
   const [binLevel, setBinLevel] = useState<number | null>(null);
+  // Tracked alongside the level so the gauge can say WHY it has no number.
+  const [binStatus, setBinStatus] = useState<BinStatus>("no_reading");
 
   // Suspend the kiosk-wide idle timer during SCANNING and bin-confirmation
   // (approved, while binPending is true) — docs/planning/02-design-mandate.md
@@ -351,7 +354,10 @@ function DepositContent() {
 
     // This path used to stop here, leaving the user on the deposit screen with
     // no retry button. Route to the result screen like the bin paths do.
-    setTimeout(() => goToRejected(failure.reason, failure.bestConfidence), 2000);
+    setTimeout(
+      () => goToRejected(failure.reason, failure.bestConfidence),
+      2000,
+    );
   }, [captureBestFrame, goToRejected]);
 
   // ── SSE listener — responds to bottle events from ESP32 telemetry ──────────
@@ -362,7 +368,8 @@ function DepositContent() {
   // events to be missed during the brief reconnect window).
   useEffect(() => {
     const unsubscribe = openKioskSSE(KIOSK_ID, (event: KioskSSEEvent) => {
-      if (event.binLevel !== undefined) setBinLevel(event.binLevel);
+      if (event.binLevel !== undefined) setBinLevel(event.binLevel ?? null);
+      if (event.binStatus !== undefined) setBinStatus(event.binStatus);
 
       // bottleAtEntrance — auto-trigger scan when ESP32 detects bottle
       if (event.bottleAtEntrance === true && phaseRef.current === "waiting") {
@@ -514,7 +521,7 @@ function DepositContent() {
               result screen" — shown with the real kiosk battery-style
               gauge while binPending, using real telemetry when available. */}
           {phase === "approved" && binPending && (
-            <BinBatteryGauge level={binLevel ?? 0} />
+            <BinBatteryGauge level={binLevel} status={binStatus} />
           )}
         </div>
 

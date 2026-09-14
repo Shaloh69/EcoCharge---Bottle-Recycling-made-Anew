@@ -246,7 +246,13 @@ export interface PortStatus {
    * guess made from noise. Phone vs power bank overlaps in practice, so the
    * label is "most likely", never identification.
    */
-  device_class?: "idle" | "phone" | "powerbank" | "laptop" | "unsupported" | null;
+  device_class?:
+    | "idle"
+    | "phone"
+    | "powerbank"
+    | "laptop"
+    | "unsupported"
+    | null;
   device_label?: string | null;
   /** Energy used this session and what the spent credits allow. */
   energy_wh?: number | null;
@@ -254,6 +260,20 @@ export interface PortStatus {
   /** enforced | monitoring | untrusted - see loadMeteringService.ts. */
   metering?: "enforced" | "monitoring" | "untrusted";
   max_device_watts?: number;
+  /**
+   * Real power (mean of v*i), as opposed to `watts`. Declared 2026-09-14: the
+   * server has sent both since the load-metering work, but this interface only
+   * listed `watts`, so the measured figure was invisible to every kiosk
+   * screen. Exactly the failure shape as the admin console's `current_a` /
+   * `voltage_v` mismatch - JSON over the wire is untyped, so nothing complains.
+   */
+  watts_measured?: number | null;
+  /**
+   * False while the relay is open. An idle port still shows tens of volts of
+   * phantom pickup on a floating conductor, which is not mains presence, so
+   * the number must not be displayed as though it were.
+   */
+  voltage_valid?: boolean;
 }
 
 /** Sent when a port is cut for drawing more than a phone/power bank/laptop. */
@@ -290,8 +310,58 @@ export interface KioskSSEEvent {
     voltage_v: number;
     relay_on: boolean;
   }>;
-  binLevel?: number;
+  // ── Bin + raw sensors (added 2026-09-14) ───────────────────────────────────
+  // `binLevel` is NULLABLE on purpose and null is not zero. The server returns
+  // null whenever the ultrasonic is not echoing, which is its state today: all
+  // three channels report exactly 400.0 cm, the firmware's no-echo timeout
+  // constant. Rendering that as 0% would show an empty bin on a bin nobody is
+  // actually measuring, which is precisely what this screen used to do.
+  binLevel?: number | null;
+  binStatus?: BinStatus;
+  binDistanceCm?: number | null;
+  binAlmostFull?: boolean;
+  binFull?: boolean;
+  ultrasonic?: UltrasonicReading | null;
+  sensorLink?: boolean | null;
 }
+
+/** Why a bin level is missing, so the UI can say which, not just "—". */
+export type BinStatus = "ok" | "no_echo" | "no_reading" | "out_of_range";
+
+export interface UltrasonicReading {
+  entrance_cm?: number;
+  bin_top_cm?: number;
+  bin_bot_cm?: number;
+}
+
+/** Everything the kiosk knows about the machine itself, as opposed to a port. */
+export interface KioskSensors {
+  binLevel: number | null;
+  binStatus: BinStatus;
+  binDistanceCm: number | null;
+  binAlmostFull: boolean;
+  binFull: boolean;
+  ultrasonic: UltrasonicReading | null;
+  /** ESP32-A's UART link to ESP32-B. Null until a frame says. */
+  sensorLink: boolean | null;
+  fsmState: string | null;
+  bottleAtEntrance: boolean;
+  /** Wall-clock ms of the last frame carrying sensor data, or 0. */
+  receivedAt: number;
+}
+
+export const NO_SENSORS: KioskSensors = {
+  binLevel: null,
+  binStatus: "no_reading",
+  binDistanceCm: null,
+  binAlmostFull: false,
+  binFull: false,
+  ultrasonic: null,
+  sensorLink: null,
+  fsmState: null,
+  bottleAtEntrance: false,
+  receivedAt: 0,
+};
 
 // ── Live kiosk events (long-poll) ────────────────────────────────────────────
 /**

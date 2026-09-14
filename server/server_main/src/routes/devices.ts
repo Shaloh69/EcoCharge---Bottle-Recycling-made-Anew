@@ -16,6 +16,7 @@ import { getPortStatus } from "./kiosk";
 import { awardCredits } from "../services/creditService";
 import { getSettings } from "../services/settingsService";
 import { applyCalibration } from "../services/calibrationService";
+import { binLevelFrom } from "../services/binLevelService";
 import {
   DEVICE_CLASS_LABEL,
   meterTick,
@@ -184,7 +185,14 @@ router.post(
       const numbered = rawPorts.map((p, i) => ({ ...p, port: p.port ?? i + 1 }));
       // Then correct each port by its own calibration factor, once, here - so
       // every consumer downstream sees the same corrected numbers.
-      const ports = applyCalibration(numbered, await getSettings());
+      const settings = await getSettings();
+      const ports = applyCalibration(numbered, settings);
+
+      // Bin level is DERIVED here from the raw distances, never taken from the
+      // board. A no-echo sensor comes back as null rather than 0%, so a dead
+      // sensor can never read as an empty bin - see binLevelService.ts.
+      const bin = binLevelFrom(ultrasonic, settings);
+      const binPercent = bin_level ?? bin.percent;
       const kioskId = req.kiosk!.id;
 
       await touchKiosk(kioskId);
@@ -199,7 +207,7 @@ router.post(
           data: {
             kioskId,
             portData: JSON.stringify(ports),
-            binLevel: bin_level ?? null,
+            binLevel: binPercent ?? null,
           },
         });
       }
@@ -207,8 +215,8 @@ router.post(
       const activePorts = ports.filter((p) => p.relay_on).length;
       log.device(
         `kiosk #${kioskId} telemetry — ` +
-          `fsm=${fsm_state ?? "idle"} ` +
-          `bin=${bin_level ?? "?"}% ` +
+          `fsm=${fsm_state ?? "MISSING"} ` +
+          `bin=${binPercent ?? `? (${bin.status})`}% ` +
           `ports=${activePorts} active ` +
           `entrance=${bottle_at_entrance ?? false} ` +
           `inBin=${bottle_in_bin ?? false}`,
@@ -408,7 +416,8 @@ router.post(
         portData: ports,
         portStatus,
         sensorLink: sensor_link ?? null,
-        binLevel: bin_level ?? null,
+        binLevel: binPercent ?? null,
+        binStatus: bin.status,
         ultrasonic: ultrasonic ?? null,
         bottleAtEntrance: bottle_at_entrance ?? false,
         bottleInBin: bottle_in_bin ?? false,
@@ -424,6 +433,16 @@ router.post(
         bottleAtEntrance: bottle_at_entrance ?? false,
         scanTimedOut: scan_timed_out ?? false,
         fsmState: fsm_state ?? "idle",
+        // Added 2026-09-14. None of these reached the kiosk screen before, so
+        // its bin gauge rendered `binLevel ?? 0` against a value that never
+        // arrived - a confident 0% on a bin nobody was measuring.
+        binLevel: binPercent ?? null,
+        binStatus: bin.status,
+        binDistanceCm: bin.distanceCm,
+        binAlmostFull: bin.almostFull,
+        binFull: bin.full,
+        ultrasonic: ultrasonic ?? null,
+        sensorLink: sensor_link ?? null,
       });
 
       res.json({ received: true });

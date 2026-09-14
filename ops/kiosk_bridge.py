@@ -641,6 +641,32 @@ class Bridge:
             # answering instantly (an error, or a burst of commands).
             self.stop.wait(self.command_poll_s)
 
+    def _sensor_line(self):
+        """Everything in a telemetry frame that is NOT a charging port.
+
+        Worth its own line because the API's telemetry log prints defaults for
+        absent fields - `fsm=idle bin=?% entrance=false inBin=false` looked
+        like readings for three days when in fact ESP32-A sends none of those
+        keys. Printing what actually arrived, and naming what did not, is the
+        difference between a diagnosis and a guess.
+        """
+        t = self.last_telemetry
+        if not t:
+            return "no telemetry frame seen yet"
+        us = t.get("ultrasonic") or {}
+        parts = [
+            "entrance_cm=" + str(us.get("entrance_cm", "-")),
+            "bin_top_cm=" + str(us.get("bin_top_cm", "-")),
+            "bin_bot_cm=" + str(us.get("bin_bot_cm", "-")),
+            "sensor_link=" + str(t.get("sensor_link", "-")),
+        ]
+        # Named explicitly so a missing key reads as MISSING rather than as a
+        # plausible default invented downstream.
+        for k in ("fsm_state", "bin_level", "bottle_at_entrance",
+                  "bottle_in_bin", "scan_timed_out"):
+            parts.append(k + "=" + (str(t[k]) if k in t else "MISSING"))
+        return " ".join(parts)
+
     def stats_loop(self):
         # A heartbeat even when nothing is wrong, for the same reason the
         # watchdog logs a roll-call: silence is indistinguishable from a dead
@@ -649,6 +675,7 @@ class Bridge:
             self.stop.wait(60)
             if self.stop.is_set():
                 break
+            log("SENSORS", self._sensor_line())
             log("STATS", f"telemetry={self.counts['telemetry']} "
                          f"events={self.counts['events']} "
                          f"commands={self.counts['commands']} "

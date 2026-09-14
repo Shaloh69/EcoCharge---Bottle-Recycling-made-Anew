@@ -2,6 +2,7 @@
 #include "config.h"
 #include "sensor_monitor.h"
 #include "ultrasonic.h"
+#include "bottle_fsm.h"
 #include "relay_control.h"
 #include "conveyor_motor.h"
 #include "driver/uart.h"
@@ -28,10 +29,12 @@
 #define HOSTLINK_RX_BUF    1024
 #define HOSTLINK_TX_BUF    2048
 #define HOSTLINK_LINE_MAX  256
-// A full telemetry line measures ~580 bytes: 42 of header, four ports at ~110,
-// and ~95 of ultrasonics and link state. 768 leaves headroom without putting
-// anything large on a task stack.
-#define HOSTLINK_TX_MAX    768
+// A full telemetry line measures ~680 bytes: 42 of header, four ports at ~110,
+// ~95 of ultrasonics and link state, and ~100 of bottle-FSM fields (restored
+// 5.3.0). 896 keeps a real margin - a line that overruns is DROPPED by the
+// truncation guard below, so the headroom is what stops a slightly longer
+// fsm_state string from silently costing a frame.
+#define HOSTLINK_TX_MAX    896
 
 static bool s_host_seen = false;
 static char s_line[HOSTLINK_LINE_MAX];
@@ -228,11 +231,33 @@ void host_link_send_telemetry(void)
 
     if (n >= 0 && n < (int)sizeof(s_tx)) {
         ultrasonic_data_t us = ultrasonic_get();
+        // The four bottle-FSM fields below were sent by the old HTTP client and
+        // were LOST in the rev 5.0.0 rewrite that replaced api_client.c with
+        // this file. A silent regression: every one of them is optional in the
+        // server's zod schema, and an absent optional field raises nothing.
+        //
+        // What it cost. The server only goes looking for a pending deposit when
+        // it receives bottle_in_bin=true (routes/devices.ts), and the kiosk
+        // deposit screen waits on the bottleInBin event that follows. The board
+        // has not sent that field since 2026-09-11, so the branch never ran and
+        // every deposit sat until its bin-confirmation timeout. The API log hid
+        // it by printing defaults for absent fields, so `fsm=idle
+        // entrance=false inBin=false` read exactly like real measurements.
+        //
+        // bin_level is deliberately still NOT sent: the percentage is derived
+        // on the server from the raw distances above, so re-measuring the bin
+        // is a settings change rather than a reflash (binLevelService.ts).
         n += snprintf(s_tx + n, sizeof(s_tx) - (size_t)n,
                       "],\"ultrasonic\":{\"entrance_cm\":%.1f,\"bin_top_cm\":%.1f,"
-                      "\"bin_bot_cm\":%.1f},\"sensor_link\":%s}\n",
+                      "\"bin_bot_cm\":%.1f},\"sensor_link\":%s,"
+                      "\"bottle_at_entrance\":%s,\"bottle_in_bin\":%s,"
+                      "\"scan_timed_out\":%s,\"fsm_state\":\"%s\"}\n",
                       us.entrance_cm, us.bin_top_cm, us.bin_bot_cm,
-                      sensor_link_is_up() ? "true" : "false");
+                      sensor_link_is_up()             ? "true" : "false",
+                      ultrasonic_bottle_at_entrance() ? "true" : "false",
+                      bottle_fsm_bin_confirmed()      ? "true" : "false",
+                      bottle_fsm_scan_timed_out()     ? "true" : "false",
+                      bottle_fsm_state_str());
     }
 
     // snprintf reports what it WOULD have written, so this catches truncation

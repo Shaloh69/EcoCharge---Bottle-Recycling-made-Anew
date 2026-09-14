@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   kioskApi,
+  NO_SENSORS,
   openKioskSSE,
+  type KioskSensors,
   type PortStatus,
   type UnsupportedLoadNotice,
 } from "@/lib/api";
@@ -40,6 +42,14 @@ export interface UsePortsResult {
    * would just watch the slot go idle with no idea why.
    */
   rejection: UnsupportedLoadNotice | null;
+  /**
+   * The machine's own sensors: bin level, ultrasonics, the A-to-B link.
+   *
+   * Carried on the SAME event stream as the ports rather than by a second
+   * hook, deliberately - a separate hook would open a second long-poll per
+   * screen against an API that holds each one open for 25 s.
+   */
+  sensors: KioskSensors;
   refresh: () => Promise<void>;
 }
 
@@ -51,6 +61,7 @@ export function usePorts(kioskId: number): UsePortsResult {
   const [rejection, setRejection] = useState<UnsupportedLoadNotice | null>(
     null,
   );
+  const [sensors, setSensors] = useState<KioskSensors>(NO_SENSORS);
 
   // Avoids a late-returning fetch overwriting fresher SSE data.
   const lastUpdateRef = useRef(0);
@@ -98,8 +109,7 @@ export function usePorts(kioskId: number): UsePortsResult {
         setRejection({
           port: event.port,
           message:
-            event.message ??
-            "That device draws too much power for this kiosk.",
+            event.message ?? "That device draws too much power for this kiosk.",
           refundedCredits: event.refundedCredits ?? 0,
           at: Date.now(),
         });
@@ -108,6 +118,22 @@ export function usePorts(kioskId: number): UsePortsResult {
         apply(event.ports, Date.now());
         setError(false);
         setLoading(false);
+      }
+      // Only a frame that actually carried bin data updates the sensors, so a
+      // bottleInBin or unsupportedLoad event cannot blank them back to unknown.
+      if (event.binStatus !== undefined || event.ultrasonic !== undefined) {
+        setSensors({
+          binLevel: event.binLevel ?? null,
+          binStatus: event.binStatus ?? "no_reading",
+          binDistanceCm: event.binDistanceCm ?? null,
+          binAlmostFull: event.binAlmostFull ?? false,
+          binFull: event.binFull ?? false,
+          ultrasonic: event.ultrasonic ?? null,
+          sensorLink: event.sensorLink ?? null,
+          fsmState: event.fsmState ?? null,
+          bottleAtEntrance: event.bottleAtEntrance ?? false,
+          receivedAt: Date.now(),
+        });
       }
     });
 
@@ -140,6 +166,7 @@ export function usePorts(kioskId: number): UsePortsResult {
     availablePorts,
     soonestFreeSeconds,
     rejection,
+    sensors,
     refresh,
   };
 }
