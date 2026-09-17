@@ -283,6 +283,25 @@ four, then whatever specific phase or doc the current task actually touches.
 - **`NEXT_PUBLIC_*` is build-time inlined.** Editing the host's `.env.local`
   and restarting is not enough — the Next.js app must be rebuilt (locally;
   the host can't reach Google Fonts to build itself) and redeployed.
+- **A shipped app change is not shipped until the APK, the version, and the
+  changelog all move together** (user, 2026-09-18). Whenever the mobile app
+  changes, or anything significant changes system-wide, do all four, in the
+  same pass:
+  1. **Bump the app version** in `client/flutter_app/pubspec.yaml`
+     (`version: x.y.z+build`) — both halves, never just one.
+  2. **Rebuild the APK** and put it at `client/web/public/downloads/ecocharge.apk`,
+     then deploy the website. **Rebuild AFTER the version bump**, or the APK
+     reports the old version and the update gate reads it as stale.
+  3. **Add a changelog entry** to `client/web/lib/changelog-data.ts` —
+     newest-first, real dated history, written for the person using the kiosk,
+     not for the repo. It feeds both `/changelog` and `/update-required`.
+  4. **Keep `APK_VERSION` in `components/DownloadClient.tsx` equal to the
+     pubspec version and to the file actually being served.** A download page
+     naming a version it is not serving is worse than one naming none.
+  For a change that breaks older installs — the 2026-09-18 QR format, for
+  instance — also raise **`MIN_APP_VERSION`** on the host so old apps hard-block
+  instead of failing in a person's hands at the machine; raise
+  `LATEST_APP_VERSION` for everything else, which only nudges.
 - **End every session or completed piece of work by reporting where the
   phases stand** — user's standing instruction, 2026-09-11. Run
   `bash ops/phase-status.sh` and report the real table. **Derive it, never

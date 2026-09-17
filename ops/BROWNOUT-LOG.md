@@ -29,6 +29,45 @@ Newest first. Keep each field factual and say how each claim was verified.
 
 ---
 
+## 2026-09-18 04:30 — host went down alone; the kiosk PC stayed up, so this was NOT a site-wide power event
+
+- Detected by: an SSH that had worked seconds earlier timed out mid-deploy, and
+  the API tunnel answered Cloudflare **1033** (tunnel unresolvable). All four
+  tunnels then returned **530**.
+- **Not a brownout, on the evidence.** The standing symptom check is "if the
+  kiosk PC is unreachable too, it is site-wide". `ssh ecocharge@100.113.67.13`
+  answered normally throughout, the bridge kept reading ESP32-A (`serial=up`,
+  SENSORS lines every few seconds), so **there was power and network at the
+  kiosk**. Whatever happened was specific to `desktop-gklhcri`: its own power,
+  a crash, a reboot, or its network.
+- Down for: unresolved at time of writing.
+- Came back on its own?: no. Nothing can be done remotely — the recovery script
+  runs ON the host, so this one needs a person at the machine.
+- Tunnel rotation #: will be the **13th** once it is restarted. The hostnames in
+  use until 04:30 were api `bundle-profession-delivers-departments`, kiosk
+  `quoted-irrigation-boc-opinions`, web `broadcast-burner-phi-trembl`, admin
+  `followed-species-acc-til`, ai `built-processes-victor-coal`. All five are
+  dead; do not reuse them.
+- Verified by: `tailscale status` from the kiosk PC — `desktop-gklhcri ...
+  offline, last seen 7m ago, tx 936 rx 0`; `Test-NetConnection desktop-gklhcri
+  -Port 30010` → False; and `C:\EcoCharge\logs\bridge.log` filling with
+  `ConnectTimeoutError ... connect timeout=10` from 04:30 onward. Not inferred
+  from the tunnel error alone.
+- What was in flight: the pairing release had already been deployed and verified
+  end to end (API, kiosk_web, web all swapped and proven at 04:11-04:22), so the
+  **code on the host's disk is the new code** and survives the outage. What did
+  NOT get done before it went away: uploading the rebuilt APK to the website's
+  `public/downloads`, and raising `MIN_APP_VERSION`/`LATEST_APP_VERSION` to
+  1.1.0. Both are repo-side ready and are the first things to do after recovery.
+- Still open: power the host on, then run the full runbook — it is a rotation as
+  well as a restart. `ops/brownout_recovery.ps1`, then
+  `ops/repoint_tunnels.ps1` with the five new hostnames (it now also writes
+  `WEBSITE_URL` and the kiosk display origin `http://desktop-gklhcri:30013`),
+  then rebuild `web_console` + `kiosk_web` + `web` on the dev machine against
+  the new API hostname and ship them, then the two APK items above.
+
+---
+
 ## 2026-09-13 ~00:25 — power lost again mid-deploy; eleventh tunnel rotation
 
 - **Detected by:** an SSH command died with `Connection reset`; every tunnel then

@@ -13,6 +13,37 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-09-18",
+    title: "Scan to start — the kiosk now links to your account, and guest mode is gone",
+    items: [
+      "You start a session by scanning the QR code on the kiosk with the EcoCharge app. Every bottle you deposit and every minute you charge is now credited to your own account.",
+      "Guest mode has been removed. Guest credits went into a shared pool and could never be moved to an account you registered afterwards — so they were, in practice, thrown away.",
+      "Scanning the kiosk code with your phone's plain camera now opens a page that tells you what you scanned and where to get the app, instead of showing unreadable text.",
+      "This app version is required: older installs cannot read the new kiosk code and will ask you to update.",
+      "You can charge on more than one port at the same time from a single phone.",
+    ],
+  },
+  {
+    date: "2026-09-17",
+    title: "Three languages on the kiosk, and a bin gauge that admits when it cannot see",
+    items: [
+      "The kiosk speaks English, Tagalog and Bisaya (Cebuano), reviewed by native speakers rather than left as machine output. It resets to English between people, so nobody inherits the last person's language.",
+      "The bin-full gauge now says “sensor not responding” when the sensor is not responding, instead of confidently showing an empty bin.",
+      "Staff can calibrate the bin from the admin console by emptying it and pressing a button, rather than typing distances.",
+      "The deposit-refused and nearly-full thresholds are now genuinely the ones set in Settings — two hard-coded copies were quietly ignoring them.",
+    ],
+  },
+  {
+    date: "2026-09-13",
+    title: "Charging measured properly, and a billing bug that would have sold you 15 seconds",
+    items: [
+      "Charging ports are measured as true RMS over whole mains cycles. The previous method read one arbitrary point of a 60 Hz wave, which made every voltage and current figure meaningless.",
+      "Fixed a real billing bug: a session started that day would have given roughly 15 seconds per credit, because the length was worked out from a reading taken before the port was even switched on.",
+      "A credit now buys both a time allowance and an energy allowance, so a laptop uses credits faster than a phone. Currently measuring only, not enforcing.",
+      "The system refuses to act on any sensor it has not confirmed is telling the truth.",
+    ],
+  },
+  {
     date: "2026-08-11",
     title:
       "Self-hosted infrastructure, security hardening, and a real bug-fix pass across every surface",

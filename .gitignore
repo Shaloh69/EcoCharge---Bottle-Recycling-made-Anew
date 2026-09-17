@@ -102,7 +102,13 @@ client/flutter_app/ios/**/*.pbxuser
 
 # Flutter Android
 client/flutter_app/android/.gradle/
-client/flutter_app/android/gradle/
+# The wrapper PROPERTIES file must be tracked: it pins the Gradle version, and
+# Flutter enforces a minimum (8.14 as of 2026-09-18). With the whole directory
+# ignored, a fresh clone got whatever the template shipped and the release
+# build failed three times in a row on version checks. The jar stays ignored.
+client/flutter_app/android/gradle/wrapper/*.jar
+client/flutter_app/android/gradle/*/
+!client/flutter_app/android/gradle/wrapper/
 client/flutter_app/android/captures/
 client/flutter_app/android/local.properties
 client/flutter_app/android/app/debug
