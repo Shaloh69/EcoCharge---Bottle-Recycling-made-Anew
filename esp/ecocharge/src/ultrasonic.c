@@ -21,6 +21,10 @@
 // ============================================================================
 
 static ultrasonic_data_t s_data = { 400.0f, 400.0f, 400.0f };
+// Consecutive sweeps the entrance has read below threshold. A single bad
+// sample must not be able to start the conveyor - see the constant's comment.
+static int s_entrance_streak = 0;
+
 static ultrasonic_faults_t s_faults = {
     ULTRASONIC_NO_ECHO_START, ULTRASONIC_NO_ECHO_START, ULTRASONIC_NO_ECHO_START,
     -1, -1, -1
@@ -153,6 +157,12 @@ void ultrasonic_read_all(void)
     s_data.entrance_cm = _measure_cm(ULTRASONIC_ENTRANCE_TRIG_GPIO,
                                      ULTRASONIC_ENTRANCE_ECHO_GPIO,
                                      &s_faults.entrance);
+    if (s_data.entrance_cm < ULTRASONIC_ENTRANCE_THRESHOLD_CM) {
+        if (s_entrance_streak < ULTRASONIC_ENTRANCE_CONFIRM_SAMPLES) s_entrance_streak++;
+    } else {
+        s_entrance_streak = 0;
+    }
+
     vTaskDelay(pdMS_TO_TICKS(30)); // 30 ms between sensors avoids echo cross-talk
 
     s_faults.bin_top_idle_high = _idle_high_count(ULTRASONIC_BIN_TOP_ECHO_GPIO);
@@ -197,7 +207,9 @@ ultrasonic_data_t ultrasonic_get(void)
 
 bool ultrasonic_bottle_at_entrance(void)
 {
-    return s_data.entrance_cm < ULTRASONIC_ENTRANCE_THRESHOLD_CM;
+    // Debounced, not instantaneous: one stray sample below the threshold used
+    // to be enough to run the conveyor.
+    return s_entrance_streak >= ULTRASONIC_ENTRANCE_CONFIRM_SAMPLES;
 }
 
 bool ultrasonic_bottle_in_bin(void)

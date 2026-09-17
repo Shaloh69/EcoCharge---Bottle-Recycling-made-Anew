@@ -42,7 +42,7 @@
 // System Identity
 // ----------------------------------------------------------------------------
 #define LOG_TAG             "ECOCHARGE"
-#define FIRMWARE_VERSION    "5.5.0"
+#define FIRMWARE_VERSION    "5.6.0"
 
 // ----------------------------------------------------------------------------
 // Conveyor Motor — L298N H-Bridge Driver
@@ -148,6 +148,19 @@
 #define ULTRASONIC_MAX_DISTANCE_CM      400.0f
 
 #define ULTRASONIC_ENTRANCE_THRESHOLD_CM  15.0f  // bottle detected if closer than 15 cm
+// Consecutive sub-threshold sweeps before the entrance counts as occupied.
+//
+// Added 5.6.0 after watching the belt start on its own. A single spurious
+// reading used to be enough: BOTTLE_FSM_IDLE -> SCANNING calls
+// conveyor_forward(), so one bad sample runs the motor for up to
+// BOTTLE_SCAN_TIMEOUT_MS and then reverses it. With the ultrasonics currently
+// intermittent that was happening repeatedly with nothing in the machine.
+//
+// At SENSOR_SAMPLE_MS plus ~60 ms of in-sweep delays, three sweeps is ~1.7 s.
+// A bottle actually sitting at the entrance persists for many seconds, so this
+// costs nothing real and rejects isolated noise. Mirrors
+// BOTTLE_BIN_CONFIRM_SAMPLES, which already does this for bin confirmation.
+#define ULTRASONIC_ENTRANCE_CONFIRM_SAMPLES  3
 #define ULTRASONIC_BIN_THRESHOLD_CM       20.0f  // bottle-in-bin if closer than 20 cm
 
 // ----------------------------------------------------------------------------
