@@ -7,6 +7,39 @@ import { log } from "./logger";
 
 const execAsync = promisify(exec);
 
+/**
+ * The environment the Prisma CLI runs migrations under.
+ *
+ * Migrations need to create and alter tables; the running API only needs to
+ * read and write rows. Before 2026-09-18 both used DATABASE_URL, which was the
+ * MySQL `root` account - so the blast radius of any SQL injection through the
+ * app was the entire database server.
+ *
+ * Now DATABASE_URL is a data-only account (SELECT/INSERT/UPDATE/DELETE on
+ * `ecocharge.*`), and migrations run under MIGRATION_DATABASE_URL, an account
+ * with DDL rights on `ecocharge.*` and nothing outside it.
+ *
+ * Why this cannot simply use DATABASE_URL any more: this process runs
+ * `prisma migrate deploy` on EVERY start. With nothing pending that succeeds
+ * even as a data-only user - so the trap would stay hidden until the next
+ * deploy that changes the schema, which would then fail at boot and take the
+ * API down.
+ *
+ * Falls back to DATABASE_URL when MIGRATION_DATABASE_URL is unset, so local
+ * development, the test suite and any not-yet-migrated host keep working
+ * exactly as before.
+ */
+export function migrationEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const url = env.MIGRATION_DATABASE_URL?.trim() || env.DATABASE_URL;
+
+  return { ...env, DATABASE_URL: url };
+}
+
+/** Run a Prisma CLI command under the migration account. */
+function prismaCli(cmd: string) {
+  return execAsync(cmd, { env: migrationEnv() });
+}
+
 // ── Auto-migrate ───────────────────────────────────────────────────────────────
 // 12 attempts with capped exponential backoff covers roughly 2.5 minutes of
 // the database being unavailable before giving up. Deliberately not longer:
@@ -20,7 +53,7 @@ export async function runMigrations() {
 
   for (let attempt = 1; attempt <= MAX_MIGRATION_ATTEMPTS; attempt++) {
     try {
-      const { stdout, stderr } = await execAsync("npx prisma migrate deploy");
+      const { stdout, stderr } = await prismaCli("npx prisma migrate deploy");
       if (stdout) process.stdout.write(stdout);
       if (stderr) process.stderr.write(stderr);
       log.migration("All migrations applied ✔");
@@ -41,8 +74,8 @@ export async function runMigrations() {
           log.migration(
             "Clearing failure → rolling back then marking applied…",
           );
-          await execAsync(`npx prisma migrate resolve --rolled-back ${name}`);
-          await execAsync(`npx prisma migrate resolve --applied ${name}`);
+          await prismaCli(`npx prisma migrate resolve --rolled-back ${name}`);
+          await prismaCli(`npx prisma migrate resolve --applied ${name}`);
           log.migration(
             `Resolved "${name}" — retrying… (attempt ${attempt + 1})`,
           );
@@ -71,7 +104,7 @@ export async function runMigrations() {
           `Unbaselined schema (P3005) — marking ${names.length} migration(s) as applied…`,
         );
         for (const name of names) {
-          await execAsync(`npx prisma migrate resolve --applied ${name}`);
+          await prismaCli(`npx prisma migrate resolve --applied ${name}`);
         }
         log.migration(`Baselined — retrying… (attempt ${attempt + 1})`);
         continue;
@@ -85,7 +118,7 @@ export async function runMigrations() {
           log.migration(
             `Schema drift on "${name}" (P3018) — marking as applied…`,
           );
-          await execAsync(`npx prisma migrate resolve --applied ${name}`);
+          await prismaCli(`npx prisma migrate resolve --applied ${name}`);
           log.migration(
             `Resolved "${name}" — retrying… (attempt ${attempt + 1})`,
           );
