@@ -25,6 +25,7 @@ const UNKNOWN_LABEL: Record<BinStatus, string> = {
   no_echo: "Bin sensor not responding",
   no_reading: "Waiting for bin sensor",
   out_of_range: "Bin sensor reading looks wrong",
+  bad_calibration: "Bin level not set up",
 };
 
 function levelColor(level: number): string {

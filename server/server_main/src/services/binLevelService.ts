@@ -33,7 +33,7 @@ export interface BinLevel {
   /** 0-100, or null when the sensor cannot be believed. */
   percent: number | null;
   /** Why it is null, for the UI to say something honest. */
-  status: "ok" | "no_echo" | "no_reading" | "out_of_range";
+  status: "ok" | "no_echo" | "no_reading" | "out_of_range" | "bad_calibration";
   /** The distance the percentage came from, for diagnostics. */
   distanceCm: number | null;
   almostFull: boolean;
@@ -42,7 +42,9 @@ export interface BinLevel {
 
 function num(settings: Record<string, string>, key: string, fallback: number) {
   const raw = settings[key];
-  if (raw === undefined) return fallback;
+  // A cleared form field arrives as "" - and Number("") is 0, not NaN, so
+  // without this an emptied setting would read as a genuine zero.
+  if (raw === undefined || raw.trim() === "") return fallback;
   const v = Number(raw);
   return Number.isFinite(v) ? v : fallback;
 }
@@ -56,6 +58,27 @@ export function isNoEcho(cm: number, maxCm: number): boolean {
   return cm >= maxCm - 0.5;
 }
 
+/**
+ * The two bin thresholds, from settings, in ONE place.
+ *
+ * Before this existed the deposit refusal (routes/kiosk.ts) and the admin
+ * alerts (routes/admin.ts) hard-coded 95 and 80 while the kiosk's banner and
+ * gauge read these settings. Changing the cutoff in Settings would have moved
+ * the warning and left the actual refusal where it was - found while writing
+ * the calibration card, whose label claimed the cutoff was where deposits are
+ * refused. An inconsistent pair of thresholds is invisible until someone tunes
+ * one of them.
+ */
+export function binThresholds(settings: Record<string, string>): {
+  almostFullPct: number;
+  fullPct: number;
+} {
+  return {
+    almostFullPct: num(settings, "bin_almost_full_pct", 80),
+    fullPct: num(settings, "bin_full_pct", 95),
+  };
+}
+
 export function binLevelFrom(
   ultrasonic: UltrasonicReading | null | undefined,
   settings: Record<string, string>,
@@ -63,8 +86,7 @@ export function binLevelFrom(
   const maxCm = num(settings, "ultrasonic_max_cm", 400);
   const emptyCm = num(settings, "bin_empty_cm", 60);
   const fullCm = num(settings, "bin_full_cm", 12);
-  const almostPct = num(settings, "bin_almost_full_pct", 80);
-  const fullPct = num(settings, "bin_full_pct", 95);
+  const { almostFullPct: almostPct, fullPct } = binThresholds(settings);
 
   const unknown = (status: BinLevel["status"], distanceCm: number | null): BinLevel => ({
     percent: null,
@@ -81,6 +103,14 @@ export function binLevelFrom(
   if (isNoEcho(cm, maxCm)) {
     return unknown("no_echo", cm);
   }
+  // The pile rises TOWARD the sensor, so "full" must be the nearer distance.
+  // Entered the wrong way round, or equal, or non-positive, the span below is
+  // meaningless - and the previous code turned that into a confident 0%, which
+  // is the null-is-zero bug again, reachable by a typo in Settings. Say so.
+  if (!(emptyCm > 0) || !(fullCm > 0) || fullCm >= emptyCm) {
+    return unknown("bad_calibration", cm);
+  }
+
   // A distance further than "empty" or nearer than "full" means the geometry
   // constants are wrong or the sensor is seeing something else entirely. Both
   // are reasons to say nothing rather than to clamp and look confident. A

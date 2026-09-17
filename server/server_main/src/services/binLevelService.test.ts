@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { binLevelFrom, isNoEcho } from "./binLevelService";
+import { binLevelFrom, binThresholds, isNoEcho } from "./binLevelService";
 import { SETTING_DEFAULTS } from "./settingsService";
 
 const S = { ...SETTING_DEFAULTS };
@@ -89,5 +89,56 @@ describe("mapping a real distance to a percentage", () => {
       expect(p).toBeGreaterThanOrEqual(0);
       expect(p).toBeLessThanOrEqual(100);
     }
+  });
+});
+
+describe("a bad calibration is not an empty bin", () => {
+  it("refuses to compute when full is not nearer than empty", () => {
+    // bin_full_cm must be the SMALLER distance - the pile rises toward the
+    // sensor. Entered the wrong way round (or equal), the old code computed a
+    // non-positive span and returned a confident 0%: the null-is-zero bug
+    // again, this time triggered by a typo in Settings.
+    const swapped = { ...S, bin_empty_cm: "12", bin_full_cm: "60" };
+    const equal = { ...S, bin_empty_cm: "30", bin_full_cm: "30" };
+
+    for (const s of [swapped, equal]) {
+      const b = binLevelFrom({ bin_top_cm: 20 }, s);
+
+      expect(b.percent).toBeNull();
+      expect(b.status).toBe("bad_calibration");
+      expect(b.almostFull).toBe(false);
+    }
+  });
+
+  it("refuses a non-numeric or non-positive calibration instead of guessing", () => {
+    for (const bad of ["abc", "0", "-5", ""]) {
+      const b = binLevelFrom({ bin_top_cm: 20 }, { ...S, bin_empty_cm: bad });
+
+      // An unparseable value falls back to the default; a zero or negative
+      // one is refused outright rather than producing a nonsense span.
+      if (bad === "abc" || bad === "") {
+        expect(b.status).toBe("ok");
+      } else {
+        expect(b.status).toBe("bad_calibration");
+      }
+    }
+  });
+});
+
+describe("the thresholds come from one place", () => {
+  it("defaults to 80 and 95", () => {
+    expect(binThresholds(S)).toEqual({ almostFullPct: 80, fullPct: 95 });
+  });
+
+  it("follows Settings, so the refusal and the warning move together", () => {
+    const t = binThresholds({ ...S, bin_almost_full_pct: "70", bin_full_pct: "90" });
+
+    expect(t).toEqual({ almostFullPct: 70, fullPct: 90 });
+    // ...and binLevelFrom agrees with it at the same boundary.
+    const s = { ...S, bin_full_pct: "90" };
+    const at90 = binLevelFrom({ bin_top_cm: 16.8 }, s); // 90% of the 60->12 span
+
+    expect(at90.percent).toBe(90);
+    expect(at90.full).toBe(true);
   });
 });

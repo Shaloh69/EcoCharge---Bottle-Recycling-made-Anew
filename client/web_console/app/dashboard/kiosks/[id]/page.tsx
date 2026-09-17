@@ -24,6 +24,7 @@ import {
   openAdminSSE,
   type Kiosk,
   type KioskCommand,
+  type BinStatus,
   type PortStatus,
   type TelemetryPort,
   type UltrasonicFault,
@@ -265,9 +266,9 @@ export default function KioskDetailPage({
   const [pending, setPending] = useState<Record<number, "on" | "off">>({});
   // null, not 0: an unmeasurable bin must not render as an empty one.
   const [binLevel, setBinLevel] = useState<number | null>(null);
-  const [binStatus, setBinStatus] = useState<
-    "ok" | "no_echo" | "no_reading" | "out_of_range" | undefined
-  >(undefined);
+  // The shared type, not a copied union - a copy is exactly how this drifted
+  // when "bad_calibration" was added.
+  const [binStatus, setBinStatus] = useState<BinStatus | undefined>(undefined);
   const [ultrasonic, setUltrasonic] = useState<UltrasonicReading | null>(null);
   const [usFault, setUsFault] = useState<UltrasonicFault | null>(null);
   const [sensorLink, setSensorLink] = useState<boolean | null>(null);

@@ -350,7 +350,14 @@ export interface KioskCommand {
   acked_at?: string;
 }
 /** Why a bin level is missing, so the console can say which. */
-export type BinStatus = "ok" | "no_echo" | "no_reading" | "out_of_range";
+export type BinStatus =
+  | "ok"
+  | "no_echo"
+  | "no_reading"
+  | "out_of_range"
+  // bin_full_cm is not nearer than bin_empty_cm (or one is non-positive), so
+  // no percentage can be computed. A Settings mistake, not a sensor fault.
+  | "bad_calibration";
 
 export interface UltrasonicReading {
   entrance_cm?: number;

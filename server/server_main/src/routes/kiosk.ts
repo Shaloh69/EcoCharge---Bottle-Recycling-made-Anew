@@ -7,6 +7,7 @@ import { guestActionAllowed } from "../middleware/rateLimit";
 import { config } from "../config";
 import { creditsForVolume, awardCredits } from "../services/creditService";
 import { getSettings, SETTING_DEFAULTS } from "../services/settingsService";
+import { binThresholds } from "../services/binLevelService";
 import {
   DEVICE_CLASS_LABEL,
   classifyWatts,
@@ -354,7 +355,13 @@ router.post(
         where: { kioskId: session.kioskId },
         orderBy: { timestamp: "desc" },
       });
-      if (latestTelemetry?.binLevel != null && latestTelemetry.binLevel >= 95) {
+      // From Settings, the same number the kiosk's banner and gauge use - this
+      // was a hard-coded 95 that would have ignored a tuned cutoff. A null
+      // level (sensor not echoing) does NOT block deposits: refusing everyone
+      // because a sensor is dead would be worse than an unmeasured bin.
+      const { fullPct } = binThresholds(await getSettings());
+
+      if (latestTelemetry?.binLevel != null && latestTelemetry.binLevel >= fullPct) {
         log.kioskWarn(
           `Bottle approve refused — kiosk #${session.kioskId} bin at ${latestTelemetry.binLevel}%`,
         );

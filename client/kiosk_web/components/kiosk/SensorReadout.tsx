@@ -36,6 +36,7 @@ const BIN_STATUS_TEXT: Record<BinStatus, string> = {
   no_echo: "no echo — sensor not responding",
   no_reading: "no reading in telemetry",
   out_of_range: "reading outside the bin",
+  bad_calibration: "empty/full distances are set wrongly",
 };
 
 /** Above this a distance is the firmware's no-echo constant, not a measurement. */

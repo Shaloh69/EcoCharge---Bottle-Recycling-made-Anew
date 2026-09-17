@@ -1,5 +1,7 @@
 "use client";
 
+import type { BinStatus } from "@/lib/api";
+
 import { Progress, Text, Group } from "@mantine/core";
 
 /**
@@ -31,7 +33,7 @@ export function BinGauge({
   status,
 }: {
   level: number | null;
-  status?: "ok" | "no_echo" | "no_reading" | "out_of_range";
+  status?: BinStatus;
 }) {
   if (level === null || level === undefined) {
     const why =
@@ -39,7 +41,9 @@ export function BinGauge({
         ? "sensor not responding"
         : status === "out_of_range"
           ? "reading outside the bin"
-          : "no reading";
+          : status === "bad_calibration"
+            ? "set bin distances in Settings"
+            : "no reading";
 
     return (
       <Group gap="sm" w="100%" wrap="nowrap">

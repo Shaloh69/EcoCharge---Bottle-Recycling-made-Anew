@@ -15,6 +15,7 @@ import {
   invalidateSettingsCache,
   SETTING_DEFAULTS,
 } from "../services/settingsService";
+import { binThresholds } from "../services/binLevelService";
 import { queueCommand, cancelKioskCommands } from "../services/commandService";
 import { log } from "../logger";
 import { AuthRequest } from "../types";
@@ -352,7 +353,8 @@ router.get(
           });
         }
 
-        // Check bin level
+        // Check bin level - thresholds from Settings, not hard-coded 80/95.
+        const bin = binThresholds(await getSettings());
         const latest = await prisma.deviceTelemetry.findFirst({
           where: { kioskId: kiosk.id },
           orderBy: { timestamp: "desc" },
@@ -360,14 +362,14 @@ router.get(
         if (
           latest?.binLevel !== null &&
           latest?.binLevel !== undefined &&
-          latest.binLevel >= 80
+          latest.binLevel >= bin.almostFullPct
         ) {
           alerts.push({
             type: "bin_full",
             kiosk_id: kiosk.id,
             kiosk_name: kiosk.name,
             message: `Kiosk "${kiosk.name}" bin level is at ${latest.binLevel}%`,
-            severity: latest.binLevel >= 95 ? "critical" : "medium",
+            severity: latest.binLevel >= bin.fullPct ? "critical" : "medium",
             timestamp: latest.timestamp,
           });
         }

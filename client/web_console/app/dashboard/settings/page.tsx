@@ -15,6 +15,7 @@ import {
 
 import { addToast } from "@/lib/toast";
 import { admin } from "@/lib/api";
+import { BinCalibrationCard } from "@/components/admin/BinCalibrationCard";
 
 type Settings = {
   credit_tier_s_max_ml: string;
@@ -46,6 +47,10 @@ type Settings = {
   calib_phase_deg_p3: string;
   calib_phase_deg_p4: string;
   welded_relay_amps: string;
+  bin_empty_cm: string;
+  bin_full_cm: string;
+  bin_almost_full_pct: string;
+  bin_full_pct: string;
 };
 
 const DEFAULTS: Settings = {
@@ -80,6 +85,12 @@ const DEFAULTS: Settings = {
   calib_phase_deg_p3: "153.6",
   calib_phase_deg_p4: "154.4",
   welded_relay_amps: "0.3",
+  // Mirrors settingsService.ts. The two distances are UNMEASURED placeholders
+  // until someone calibrates with the card below.
+  bin_empty_cm: "60",
+  bin_full_cm: "12",
+  bin_almost_full_pct: "80",
+  bin_full_pct: "95",
 };
 
 function SettingRow({
@@ -362,14 +373,24 @@ export default function SettingsPage() {
             />
           </Card>
 
+          <BinCalibrationCard
+            values={{
+              bin_empty_cm: settings.bin_empty_cm,
+              bin_full_cm: settings.bin_full_cm,
+              bin_almost_full_pct: settings.bin_almost_full_pct,
+              bin_full_pct: settings.bin_full_pct,
+            }}
+            onChange={(k, v) => set(k, v)}
+          />
+
           <Card withBorder p="lg" radius="md">
             <Text fw={700} size="sm">
               Device Detection &amp; Load Limits
             </Text>
             <Text c="dimmed" mb="xs" size="xs">
               The kiosk is for phones, power banks and laptops. Detection is by
-              measured wall power, so phone and power bank bands overlap. The
-              15 A overcurrent trip on the charging board is separate wiring
+              measured wall power, so phone and power bank bands overlap. The 15
+              A overcurrent trip on the charging board is separate wiring
               protection and is not affected by anything here.
             </Text>
             <Divider />
