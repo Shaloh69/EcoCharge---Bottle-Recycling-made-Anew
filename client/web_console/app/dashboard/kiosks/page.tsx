@@ -189,7 +189,7 @@ export default function KiosksPage() {
                   <ChevronRight color="var(--mantine-color-dimmed)" size={16} />
                 </Group>
               </Group>
-              <BinGauge level={k.bin_level ?? 0} />
+              <BinGauge level={k.bin_level ?? null} />
               <Text c="dimmed" mt="xs" size="10px" ta="right">
                 Click to manage →
               </Text>

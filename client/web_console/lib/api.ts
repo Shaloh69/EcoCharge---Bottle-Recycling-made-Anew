@@ -325,7 +325,13 @@ export interface PortStatus {
   voltage_valid?: boolean;
   remaining_seconds: number | null;
   elapsed_seconds: number | null;
-  device_class?: "idle" | "phone" | "powerbank" | "laptop" | "unsupported" | null;
+  device_class?:
+    | "idle"
+    | "phone"
+    | "powerbank"
+    | "laptop"
+    | "unsupported"
+    | null;
   device_label?: string | null;
   energy_wh?: number | null;
   energy_budget_wh?: number | null;
@@ -343,6 +349,33 @@ export interface KioskCommand {
   created_at: string;
   acked_at?: string;
 }
+/** Why a bin level is missing, so the console can say which. */
+export type BinStatus = "ok" | "no_echo" | "no_reading" | "out_of_range";
+
+export interface UltrasonicReading {
+  entrance_cm?: number;
+  bin_top_cm?: number;
+  bin_bot_cm?: number;
+}
+
+/**
+ * Per-sensor reason a distance failed, from ESP32-A 5.5.0.
+ *
+ * `400.0 cm` is ULTRASONIC_MAX_DISTANCE_CM, the firmware's no-echo timeout
+ * value, and it used to be the answer to two opposite questions: ECHO never
+ * rose (supply, ground, TRIG, or a divider below the logic threshold) versus
+ * ECHO rose and never fell (a shorted line). `idle_high` counts how many of
+ * N samples find ECHO high with nothing triggered - 0 means a powered sensor
+ * holding the line low, all N means shorted high, anything between means the
+ * pin is floating.
+ */
+export interface UltrasonicFault {
+  entrance?: string;
+  bin_top?: string;
+  bin_bot?: string;
+  idle_high?: string;
+}
+
 export interface SseEvent {
   type: "telemetry" | "overview" | "unsupportedLoad";
   fsmState?: string;
@@ -356,7 +389,14 @@ export interface SseEvent {
   maxWatts?: number;
   refundedCredits?: number;
   message?: string;
-  binLevel?: number;
+  // NULLABLE on purpose - the server sends null when the bin sensor cannot be
+  // believed, and null is not zero. See services/binLevelService.ts.
+  binLevel?: number | null;
+  binStatus?: BinStatus;
+  binDistanceCm?: number | null;
+  ultrasonic?: UltrasonicReading | null;
+  ultrasonicFault?: UltrasonicFault | null;
+  sensorLink?: boolean | null;
   // overview fields:
   total_users?: number;
   total_deposits?: number;

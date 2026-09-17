@@ -26,9 +26,12 @@ import {
   type KioskCommand,
   type PortStatus,
   type TelemetryPort,
+  type UltrasonicFault,
+  type UltrasonicReading,
 } from "@/lib/api";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { BinGauge } from "@/components/admin/BinGauge";
+import { SensorCard } from "@/components/admin/SensorCard";
 
 // Real command status -> StatusBadge mapping, per docs/planning/02-design-mandate.md
 // SS3: "command PENDING (amber) / ACKED (green) / FAILED/EXPIRED (red)".
@@ -191,7 +194,8 @@ function PortCard({
           {typeof status.energy_wh === "number" &&
             typeof status.energy_budget_wh === "number" && (
               <Text ff="var(--font-mono)" size="10px">
-                {status.energy_wh.toFixed(2)} / {status.energy_budget_wh.toFixed(1)} Wh
+                {status.energy_wh.toFixed(2)} /{" "}
+                {status.energy_budget_wh.toFixed(1)} Wh
                 {status.remaining_seconds !== null &&
                   ` · ${Math.ceil(status.remaining_seconds / 60)} min left`}
               </Text>
@@ -259,7 +263,14 @@ export default function KioskDetailPage({
   const [portStatus, setPortStatus] = useState<PortStatus[]>([]);
   // port -> the state we asked for, cleared when telemetry confirms it.
   const [pending, setPending] = useState<Record<number, "on" | "off">>({});
-  const [binLevel, setBinLevel] = useState(0);
+  // null, not 0: an unmeasurable bin must not render as an empty one.
+  const [binLevel, setBinLevel] = useState<number | null>(null);
+  const [binStatus, setBinStatus] = useState<
+    "ok" | "no_echo" | "no_reading" | "out_of_range" | undefined
+  >(undefined);
+  const [ultrasonic, setUltrasonic] = useState<UltrasonicReading | null>(null);
+  const [usFault, setUsFault] = useState<UltrasonicFault | null>(null);
+  const [sensorLink, setSensorLink] = useState<boolean | null>(null);
   const [fsmState, setFsmState] = useState<string>("—");
   const [bottleAtEntrance, setBottleAtEntrance] = useState(false);
   const [commands, setCommands] = useState<KioskCommand[]>([]);
@@ -324,7 +335,11 @@ export default function KioskDetailPage({
             });
           }
           if (ev.portStatus) setPortStatus(ev.portStatus);
-          if (typeof ev.binLevel === "number") setBinLevel(ev.binLevel);
+          if ("binLevel" in ev) setBinLevel(ev.binLevel ?? null);
+          if (ev.binStatus) setBinStatus(ev.binStatus);
+          if ("ultrasonic" in ev) setUltrasonic(ev.ultrasonic ?? null);
+          if ("ultrasonicFault" in ev) setUsFault(ev.ultrasonicFault ?? null);
+          if ("sensorLink" in ev) setSensorLink(ev.sensorLink ?? null);
           if (ev.fsmState) setFsmState(ev.fsmState);
           if (ev.bottleAtEntrance !== undefined)
             setBottleAtEntrance(ev.bottleAtEntrance);
@@ -517,21 +532,33 @@ export default function KioskDetailPage({
           </Text>
           <Text
             c={
-              binLevel >= 95
-                ? "dangerRed"
-                : binLevel >= 80
-                  ? "warningAmber"
-                  : "successLime"
+              binLevel === null
+                ? "dimmed"
+                : binLevel >= 95
+                  ? "dangerRed"
+                  : binLevel >= 80
+                    ? "warningAmber"
+                    : "successLime"
             }
             ff="var(--font-mono)"
             fw={700}
             size="xs"
           >
-            {binLevel}%
+            {binLevel === null ? "—" : `${binLevel}%`}
           </Text>
         </Group>
-        <BinGauge level={binLevel} />
+        <BinGauge level={binLevel} status={binStatus} />
       </Card>
+
+      {/* The machine's own sensors. Sits under the bin card because the bin
+          percentage is DERIVED from the distances above it - when the gauge
+          reads "—", this is where the reason is. */}
+      <SensorCard
+        fault={usFault}
+        fsmState={fsmState}
+        sensorLink={sensorLink}
+        ultrasonic={ultrasonic}
+      />
 
       <div>
         <Text c="dimmed" fw={600} mb="sm" size="sm">

@@ -28,7 +28,7 @@ import {
 
 interface KioskTelemetry {
   portData: TelemetryPort[];
-  binLevel: number;
+  binLevel: number | null;
 }
 
 export default function DashboardPage() {
@@ -60,7 +60,7 @@ export default function DashboardPage() {
             ...prev,
             [event.kioskId!]: {
               portData: event.portData ?? [],
-              binLevel: event.binLevel ?? 0,
+              binLevel: event.binLevel ?? null,
             },
           }));
         }
@@ -290,7 +290,9 @@ export default function DashboardPage() {
                                   size="10px"
                                 >
                                   {p.current.toFixed(2)}A ·{" "}
-                                  {p.relay_on ? `${p.voltage.toFixed(1)}V` : "off"}
+                                  {p.relay_on
+                                    ? `${p.voltage.toFixed(1)}V`
+                                    : "off"}
                                 </Text>
                               </Card>
                             </PulseValue>
@@ -301,7 +303,7 @@ export default function DashboardPage() {
                             Bin Level
                           </Text>
                           <Text c="dimmed" ff="var(--font-mono)" size="10px">
-                            {tel.binLevel}%
+                            {tel.binLevel === null ? "—" : `${tel.binLevel}%`}
                           </Text>
                         </Group>
                         <BinGauge level={tel.binLevel} />
