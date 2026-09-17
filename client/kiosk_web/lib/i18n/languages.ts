@@ -29,8 +29,10 @@ export interface LanguageInfo {
 
 export const LANGUAGES: readonly LanguageInfo[] = [
   { code: "en", nativeName: "English", reviewed: true },
-  { code: "tl", nativeName: "Tagalog", reviewed: false },
-  { code: "ceb", nativeName: "Bisaya", reviewed: false },
+  // Signed off by the user 2026-09-18 ("Translations are Correct"), which is
+  // what this flag records - a person read them, not a machine.
+  { code: "tl", nativeName: "Tagalog", reviewed: true },
+  { code: "ceb", nativeName: "Bisaya", reviewed: true },
 ];
 
 /** Languages a person at the kiosk is allowed to pick. */

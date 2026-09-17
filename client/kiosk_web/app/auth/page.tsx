@@ -7,7 +7,7 @@ import { ArrowLeft, Info, Smartphone } from "lucide-react";
 
 import { KioskHeader } from "@/components/kiosk/KioskHeader";
 import { WaveDivider } from "@/components/kiosk/WaveDivider";
-import { auth, session, token, userStore } from "@/lib/api";
+import { kioskApi, session, token, userStore } from "@/lib/api";
 
 const KIOSK_ID = process.env.NEXT_PUBLIC_KIOSK_ID ?? "1";
 const API = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -26,11 +26,11 @@ const item = {
  * green bars), a stray mascot avatar orb sat over the header, and the whole
  * screen used its top 45% with a dead band below.
  *
- * It also shipped without the guest disclosure that SS4.4 requires — the one
- * piece of copy on this screen with a real user consequence, since guest
- * credits are pooled and can never be transferred to an account registered
- * later. That is now on the screen, next to the guest button, before the
- * choice is made rather than after.
+ * Guest mode was REMOVED here on 2026-09-18 (user decision), and with it the
+ * SS4.4 guest-credit disclosure this screen used to carry - there is no longer
+ * a path that quietly discards someone's credits, so there is nothing to
+ * disclose. Starting a session now means pairing a phone, and the screen also
+ * has to answer the obvious next question: what if I do not have the app?
  */
 export default function AuthPage() {
   const router = useRouter();
@@ -52,14 +52,71 @@ export default function AuthPage() {
    * mismatch, and the QR still refreshes exactly as before.
    */
   const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [qrValue, setQrValue] = useState<string | null>(null);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const [pairError, setPairError] = useState<string | null>(null);
 
+  /**
+   * The pairing code is issued by the SERVER, not invented here.
+   *
+   * It used to be `Date.now()` + `Math.random()`. Whoever holds that code can
+   * collect an access token from /qr-status, so it gates a login - and
+   * Math.random is not a cryptographic generator. The server now mints 128
+   * bits from a CSPRNG (services/pairingService.ts).
+   *
+   * Still fetched in an effect rather than during render, which is what fixed
+   * the old hydration mismatch: the server render has no code, the client
+   * fills it in after mount.
+   */
   useEffect(() => {
-    setSessionToken(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  }, []);
+    let cancelled = false;
 
-  const qrValue = sessionToken
-    ? JSON.stringify({ kioskId: KIOSK_ID, sessionToken, action: "link" })
-    : null;
+    void (async () => {
+      try {
+        const data = await kioskApi.startPairing(parseInt(KIOSK_ID));
+
+        if (cancelled) return;
+        setSessionToken(data.session_token);
+        // If the server could not build a link (neither WEBSITE_URL nor
+        // APP_DOWNLOAD_URL set), fall back to the JSON payload older app
+        // builds already understand - NOT the bare code, which carries no
+        // kiosk id and would leave the app guessing which kiosk it is at.
+        setQrValue(
+          data.qr_url ||
+            JSON.stringify({
+              sessionToken: data.session_token,
+              kioskId: KIOSK_ID,
+            }),
+        );
+        setPairError(null);
+      } catch {
+        if (!cancelled) {
+          setPairError(
+            "Couldn't reach the kiosk service. Please try again in a moment.",
+          );
+        }
+      }
+    })();
+
+    // The download link comes from the API so it follows the website wherever
+    // it is published, rather than being baked into this build.
+    void (async () => {
+      try {
+        const res = await fetch(`${API}/api/app-config`);
+
+        if (!res.ok) return;
+        const cfg = await res.json();
+
+        if (!cancelled && cfg.download_url) setDownloadUrl(cfg.download_url);
+      } catch {
+        // A missing download link is not worth blocking the pairing screen.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Poll for QR scan completion (only once a token actually exists)
   useEffect(() => {
@@ -102,34 +159,6 @@ export default function AuthPage() {
 
     return () => clearInterval(timer);
   }, []);
-
-  const [guestLoading, setGuestLoading] = useState(false);
-  const [guestError, setGuestError] = useState<string | null>(null);
-
-  const handleGuest = async () => {
-    setGuestLoading(true);
-    setGuestError(null);
-    try {
-      const kioskId = parseInt(KIOSK_ID);
-      const data = await auth.guest(kioskId);
-
-      token.set(data.access_token);
-      session.set(String(data.session_id));
-      userStore.set(data.user);
-      router.push("/auth/linking");
-    } catch {
-      // Found for real 2026-08-20: this used to clear the token and push to
-      // /auth/linking anyway, walking the user into a session hub whose every
-      // API call then 401s — a dead end dressed up as success. A failed guest
-      // start now says so, here, and lets the user try again.
-      token.clear();
-      setGuestError(
-        "Couldn't start a guest session. Please try again — if this keeps happening, the kiosk may be offline.",
-      );
-    } finally {
-      setGuestLoading(false);
-    }
-  };
 
   const formatTime = (s: number) =>
     `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -186,7 +215,11 @@ export default function AuthPage() {
             <Smartphone color="#0F7A3D" size={30} strokeWidth={2.5} />
             <p
               className="font-extrabold"
-              style={{ color: "#14231B", fontSize: 36, letterSpacing: "-0.02em" }}
+              style={{
+                color: "#14231B",
+                fontSize: 36,
+                letterSpacing: "-0.02em",
+              }}
             >
               Scan with the app
             </p>
@@ -223,6 +256,15 @@ export default function AuthPage() {
             )}
           </div>
 
+          {pairError ? (
+            <p
+              className="text-center font-semibold"
+              style={{ color: "#DC2626", fontSize: 20, maxWidth: 420 }}
+            >
+              {pairError}
+            </p>
+          ) : null}
+
           <p style={{ color: "#4A6B58", fontSize: 20 }}>
             Refreshes in{" "}
             <span
@@ -234,7 +276,15 @@ export default function AuthPage() {
           </p>
         </motion.div>
 
-        {/* ── Option 2: guest, with the disclosure SS4.4 requires ───────── */}
+        {/* ── No app yet? ────────────────────────────────────────────────
+            Guest mode was removed 2026-09-18. It is not enough to delete it:
+            someone standing here without the app would simply be stuck, so
+            this is the other half of that decision - a way to get the app,
+            on screen, at the moment they need it.
+
+            The pairing QR above is an https link to the website, so a phone
+            with no app that scans it lands on the download page anyway. This
+            block is for the person who reads before they scan. */}
         <motion.div
           style={{
             background: "#FFFFFF",
@@ -249,60 +299,58 @@ export default function AuthPage() {
             className="font-extrabold"
             style={{ color: "#14231B", fontSize: 32, letterSpacing: "-0.02em" }}
           >
-            Continue as guest
+            No app yet?
+          </p>
+          <p
+            style={{
+              color: "#4A6B58",
+              fontSize: 21,
+              lineHeight: 1.45,
+              marginTop: 10,
+            }}
+          >
+            Scan this to download it, then come back and scan the code above.
           </p>
 
-          {/* Required disclosure (SS4.4). Stated before the choice, not after —
-              a first-time guest otherwise has no reason to assume registering
-              later will not retroactively claim these credits. */}
-          <div
-            className="flex"
-            style={{
-              gap: 12,
-              marginTop: 14,
-              background: "#FFFBEB",
-              border: "2px solid #FDE68A",
-              borderRadius: 18,
-              padding: "16px 18px",
-            }}
-          >
-            <Info
-              color="#B45309"
-              size={24}
-              strokeWidth={2.5}
-              style={{ flexShrink: 0, marginTop: 2 }}
-            />
-            <p style={{ color: "#7C4A02", fontSize: 20, lineHeight: 1.45 }}>
-              Guest credits go to a shared community account and{" "}
-              <span style={{ fontWeight: 700 }}>can&apos;t be transferred</span>{" "}
-              to an account you register later.
-            </p>
-          </div>
-
-          <button
-            className="w-full font-bold transition-transform active:scale-[0.98]"
-            disabled={guestLoading}
-            style={{
-              marginTop: 20,
-              height: 92,
-              borderRadius: 46,
-              background: guestLoading ? "#E5EFE8" : "#FFFFFF",
-              border: "3px solid #0F7A3D",
-              color: "#0F7A3D",
-              fontSize: 30,
-            }}
-            onClick={handleGuest}
-          >
-            {guestLoading ? "Please wait…" : "Continue as Guest"}
-          </button>
-          {guestError ? (
-            <p
-              className="text-center text-lg font-semibold"
-              style={{ color: "#DC2626", marginTop: 12 }}
+          <div className="flex items-center" style={{ gap: 22, marginTop: 18 }}>
+            <div
+              style={{
+                background: "#FFFFFF",
+                border: "2px solid #E5EFE8",
+                borderRadius: 20,
+                padding: 12,
+                flexShrink: 0,
+              }}
             >
-              {guestError}
-            </p>
-          ) : null}
+              {downloadUrl ? (
+                <QRCode size={132} value={downloadUrl} />
+              ) : (
+                <div
+                  className="flex items-center justify-center"
+                  style={{
+                    width: 132,
+                    height: 132,
+                    color: "#8AA394",
+                    fontSize: 15,
+                  }}
+                >
+                  loading…
+                </div>
+              )}
+            </div>
+            <div className="flex" style={{ gap: 12 }}>
+              <Info
+                color="#0F7A3D"
+                size={24}
+                strokeWidth={2.5}
+                style={{ flexShrink: 0, marginTop: 2 }}
+              />
+              <p style={{ color: "#3D5A49", fontSize: 19, lineHeight: 1.45 }}>
+                Your credits stay on your account, so bottles you deposit today
+                are still yours next time.
+              </p>
+            </div>
+          </div>
         </motion.div>
 
         {/* Back is always reachable — kiosk convention, and this is the only

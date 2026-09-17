@@ -5,7 +5,7 @@ import crypto from "crypto";
 import { z } from "zod";
 import prisma from "../prisma";
 import { config } from "../config";
-import { guestSessionRateLimit, loginRateLimit } from "../middleware/rateLimit";
+import { loginRateLimit } from "../middleware/rateLimit";
 import { log } from "../logger";
 import { User } from "@prisma/client";
 
@@ -128,75 +128,15 @@ router.post(
   },
 );
 
-// POST /guest — issues a short-lived JWT for unauthenticated kiosk users.
-// Finds or creates a shared "Guest" account so the rest of the deposit flow
-// (which requires requireAuth) works without forcing users to register.
-// Guest accounts earn credits to a pooled balance that is effectively discarded.
-const guestSchema = z.object({
-  kiosk_id: z.number().int().positive(),
-});
-
-router.post(
-  "/guest",
-  guestSessionRateLimit,
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const body = guestSchema.parse(req.body);
-      const guestEmail = "guest@kiosk.local";
-
-      // Verify kiosk exists before touching sessions — prevents FK constraint crash
-      const kiosk = await prisma.kiosk.findUnique({
-        where: { id: body.kiosk_id },
-      });
-      if (!kiosk) {
-        log.authWarn(
-          `Guest session rejected — kiosk #${body.kiosk_id} not found`,
-        );
-        res.status(404).json({ error: `kiosk #${body.kiosk_id} not found` });
-        return;
-      }
-
-      // Upsert the shared guest user — one per deployment, never deleted
-      let guest = await prisma.user.findUnique({
-        where: { email: guestEmail },
-      });
-      if (!guest) {
-        const passwordHash = await bcrypt.hash(
-          crypto.randomBytes(32).toString("hex"),
-          10,
-        );
-        const qrCode = crypto.randomBytes(16).toString("hex");
-        guest = await prisma.user.create({
-          data: { name: "Guest", email: guestEmail, passwordHash, qrCode },
-        });
-        log.auth(`Guest user created — id #${guest.id}`);
-      }
-
-      // Create a fresh kiosk session for this guest visit
-      const kioskSession = await prisma.kioskSession.create({
-        data: { userId: guest.id, kioskId: body.kiosk_id },
-      });
-
-      log.auth(
-        `Guest session #${kioskSession.id} created for kiosk #${body.kiosk_id}`,
-      );
-
-      const access_token = jwt.sign(
-        { sub: guest.id.toString(), isAdmin: false },
-        config.JWT_SECRET,
-        { expiresIn: "4h" } as jwt.SignOptions,
-      );
-
-      res.json({
-        access_token,
-        session_id: kioskSession.id,
-        user: userToJson(guest),
-      });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
+// Guest sessions were REMOVED 2026-09-18 (user decision). A session now starts
+// by pairing a phone (POST /api/kiosk/:id/pair), so every deposit and charge
+// belongs to a real account. The old endpoint issued a token for one shared
+// "guest@kiosk.local" user whose credits went to a pool and were effectively
+// discarded - a person could deposit bottles and end up with nothing.
+//
+// The account row itself is left in place: it owns historical deposits, and
+// deleting it would cascade. isGuestUser()/guestActionAllowed() also stay, so
+// anything still attached to it keeps its tighter rate limits.
 
 // POST /refresh
 router.post(

@@ -1,8 +1,8 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:flutter_app/services/api_service.dart';
+import 'package:flutter_app/services/kiosk_qr.dart';
 import 'package:flutter_app/theme/app_theme.dart';
 
 class ScanKioskScreen extends StatefulWidget {
@@ -24,15 +24,38 @@ class _ScanKioskScreenState extends State<ScanKioskScreen> {
     setState(() => _scanned = true);
     _controller.stop();
 
-    try {
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      final kioskId = data['kioskId']?.toString() ?? '1';
-      final sessionToken = data['sessionToken']?.toString() ?? '';
+    final qr = parseKioskQr(raw);
 
-      final hasToken = await ApiService.hasToken();
-      if (hasToken) {
-        await ApiService.linkKiosk(sessionToken, kioskId);
+    if (qr == null) {
+      // Not an EcoCharge code at all. Say so and keep scanning rather than
+      // failing the link, so someone who caught a poster in frame just points
+      // the camera back at the kiosk.
+      setState(() {
+        _scanned = false;
+        _error = "That doesn't look like an EcoCharge kiosk code.";
+      });
+      _controller.start();
+
+      return;
+    }
+
+    try {
+      // Signing in is what makes the code usable - pairing attaches the
+      // session to an account, and since guest mode was removed there is no
+      // anonymous path to fall back on.
+      if (!await ApiService.hasToken()) {
+        if (mounted) {
+          setState(() {
+            _scanned = false;
+            _error = 'Sign in first, then scan the kiosk code.';
+          });
+          _controller.start();
+        }
+
+        return;
       }
+
+      await ApiService.linkKiosk(qr.sessionToken, qr.kioskId);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

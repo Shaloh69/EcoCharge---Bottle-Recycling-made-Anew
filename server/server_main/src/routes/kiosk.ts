@@ -3,7 +3,11 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import prisma from "../prisma";
 import { requireAuth } from "../middleware/auth";
-import { guestActionAllowed } from "../middleware/rateLimit";
+import {
+  guestActionAllowed,
+  pairingPollRateLimit,
+  pairingStartRateLimit,
+} from "../middleware/rateLimit";
 import { config } from "../config";
 import { creditsForVolume, awardCredits } from "../services/creditService";
 import { getSettings, SETTING_DEFAULTS } from "../services/settingsService";
@@ -18,6 +22,13 @@ import {
 } from "../services/loadMeteringService";
 import { queueCommand } from "../services/commandService";
 import {
+  claimPairing,
+  consumePairing,
+  pairingKiosk,
+  startPairing,
+} from "../services/pairingService";
+import { pairingUrl } from "../services/pairingUrl";
+import {
   addKioskClient,
   kioskEvents,
   sseHeaders,
@@ -27,11 +38,6 @@ import { AuthRequest } from "../types";
 
 const router = Router();
 
-// QR pending map: token → { userId, sessionId, user, expiresAt }
-const _qrPending = new Map<
-  string,
-  { userId: number; sessionId: number; user: object; expiresAt: number }
->();
 
 // Port status helper (reused by SSE and REST)
 async function getPortStatus(kioskId: number) {
@@ -440,6 +446,51 @@ router.post(
   },
 );
 
+/**
+ * POST /:id/pair — the kiosk asks for a pairing code to display.
+ *
+ * Added 2026-09-18 with the removal of guest mode. The code is generated HERE,
+ * with a CSPRNG, because collecting it hands over a login: until now the kiosk
+ * browser invented it from `Date.now()` + `Math.random()`, which is neither
+ * unpredictable nor guaranteed unique.
+ *
+ * Public, like /qr-status: the kiosk screen has no credentials of its own.
+ * Rate-limited so nobody can mint codes in a loop.
+ */
+router.post(
+  "/:id/pair",
+  pairingStartRateLimit,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const kioskId = parseInt(req.params.id);
+
+      if (!Number.isInteger(kioskId) || kioskId <= 0) {
+        res.status(400).json({ error: "invalid kiosk id" });
+        return;
+      }
+
+      const kiosk = await prisma.kiosk.findUnique({ where: { id: kioskId } });
+
+      if (!kiosk) {
+        res.status(404).json({ error: "kiosk not found" });
+        return;
+      }
+
+      const { code, expiresAt } = startPairing(kioskId);
+
+      res.json({
+        session_token: code,
+        expires_at: new Date(expiresAt).toISOString(),
+        // An https link, so a phone WITHOUT the app opens the website's
+        // download page instead of failing on an unhandled custom scheme.
+        qr_url: pairingUrl(config.WEBSITE_URL, config.APP_DOWNLOAD_URL, kioskId, code),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 // POST /qr-link
 const qrLinkSchema = z.object({
   session_token: z.string().min(1),
@@ -454,6 +505,23 @@ router.post(
       const body = qrLinkSchema.parse(req.body);
       log.kiosk(`QR-LINK — user #${req.userId} → kiosk #${body.kiosk_id}`);
 
+      // The code must ALREADY exist, issued by POST /:id/pair. Until
+      // 2026-09-18 this endpoint accepted any string the caller invented and
+      // created the pending entry from it - so the strength of a code that
+      // gates a login depended on the kiosk browser's `Math.random()`.
+      const owner = pairingKiosk(body.session_token);
+
+      if (owner === null) {
+        log.kioskWarn("QR-LINK failed — unknown or expired code");
+        res.status(404).json({ error: "pairing code not found or expired" });
+        return;
+      }
+      if (owner !== body.kiosk_id) {
+        log.kioskWarn(`QR-LINK failed — code belongs to kiosk #${owner}, not #${body.kiosk_id}`);
+        res.status(400).json({ error: "pairing code is for a different kiosk" });
+        return;
+      }
+
       const kiosk = await prisma.kiosk.findUnique({
         where: { id: body.kiosk_id },
       });
@@ -466,25 +534,15 @@ router.post(
       const session = await prisma.kioskSession.create({
         data: { userId: req.userId!, kioskId: body.kiosk_id },
       });
-      const user = await prisma.user.findUniqueOrThrow({
-        where: { id: req.userId! },
-      });
-      log.kiosk(
-        `QR-LINK — session #${session.id} created, token stored (expires 5m)`,
-      );
+      const claimed = claimPairing(body.session_token, req.userId!, session.id);
 
-      _qrPending.set(body.session_token, {
-        userId: req.userId!,
-        sessionId: session.id,
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          credit_balance: user.creditBalance,
-          is_admin: user.isAdmin,
-        },
-        expiresAt: Date.now() + 5 * 60 * 1000,
-      });
+      if (!claimed.ok) {
+        // Someone else got there first, or it expired between the two calls.
+        log.kioskWarn(`QR-LINK failed — ${claimed.reason}`);
+        res.status(409).json({ error: claimed.reason });
+        return;
+      }
+      log.kiosk(`QR-LINK — session #${session.id} created and code claimed`);
 
       res.json({
         session_id: session.id,
@@ -504,6 +562,10 @@ router.post(
 // GET /qr-status
 router.get(
   "/qr-status",
+  // Throttled 2026-09-18. This endpoint returns an access token to whoever
+  // presents a claimed code, and was previously unlimited - so guessing was
+  // bounded only by bandwidth. The budget is sized for 2 s polling.
+  pairingPollRateLimit,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const token = req.query.token as string;
@@ -512,20 +574,16 @@ router.get(
         return;
       }
 
-      const now = Date.now();
-      for (const [key, val] of _qrPending.entries()) {
-        if (val.expiresAt < now) _qrPending.delete(key);
-      }
+      const pairing = consumePairing(token);
 
-      const entry = _qrPending.get(token);
-      if (!entry) {
-        log.kiosk("QR-STATUS — token not found or expired");
+      if (pairing.status !== "claimed") {
+        // "pending" and "unknown" answer identically on purpose: a caller
+        // guessing codes learns nothing about which ones exist.
         res.json({ linked: false });
         return;
       }
 
-      _qrPending.delete(token);
-
+      const entry = { userId: pairing.userId, sessionId: pairing.sessionId };
       const user = await prisma.user.findUnique({
         where: { id: entry.userId },
       });
@@ -549,7 +607,16 @@ router.get(
         linked: true,
         access_token,
         session_id: entry.sessionId,
-        user: entry.user,
+        // Read fresh rather than replayed from a snapshot taken when the phone
+        // scanned: the kiosk should open on the balance the user has NOW, not
+        // the one they had a minute ago.
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          credit_balance: user.creditBalance,
+          is_admin: user.isAdmin,
+        },
       });
     } catch (err) {
       next(err);

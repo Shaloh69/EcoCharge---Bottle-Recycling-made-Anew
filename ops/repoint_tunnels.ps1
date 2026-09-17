@@ -52,6 +52,11 @@ Write-Output ("server_main\.env")
 Set-EnvLine $server "AI_SERVER_URL" "http://localhost:30012"
 Set-EnvLine $server "ALLOWED_ORIGINS" ("http://localhost:3000,http://localhost:3001,http://desktop-gklhcri:30011," + $AdminUrl + "," + $KioskUrl + "," + $WebUrl)
 Set-EnvLine $server "APP_DOWNLOAD_URL" ($WebUrl + "/download")
+# Where the kiosk's pairing QR points: <website>/pair?token=...&kiosk=... The
+# API falls back to APP_DOWNLOAD_URL minus its /download if this is unset, so a
+# host that missed this line still produces a working link - but only by
+# accident, which is exactly how a URL survives two rotations unnoticed.
+Set-EnvLine $server "WEBSITE_URL" $WebUrl
 # Published via /api/app-config so the kiosk PC's autorun can look up where to
 # point its browser, rather than carrying a hostname that dies at the next
 # rotation. Added 2026-09-17 with ops/kiosk_autorun.ps1.

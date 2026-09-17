@@ -337,10 +337,14 @@ class ApiService {
 
   // ── QR Link ──────────────────────────────────────────────────────────────
 
-  static Future<Map<String, dynamic>> linkKiosk(String sessionToken, String kioskId) async {
+  /// Attach this account to the kiosk the scanned code belongs to.
+  ///
+  /// `kioskId` is an int on purpose: it used to be a string parsed here with
+  /// `?? 1`, so an unreadable QR silently asked to link to kiosk 1.
+  static Future<Map<String, dynamic>> linkKiosk(String sessionToken, int kioskId) async {
     return await _post('/api/kiosk/qr-link', {
       'session_token': sessionToken,
-      'kiosk_id': int.tryParse(kioskId) ?? 1,
+      'kiosk_id': kioskId,
     });
   }
 

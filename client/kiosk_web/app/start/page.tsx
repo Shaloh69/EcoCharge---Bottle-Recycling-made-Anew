@@ -7,16 +7,7 @@ import { ArrowRight, Info, Recycle, UserRound, Zap } from "lucide-react";
 
 import { KioskHeader } from "@/components/kiosk/KioskHeader";
 import { WaveDivider } from "@/components/kiosk/WaveDivider";
-import {
-  auth,
-  kioskApi,
-  session,
-  token,
-  userStore,
-  type Tariff,
-} from "@/lib/api";
-
-const KIOSK_ID = process.env.NEXT_PUBLIC_KIOSK_ID ?? "1";
+import { kioskApi, type Tariff } from "@/lib/api";
 
 const item = {
   initial: { opacity: 0, y: 16 },
@@ -46,11 +37,8 @@ const item = {
  */
 export default function StartPage() {
   const router = useRouter();
-  const kioskId = parseInt(KIOSK_ID);
 
   const [tariff, setTariff] = useState<Tariff | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   // Deliberately no live slot availability here: GET /:id/ports requires a
   // token and this screen renders before the user has chosen guest-or-account.
@@ -76,25 +64,16 @@ export default function StartPage() {
     };
   }, []);
 
-  const handleStart = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await auth.guest(kioskId);
-
-      token.set(data.access_token);
-      session.set(String(data.session_id));
-      userStore.set(data.user);
-      router.push("/session");
-    } catch {
-      token.clear();
-      setError(
-        "Couldn't start a session. Please try again — if this keeps happening, the kiosk may be offline.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  /**
+   * Guest mode was removed 2026-09-18 (user decision). Starting a session now
+   * means pairing a phone, so this opens the scan screen instead of minting an
+   * anonymous session.
+   *
+   * Why it matters beyond the button: guest credits went to one shared account
+   * and were effectively discarded, so a person could deposit bottles and end
+   * up with nothing. Every deposit now belongs to a real account.
+   */
+  const handleStart = () => router.push("/auth");
 
   return (
     <div className="flex flex-col flex-1" style={{ background: "#FFFFFF" }}>
@@ -310,8 +289,10 @@ export default function StartPage() {
           transition={{ duration: 0.3 }}
           variants={item}
         >
-          {/* §4.4: this disclosure must be readable BEFORE the guest choice is
-              committed, and "Start Now" is that choice. */}
+          {/* Guest mode is gone (2026-09-18), so the §4.4 disclosure that used to
+              sit here - "guest credits go to a shared balance and can't be
+              moved to an account later" - is not just unnecessary, it would be
+              WRONG. Credits now always belong to the account that scanned. */}
           <div
             className="flex items-start"
             style={{
@@ -324,34 +305,15 @@ export default function StartPage() {
           >
             <Info className="shrink-0" color="#4A6B58" size={26} />
             <p style={{ color: "#4A6B58", fontSize: 20, lineHeight: 1.45 }}>
-              Starting now uses a shared guest account. Guest credits go to a
-              shared community balance and{" "}
-              <strong style={{ color: "#14231B" }}>
-                can&apos;t be moved to an account you register later
-              </strong>
-              . To keep credits for yourself, sign in first.
+              Scan the code on the next screen with the EcoCharge app. Your
+              credits{" "}
+              <strong style={{ color: "#14231B" }}>stay on your account</strong>
+              , so bottles you deposit today are still yours next time.
             </p>
           </div>
 
-          {error && (
-            <p
-              role="alert"
-              style={{
-                color: "#B91C1C",
-                fontSize: 21,
-                background: "#FEE2E2",
-                border: "2px solid #FECACA",
-                borderRadius: 16,
-                padding: "14px 18px",
-              }}
-            >
-              {error}
-            </p>
-          )}
-
           <button
-            className="w-full flex items-center justify-center font-extrabold transition-transform active:scale-[0.98] disabled:opacity-60"
-            disabled={loading}
+            className="w-full flex items-center justify-center font-extrabold transition-transform active:scale-[0.98]"
             style={{
               background: "#16A34A",
               color: "#FFFFFF",
@@ -364,8 +326,8 @@ export default function StartPage() {
             type="button"
             onClick={handleStart}
           >
-            {loading ? "Starting…" : "Start Now"}
-            {!loading && <ArrowRight size={40} strokeWidth={3} />}
+            Scan to start
+            <ArrowRight size={40} strokeWidth={3} />
           </button>
 
           <button
@@ -380,10 +342,10 @@ export default function StartPage() {
               gap: 12,
             }}
             type="button"
-            onClick={() => router.push("/auth")}
+            onClick={handleStart}
           >
             <UserRound size={26} strokeWidth={2.5} />
-            Sign in or register to keep your credits
+            No app yet? The next screen shows how to get it
           </button>
         </motion.div>
       </motion.div>

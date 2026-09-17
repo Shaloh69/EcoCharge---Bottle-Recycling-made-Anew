@@ -69,12 +69,8 @@ export const auth = {
       method: "POST",
       body: JSON.stringify({ name, email, password, phone }),
     }),
-  // Issues a short-lived JWT for guest kiosk users so requireAuth passes.
-  guest: (kiosk_id: number) =>
-    req<{ access_token: string; session_id: number; user: User }>(
-      `${API}/api/auth/guest`,
-      { method: "POST", body: JSON.stringify({ kiosk_id }) },
-    ),
+  // `guest` was removed 2026-09-18 with guest mode itself. A session now
+  // starts by pairing a phone; see kioskApi.startPairing below.
 };
 
 // ── kiosk session ────────────────────────────────────────────────────────────
@@ -94,7 +90,24 @@ export interface Tariff {
   load_limits_enforced?: boolean;
 }
 
+export interface PairingCode {
+  session_token: string;
+  expires_at: string;
+  /** https link to the website's /pair page; empty if the server has no website URL. */
+  qr_url: string;
+}
+
 export const kioskApi = {
+  /**
+   * Ask the server for a pairing code to display as a QR.
+   *
+   * The code is minted server-side with a CSPRNG. It used to be built in the
+   * browser from `Date.now()` + `Math.random()`, which is not a cryptographic
+   * generator - and whoever holds the code can collect an access token.
+   */
+  startPairing: (kioskId: number) =>
+    req<PairingCode>(`${API}/api/kiosk/${kioskId}/pair`, { method: "POST" }),
+
   /**
    * Credit tiers and minutes-per-credit, read live from server settings.
    *

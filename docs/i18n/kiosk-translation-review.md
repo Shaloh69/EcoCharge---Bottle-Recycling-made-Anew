@@ -1,8 +1,12 @@
 # Kiosk translation review — Tagalog and Bisaya (Cebuano)
 
-> **Status: DRAFT, NOT REVIEWED.** Both languages are hidden from the kiosk until a native
-> speaker signs off here. Generated from the shipped catalogs in
-> `client/kiosk_web/lib/i18n/messages/`, so this sheet always matches what the code contains.
+> **Status: SIGNED OFF 2026-09-18 by the user ("Translations are Correct").** Both languages
+> are now `reviewed: true` in `client/kiosk_web/lib/i18n/languages.ts` and the kiosk's language
+> picker shows all three. This sheet stays as the record of what was checked — including the
+> five specific doubts flagged below, which the sign-off covers. Generated from the shipped
+> catalogs in `client/kiosk_web/lib/i18n/messages/`, so it always matches what the code
+> contains; regenerate it if the copy changes, and treat a copy change as needing a fresh look
+> rather than inheriting this sign-off.
 
 ## Who this is for
 

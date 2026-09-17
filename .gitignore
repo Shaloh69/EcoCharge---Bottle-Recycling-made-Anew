@@ -293,3 +293,11 @@ scripts/extract_frames/**
 
 # PlatformIO build output (ESP32-B sensor node)
 esp/esp32_sensor/.pio/
+
+# Personal Claude Code permissions for THIS machine - paths, host names and
+# per-machine allow rules. Untracked 2026-09-18: it was committed for months,
+# which meant one person's local permission grants shipped to everyone.
+# .claude/settings.json (team-wide) stays tracked on purpose.
+.claude/settings.local.json
+
+ops/__pycache__/

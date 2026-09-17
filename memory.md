@@ -6,6 +6,30 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-18 (later) — Guest mode removed, and a QR that has to work for someone with no app
+
+**The user's decision, in one line: no guest mode; someone without the app gets sent to the website to download it.** Guest mode was never a kindness. Guest credits went into one shared pool and could not be moved to an account registered afterwards, so a person could feed the machine bottles and walk away with nothing. Removing it makes every deposit and every charging minute belong to a real account, which is also what the ledger was built to assume.
+
+**That turns the kiosk's QR code into the front door, and the front door has two kinds of visitor.** The old QR was a JSON blob — fine for the app, gibberish for a phone camera. An `ecocharge://` scheme is worse: a phone without the app does nothing at all, and the person is left holding a camera at a screen wondering what they did wrong. So the QR is now an **https URL** (`<website>/pair?token=…&kiosk=…`). The app reads the query string; everyone else lands on a real page that explains what they scanned and offers the download. One code, both audiences, no branch on the kiosk side.
+
+**The code itself was a security bug, found while moving it.** The kiosk browser invented the pairing code with `Date.now()` + `Math.random()`, and whoever holds that code can collect an access token from `/qr-status`. That is a login gated by a non-cryptographic generator. The server now mints 128 bits from a CSPRNG, hands it to the kiosk exactly once when claimed, and destroys it — so a code shoulder-surfed off the screen cannot be replayed. `/qr-link` also no longer accepts an invented string: the code must already exist and must belong to the kiosk the app names.
+
+**An expired code reports "unknown", not "expired", and that is deliberate.** Distinguishing them would confirm to a guesser that a code once existed. The caller's next action is identical either way — ask the kiosk for a new one.
+
+**The sharpest mistake I made here: reusing a rate limiter from a different endpoint.** I put the old 5-per-15-minutes guest-session limiter on the kiosk's status poll. The kiosk polls every 2 s, which is 450 requests per window — pairing would have failed for every real person, every time, while looking correct in review. **Copying a limiter copies its threat model, and the threat model is the part that does not transfer.** The pairing limits are now derived from what the kiosk actually does: 900 for the poll, 60 for minting.
+
+**"No value" turned up wearing a default again, this time in the app.** The Flutter QR parser read `data['kioskId'] ?? '1'`, so an unreadable code asked to link to kiosk 1 — the same shape of bug as the 400 cm no-echo distance and the five silently-absent telemetry fields. It now refuses anything it cannot fully read. The kiosk's own fallback changed for the same reason: when the server cannot build a URL it emits JSON carrying the kiosk id, never the bare token, which would leave the app guessing which machine it is standing at.
+
+**What the /pair page will not claim.** Android App Links would open the app directly, but they require a fixed domain serving an `assetlinks.json` with the app's signing fingerprint — and this deployment's public hostname rotates on every Cloudflare quick-tunnel restart, so verification could never hold. The page therefore gives the honest manual instruction (open the app, scan the same code) instead of a button that would silently do nothing. Real deep-linking is waiting on a permanent domain, not on more code.
+
+**Two things verified rather than assumed:**
+- **One person may hold several charging ports at once.** The user asked for this explicitly. The only exclusivity in the system is per physical port (`kioskId + portNumber + status:active`); nothing keys on the user. Confirmed by reading the server route and both clients — but not yet by a live test, which needs energised ports.
+- **The app has automated tests for the first time** — 13 of them, on the QR parser specifically, because every other failure in pairing surfaces as an API error while a parser that invents a kiosk id fails silently and links someone to the wrong machine.
+
+**Also swept up:** four places on the public website still promised guest mode ("or tap Continue as Guest", "credits go to a shared community account"). Copy that describes a removed feature is not cosmetic — it is the machine telling a visitor something untrue about what it will do.
+
+---
+
 ## 2026-09-18 — Dropping root, and two traps that only showed themselves on the way
 
 **The API held the MySQL root account.** Not remotely exploitable — MySQL listens only on the host's loopback — but that is a network control, not a privilege one: any SQL injection through the app would have owned both databases, the grant tables and user creation. Fixed the same day it was found, with the user's go-ahead, rather than filed as backlog.

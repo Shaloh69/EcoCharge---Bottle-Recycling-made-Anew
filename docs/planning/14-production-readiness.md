@@ -22,7 +22,7 @@ That framing sets the bar for what counts as a blocker. **A bug that wastes a us
 
 ### Electrical and physical safety
 - [ ] **Mains wiring inspected and signed off by someone competent.** Four relay-switched AC outlets, a breaker, an exhaust fan. This is the one category where a mistake injures somebody. Nobody on this project has stated any electrical qualification, and no inspection has happened.
-- [ ] **Overcurrent trip verified on real hardware, all four ports.** `CURRENT_OVERCURRENT_AMPS = 15.0 A` with a 2 s hold. **Never tested with a real load.** Until it is, treat the number as a guess in a config file, not a protection.
+- [ ] **Overcurrent trip verified on real hardware, all four ports.** `CURRENT_OVERCURRENT_AMPS = 15.0 A` with a 2 s hold. **Never tested with a real load.** Until it is, treat the number as a guess in a config file, not a protection. **Scope narrowed 2026-09-18 (user): phone-class charging is approved to go ahead before this test; nothing heavier is.** The reasoning is that a phone draws roughly 5-15 W — three orders of magnitude below the trip — so the trip is not what stands between a phone and safety. That is a judgement about the load, not evidence about the trip: it stays untested, it stays on this list, and it must be exercised with a real overload before a power bank, a laptop, or any public pilot.
 - [ ] **Verify the 3600 s relay watchdog actually cuts power.** It runs as an independent firmware task and is the last line of defence if the server misbehaves. Code-reviewed, never exercised.
 - [ ] **Confirm relays fail OFF on ESP32 reset, brownout, and power loss.** `relay_control.c:43` is written to do this and was verified by reading code — not by pulling power on a live board.
 - [ ] **Enclosure: earthing, strain relief, mains/logic separation, ventilation.** Not documented anywhere.
@@ -154,4 +154,4 @@ That framing sets the bar for what counts as a blocker. **A bug that wastes a us
 
 **What replaced them at the top of the list is more fundamental:** Docker Desktop starts at *user login*, not at boot, so after an unattended reboot the database simply is not there — for two hours and five minutes on 2026-09-03. That is a decision, not a bug, and it is above.
 
-And the oldest item is still the most serious: **the overcurrent trip has never been tested with a real load.** Everything else on this page is about uptime and data. That one is about somebody getting hurt.
+And the oldest item is still the most serious: **the overcurrent trip has never been tested with a real load.** Everything else on this page is about uptime and data. That one is about somebody getting hurt. The 2026-09-18 decision to allow phone-class charging narrows the exposure; it does not close the item.

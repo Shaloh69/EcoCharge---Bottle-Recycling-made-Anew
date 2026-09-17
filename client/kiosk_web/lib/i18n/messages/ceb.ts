@@ -1,12 +1,12 @@
 import type { Messages } from "./en";
 
 /**
- * Bisaya (Cebuano) — DRAFT, NOT YET REVIEWED BY A NATIVE SPEAKER.
+ * Bisaya (Cebuano) — reviewed and approved by the user 2026-09-18.
  *
- * Hidden from the switcher until `reviewed` is set to true in ../index.tsx.
- * The checklist is explicit that machine-quality copy must not reach the
- * kiosk unreviewed: a prompt that reads wrong is worse than one in English.
- * The review sheet is docs/i18n/kiosk-translation-review.md.
+ * Live on the kiosk. The review gate in ../languages.ts is what held these
+ * back until a person confirmed them; the sheet used for that review is
+ * docs/i18n/kiosk-translation-review.md. Edit the copy there and here
+ * together, so the sheet keeps matching what ships.
  */
 const ceb: Messages = {
   lang: {

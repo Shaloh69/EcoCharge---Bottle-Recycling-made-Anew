@@ -6,7 +6,7 @@ const LIFECYCLE = [
   {
     step: "01",
     title: "Deposit a bottle",
-    body: "Walk up to a kiosk, scan your account QR (or continue as a guest), and drop a PET bottle on the conveyor.",
+    body: "Walk up to a kiosk, scan its QR code with the EcoCharge app, and drop a PET bottle on the conveyor.",
   },
   {
     step: "02",

@@ -41,6 +41,12 @@ const schema = z.object({
   // reboot. The kiosk PC reaches the API over Tailscale, which never rotates,
   // so the lookup itself is stable.
   KIOSK_URL: z.string().default(""),
+  // Public website base. The kiosk's pairing QR points here, so a phone
+  // WITHOUT the app lands on a page that offers the download instead of
+  // failing silently on a custom scheme it cannot open. Falls back to
+  // APP_DOWNLOAD_URL minus its trailing /download, so an un-migrated host
+  // keeps working without a new variable.
+  WEBSITE_URL: z.string().default(""),
 });
 
 export const config = schema.parse(process.env);

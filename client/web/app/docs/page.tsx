@@ -10,8 +10,8 @@ const SECTIONS = [
     href: "/how-it-works",
   },
   {
-    title: "Guest vs. registered accounts",
-    body: "Guests can deposit and charge without an account. Guest-earned credits go to a shared community account and can't be transferred to an account you register later — this is a deliberate, disclosed limitation, not a bug.",
+    title: "Why an account is required",
+    body: "There is no guest mode. A kiosk session starts by scanning the kiosk's QR code with the app, so every bottle you deposit and every minute you charge is credited to you. Guest mode existed until 2026-09-18 and was removed for the reason it never worked well: guest credits went to a shared pool and could not be moved to an account you registered afterwards, so they were effectively thrown away.",
   },
   {
     title: "Trust and safety",

@@ -12,9 +12,9 @@ export default function DownloadPage() {
       </h1>
       <p className="mt-4 text-[var(--color-muted)]">
         Link your account to a kiosk, track your credit balance, and view your
-        deposit and charging history — the app isn&apos;t required to use a
-        kiosk (you can always continue as a guest), but it&apos;s how you keep
-        credits across visits.
+        deposit and charging history. The app is how you start a session at a
+        kiosk &mdash; scan the code on its screen &mdash; so your credits stay
+        yours between visits.
       </p>
 
       <DownloadClient />

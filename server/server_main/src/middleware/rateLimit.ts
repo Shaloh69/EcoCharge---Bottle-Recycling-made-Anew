@@ -41,19 +41,57 @@ function makeLimiter(windowMs: number, max: number) {
   };
 }
 
-const GUEST_SESSION_WINDOW_MS = 15 * 60 * 1000;
-const GUEST_SESSION_MAX = 5; // guest sessions per IP per window
 const GUEST_ACTION_WINDOW_MS = 15 * 60 * 1000;
 const GUEST_ACTION_MAX = 30; // deposits/charging-starts per IP per window
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX = 10; // login attempts per IP per window
 
-const allowGuestSession = makeLimiter(
-  GUEST_SESSION_WINDOW_MS,
-  GUEST_SESSION_MAX,
-);
 const allowGuestAction = makeLimiter(GUEST_ACTION_WINDOW_MS, GUEST_ACTION_MAX);
 const allowLogin = makeLimiter(LOGIN_WINDOW_MS, LOGIN_MAX);
+
+// ── Kiosk pairing ─────────────────────────────────────────────────────────────
+// Budgets sized from what the kiosk ACTUALLY does, not copied from another
+// limiter. The first attempt reused the old guest-session limiter (5 per 15
+// min, removed with guest mode) on the
+// polling endpoint, which the kiosk hits every 2 s - pairing would never have
+// completed.
+const PAIRING_WINDOW_MS = 15 * 60 * 1000;
+// 2 s polling is 450 requests per window; double it so a slow page or a second
+// tab cannot lock a real person out mid-scan.
+const PAIRING_POLL_MAX = 900;
+// A kiosk needs a fresh code every PAIRING_TTL_MS (3 min) plus the odd reload.
+const PAIRING_START_MAX = 60;
+
+const allowPairingPoll = makeLimiter(PAIRING_WINDOW_MS, PAIRING_POLL_MAX);
+const allowPairingStart = makeLimiter(PAIRING_WINDOW_MS, PAIRING_START_MAX);
+
+/** Throttles minting pairing codes. */
+export function pairingStartRateLimit(req: Request, res: Response, next: NextFunction): void {
+  const ip = req.ip ?? "?";
+
+  if (!allowPairingStart(ip)) {
+    log.authWarn(`Pairing-code rate limit hit — ip=${ip}`);
+    res.status(429).json({ error: "too many pairing codes, try again shortly" });
+    return;
+  }
+  next();
+}
+
+/**
+ * Throttles the kiosk's poll. The endpoint returns an access token to whoever
+ * presents a claimed code, so it must not be pollable without limit - but the
+ * real protection is the 128-bit code, not this number.
+ */
+export function pairingPollRateLimit(req: Request, res: Response, next: NextFunction): void {
+  const ip = req.ip ?? "?";
+
+  if (!allowPairingPoll(ip)) {
+    log.authWarn(`Pairing-poll rate limit hit — ip=${ip}`);
+    res.status(429).json({ error: "too many requests" });
+    return;
+  }
+  next();
+}
 
 // Express middleware for POST /api/auth/login — the admin console's login
 // endpoint has real write-access behind it (credits, kiosk commands), and
@@ -74,20 +112,9 @@ export function loginRateLimit(
   next();
 }
 
-// Express middleware for POST /api/auth/guest
-export function guestSessionRateLimit(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
-  const ip = req.ip ?? "?";
-  if (!allowGuestSession(ip)) {
-    log.authWarn(`Guest session rate limit hit — ip=${ip}`);
-    res.status(429).json({ error: "too many guest sessions, try again later" });
-    return;
-  }
-  next();
-}
+// POST /api/auth/guest and its 5-per-IP limiter were removed 2026-09-18 with
+// guest mode itself. Starting a session now means minting a pairing code, so
+// pairingStartRateLimit above is the control that replaced it.
 
 // The shared guest account id, cached after first lookup.
 let _guestUserId: number | null = null;

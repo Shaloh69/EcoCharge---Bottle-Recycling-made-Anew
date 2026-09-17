@@ -48,9 +48,14 @@ four, then whatever specific phase or doc the current task actually touches.
   design — resolved 2026-09-11 on the replacement board**, which streams
   `3:255/408  4:284/51` with nothing connected, far below the 3908 trip, and
   `oc=0x0` throughout. Rev 4's premise that a radio-free board can use ADC2
-  holds. **Do not energize any port yet all the same**: the overcurrent trip
-  has still never been tested with a real load, and that remains the single
-  most safety-relevant open item in this repo.
+  holds. **Energising ports for PHONE-CLASS loads is approved (user,
+  2026-09-18); the overcurrent trip's load test is deferred to the full
+  physical test.** Stated plainly so nobody mistakes this for a passed test:
+  the trip has still never been exercised with a real overload. The decision
+  rests on what the machine is for - phones draw roughly 5-15 W, three orders
+  of magnitude below the 15 A RMS trip, so the trip is not the thing standing
+  between a phone and safety. It still must be load-tested before anything
+  heavier than a phone is plugged in, and before a public pilot.
 - **The ports are 220 V AC, so every measurement must be RMS — rev 4 was not.**
   Found 2026-09-13: ESP32-B rev 4 averaged eight back-to-back ADC reads, which
   on AC is one arbitrary point on the sine wave. The "~164 V" was the sensor's
@@ -228,6 +233,36 @@ four, then whatever specific phase or doc the current task actually touches.
   200, and `Connecting to database…` every ~7 s as the process died and the
   `.bat` loop relaunched it. A port-plus-telemetry check would have called that
   healthy.
+- **There is no guest mode, and the kiosk QR is an https URL on purpose**
+  (user, 2026-09-18). A session starts by scanning the code on the kiosk
+  screen with the app; guest credits used to land in a shared pool that could
+  never be moved to an account registered afterwards, so a person could
+  deposit bottles and end up with nothing. The QR encodes
+  `<WEBSITE_URL>/pair?token=…&kiosk=…` rather than JSON or an `ecocharge://`
+  scheme **so that a phone WITHOUT the app still lands somewhere useful** — the
+  `/pair` page on the public website, which points at the download. Do not
+  "simplify" it back to a custom scheme: a phone with no handler for one does
+  nothing at all, silently. Three properties are load-bearing and each was a
+  bug once: the code is **server-minted** (`services/pairingService.ts`, 128
+  CSPRNG bits — the kiosk browser used to invent it with `Math.random()`, and
+  that code is worth an access token); it is handed over **exactly once** and
+  destroyed; and an expired code reads as **"unknown", never "expired"**, so
+  the endpoint is not an oracle. The pairing rate limits are sized from what
+  the kiosk actually does — 900/15 min for a 2 s poll, 60/15 min for minting.
+  **Never reuse a limiter from another endpoint here**: the first attempt put
+  the 5-per-15-min guest limiter on the poll, which would have broken pairing
+  for every real person while reviewing as correct.
+- **Android App Links cannot work while the hostname rotates.** They need a
+  fixed domain serving `assetlinks.json` with the app's signing fingerprint,
+  and every Cloudflare quick-tunnel restart changes the hostname. `/pair`
+  therefore tells the person to open the app and scan again, rather than
+  offering a button that would silently do nothing. This is waiting on a
+  permanent domain, not on more code.
+- **One person may hold more than one charging port at the same time** (user,
+  2026-09-18). The only exclusivity is per physical port
+  (`kioskId + portNumber + status:active`); nothing keys on the user, and
+  nothing should. Verified by reading `routes/charging.ts` and both clients on
+  2026-09-18 — not yet by a live test, which needs energised ports.
 - **`relay_control.c`'s boot-off fail-safe is load-bearing.** Every relay is
   driven OFF at boot before any task starts, specifically so a reboot
   mid-session can't leave a charging port energized with nothing tracking

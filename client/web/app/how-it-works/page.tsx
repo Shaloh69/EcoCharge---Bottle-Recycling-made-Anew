@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "How it works" };
 const STAGES = [
   {
     title: "1. Start a session",
-    body: "Scan the QR code shown on the kiosk with the EcoCharge app to link your account, or tap Continue as Guest — no registration required to recycle.",
+    body: "Open the EcoCharge app and scan the QR code on the kiosk screen. That links the kiosk to your account for the session. No app yet? Scanning the same code with your phone camera opens a page that points you at the download.",
   },
   {
     title: "2. Place your bottle",
@@ -21,7 +21,7 @@ const STAGES = [
   },
   {
     title: "5. Credits, by volume",
-    body: "Bigger bottles earn more credits. Guest credits go to a shared community account and can't be transferred to an account you register later.",
+    body: "Bigger bottles earn more credits, and they land on the account you scanned in with — they stay there between visits.",
   },
   {
     title: "6. Charge your phone",
