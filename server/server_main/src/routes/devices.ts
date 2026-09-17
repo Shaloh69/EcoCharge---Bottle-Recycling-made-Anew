@@ -156,6 +156,17 @@ const telemetrySchema = z.object({
   sensor_link: z.boolean().optional(),
   bin_level: z.number().int().optional(),
   ultrasonic: ultrasonicSchema,
+  // WHY each ultrasonic reading failed, from A 5.4.0. Declared here or zod
+  // strips it without a word - the exact way `overcurrent` was silently lost
+  // until 2026-09-11. "no_echo_start" and "stuck_high" point at opposite
+  // halves of the circuit, which a bare 400.0 cm cannot distinguish.
+  ultrasonic_fault: z
+    .object({
+      entrance: z.string().optional(),
+      bin_top: z.string().optional(),
+      bin_bot: z.string().optional(),
+    })
+    .optional(),
   bottle_at_entrance: z.boolean().optional(),
   bottle_in_bin: z.boolean().optional(),
   scan_timed_out: z.boolean().optional(),
@@ -173,6 +184,7 @@ router.post(
         sensor_link,
         bin_level,
         ultrasonic,
+        ultrasonic_fault,
         bottle_at_entrance,
         bottle_in_bin,
         scan_timed_out,
@@ -442,6 +454,7 @@ router.post(
         binAlmostFull: bin.almostFull,
         binFull: bin.full,
         ultrasonic: ultrasonic ?? null,
+        ultrasonicFault: ultrasonic_fault ?? null,
         sensorLink: sensor_link ?? null,
       });
 

@@ -21,13 +21,51 @@
 // ============================================================================
 
 static ultrasonic_data_t s_data = { 400.0f, 400.0f, 400.0f };
+static ultrasonic_faults_t s_faults = {
+    ULTRASONIC_NO_ECHO_START, ULTRASONIC_NO_ECHO_START, ULTRASONIC_NO_ECHO_START,
+    -1, -1, -1
+};
+
+// Sample an ECHO line while nothing is triggering it. See the comment on
+// ultrasonic_faults_t: this distinguishes a line nothing is driving from one a
+// powered sensor is holding low, which is the difference between checking the
+// 5 V rail and checking the signal wire.
+static int _idle_high_count(int echo_gpio)
+{
+    int high = 0;
+    for (int i = 0; i < ULTRASONIC_IDLE_SAMPLES; i++) {
+        if (gpio_get_level(echo_gpio) == 1) high++;
+        esp_rom_delay_us(100);
+    }
+    return high;
+}
 
 // ---------------------------------------------------------------------------
 // Internal: measure one sensor, returns distance in cm.
 // Returns ULTRASONIC_MAX_DISTANCE_CM on timeout (no object or out of range).
 // ---------------------------------------------------------------------------
-static float _measure_cm(int trig_gpio, int echo_gpio)
+// The fault is published ONCE, at the end, never at the start.
+//
+// The first version set *why = OK on entry and overwrote it on failure. That
+// looks harmless and is not: the telemetry task reads these fields while the
+// sensor task is mid-sweep, so whichever sensor was currently being measured
+// always reported "ok" no matter how it ended. The symptom was unmistakable
+// once logged - exactly one sensor read "ok" per frame and which one rotated,
+// while its distance stayed at the 400.0 no-echo constant. A field that says
+// "ok" next to a no-echo reading is worse than no field at all, which is the
+// same lesson as the API log printing defaults that looked like measurements.
+#define US_DONE(f) do { if (why) *why = (f); } while (0)
+
+static float _measure_cm(int trig_gpio, int echo_gpio, ultrasonic_fault_t *why)
 {
+    // ECHO should idle LOW. If it is already high before we trigger anything,
+    // the line is shorted, mis-wired, or the previous pulse never ended -
+    // report that rather than blaming the echo we are about to not receive.
+    if (gpio_get_level(echo_gpio) == 1) {
+        US_DONE(ULTRASONIC_HIGH_BEFORE_TRIG);
+        return ULTRASONIC_MAX_DISTANCE_CM;
+    }
+
     // --- Send 10 µs trigger pulse ---
     gpio_set_level(trig_gpio, 0);
     esp_rom_delay_us(2);
@@ -42,6 +80,7 @@ static float _measure_cm(int trig_gpio, int echo_gpio)
     int64_t start_wait = esp_timer_get_time();
     while (gpio_get_level(echo_gpio) == 0) {
         if ((esp_timer_get_time() - start_wait) > ULTRASONIC_TIMEOUT_US) {
+            US_DONE(ULTRASONIC_NO_ECHO_START);
             return ULTRASONIC_MAX_DISTANCE_CM;
         }
         vTaskDelay(1);  // yield 1 ms — safe; echo hasn't started yet
@@ -53,6 +92,7 @@ static float _measure_cm(int trig_gpio, int echo_gpio)
     int64_t pulse_start = esp_timer_get_time();
     while (gpio_get_level(echo_gpio) == 1) {
         if ((esp_timer_get_time() - pulse_start) > ULTRASONIC_TIMEOUT_US) {
+            US_DONE(ULTRASONIC_STUCK_HIGH);
             return ULTRASONIC_MAX_DISTANCE_CM;
         }
     }
@@ -60,6 +100,7 @@ static float _measure_cm(int trig_gpio, int echo_gpio)
 
     // distance = (pulse_us * speed_of_sound) / 2
     // speed_of_sound ≈ 0.0343 cm/µs
+    US_DONE(ULTRASONIC_OK);
     return (float)pulse_us * 0.0343f / 2.0f;
 }
 
@@ -108,16 +149,45 @@ esp_err_t ultrasonic_init(void)
 void ultrasonic_read_all(void)
 {
     // Read sequentially — one sensor at a time to avoid cross-talk
+    s_faults.entrance_idle_high = _idle_high_count(ULTRASONIC_ENTRANCE_ECHO_GPIO);
     s_data.entrance_cm = _measure_cm(ULTRASONIC_ENTRANCE_TRIG_GPIO,
-                                     ULTRASONIC_ENTRANCE_ECHO_GPIO);
+                                     ULTRASONIC_ENTRANCE_ECHO_GPIO,
+                                     &s_faults.entrance);
     vTaskDelay(pdMS_TO_TICKS(30)); // 30 ms between sensors avoids echo cross-talk
 
+    s_faults.bin_top_idle_high = _idle_high_count(ULTRASONIC_BIN_TOP_ECHO_GPIO);
     s_data.bin_top_cm  = _measure_cm(ULTRASONIC_BIN_TOP_TRIG_GPIO,
-                                     ULTRASONIC_BIN_TOP_ECHO_GPIO);
+                                     ULTRASONIC_BIN_TOP_ECHO_GPIO,
+                                     &s_faults.bin_top);
     vTaskDelay(pdMS_TO_TICKS(30));
 
+    s_faults.bin_bot_idle_high = _idle_high_count(ULTRASONIC_BIN_BOT_ECHO_GPIO);
     s_data.bin_bot_cm  = _measure_cm(ULTRASONIC_BIN_BOT_TRIG_GPIO,
-                                     ULTRASONIC_BIN_BOT_ECHO_GPIO);
+                                     ULTRASONIC_BIN_BOT_ECHO_GPIO,
+                                     &s_faults.bin_bot);
+}
+
+ultrasonic_faults_t ultrasonic_get_faults(void)
+{
+    return s_faults;
+}
+
+const char *ultrasonic_fault_str(ultrasonic_fault_t f)
+{
+    switch (f) {
+        case ULTRASONIC_OK:               return "ok";
+        case ULTRASONIC_NO_ECHO_START:    return "no_echo_start";
+        case ULTRASONIC_STUCK_HIGH:       return "stuck_high";
+        case ULTRASONIC_HIGH_BEFORE_TRIG: return "high_before_trig";
+        default:                          return "unknown";
+    }
+}
+
+bool ultrasonic_any_fault(void)
+{
+    return s_faults.entrance != ULTRASONIC_OK ||
+           s_faults.bin_top  != ULTRASONIC_OK ||
+           s_faults.bin_bot  != ULTRASONIC_OK;
 }
 
 ultrasonic_data_t ultrasonic_get(void)

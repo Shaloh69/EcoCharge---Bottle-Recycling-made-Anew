@@ -695,6 +695,22 @@ class Bridge:
             "bin_bot_cm=" + str(us.get("bin_bot_cm", "-")),
             "sensor_link=" + str(t.get("sensor_link", "-")),
         ]
+        # WHY a distance is the no-echo constant. Printed right after the
+        # distances because "400.0" alone cannot tell a sensor that never
+        # answered from one whose echo line is stuck high, and those two
+        # faults are on opposite sides of the circuit.
+        uf = t.get("ultrasonic_fault") or {}
+        if uf:
+            parts.append("fault[" + " ".join(
+                k + "=" + str(uf.get(k, "-"))
+                for k in ("entrance", "bin_top", "bin_bot")) + "]")
+            # Highs seen on each ECHO line with nothing triggered, as
+            # "e,t,b/samples". 0,0,0 means powered sensors are holding their
+            # lines low; anything in between means the pin is FLOATING, i.e.
+            # nothing is driving it - the sensor is unpowered or ECHO is not
+            # connected. That is the one thing a distance reading cannot say.
+            if uf.get("idle_high") is not None:
+                parts.append("echo_idle_high=" + str(uf["idle_high"]))
         # Named explicitly so a missing key reads as MISSING rather than as a
         # plausible default invented downstream.
         for k in ("fsm_state", "bin_level", "bottle_at_entrance",

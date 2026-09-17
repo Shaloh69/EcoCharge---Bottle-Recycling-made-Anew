@@ -29,12 +29,13 @@
 #define HOSTLINK_RX_BUF    1024
 #define HOSTLINK_TX_BUF    2048
 #define HOSTLINK_LINE_MAX  256
-// A full telemetry line measures ~680 bytes: 42 of header, four ports at ~110,
-// ~95 of ultrasonics and link state, and ~100 of bottle-FSM fields (restored
-// 5.3.0). 896 keeps a real margin - a line that overruns is DROPPED by the
-// truncation guard below, so the headroom is what stops a slightly longer
-// fsm_state string from silently costing a frame.
-#define HOSTLINK_TX_MAX    896
+// A full telemetry line measures ~775 bytes: 42 of header, four ports at ~110,
+// ~95 of ultrasonics and link state, ~100 of bottle-FSM fields (restored
+// 5.3.0) and ~95 of ultrasonic fault reasons (5.4.0). 1024 keeps a real
+// margin - a line that overruns is DROPPED by the truncation guard below, so
+// the headroom is what stops a slightly longer fault string from silently
+// costing a frame.
+#define HOSTLINK_TX_MAX    1024
 
 static bool s_host_seen = false;
 static char s_line[HOSTLINK_LINE_MAX];
@@ -231,6 +232,7 @@ void host_link_send_telemetry(void)
 
     if (n >= 0 && n < (int)sizeof(s_tx)) {
         ultrasonic_data_t us = ultrasonic_get();
+        ultrasonic_faults_t uf = ultrasonic_get_faults();
         // The four bottle-FSM fields below were sent by the old HTTP client and
         // were LOST in the rev 5.0.0 rewrite that replaced api_client.c with
         // this file. A silent regression: every one of them is optional in the
@@ -251,13 +253,29 @@ void host_link_send_telemetry(void)
                       "],\"ultrasonic\":{\"entrance_cm\":%.1f,\"bin_top_cm\":%.1f,"
                       "\"bin_bot_cm\":%.1f},\"sensor_link\":%s,"
                       "\"bottle_at_entrance\":%s,\"bottle_in_bin\":%s,"
-                      "\"scan_timed_out\":%s,\"fsm_state\":\"%s\"}\n",
+                      "\"scan_timed_out\":%s,\"fsm_state\":\"%s\","
+                      // WHY a distance is the no-echo constant, not just THAT
+                      // it is. "no_echo_start" and "stuck_high" point at
+                      // opposite halves of the circuit; without this the
+                      // 400.0 is the same number either way.
+                      "\"ultrasonic_fault\":{\"entrance\":\"%s\","
+                      "\"bin_top\":\"%s\",\"bin_bot\":\"%s\","
+                      // Highs seen on each ECHO line with nothing triggered.
+                      // 0 = a powered sensor holding it low; all = shorted
+                      // high; anything between = FLOATING, i.e. nothing is
+                      // driving it at all.
+                      "\"idle_high\":\"%d,%d,%d/%d\"}}\n",
                       us.entrance_cm, us.bin_top_cm, us.bin_bot_cm,
                       sensor_link_is_up()             ? "true" : "false",
                       ultrasonic_bottle_at_entrance() ? "true" : "false",
                       bottle_fsm_bin_confirmed()      ? "true" : "false",
                       bottle_fsm_scan_timed_out()     ? "true" : "false",
-                      bottle_fsm_state_str());
+                      bottle_fsm_state_str(),
+                      ultrasonic_fault_str(uf.entrance),
+                      ultrasonic_fault_str(uf.bin_top),
+                      ultrasonic_fault_str(uf.bin_bot),
+                      uf.entrance_idle_high, uf.bin_top_idle_high,
+                      uf.bin_bot_idle_high, ULTRASONIC_IDLE_SAMPLES);
     }
 
     // snprintf reports what it WOULD have written, so this catches truncation
