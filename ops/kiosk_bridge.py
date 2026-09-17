@@ -432,6 +432,21 @@ class Bridge:
             log("WARN", f"telemetry POST failed: {e}")
             self.counts["errors"] += 1
 
+    def post_event(self, obj):
+        """Send one board event to the API. Never fatal: a dropped event costs
+        one camera sync, while an exception here would cost the whole stream."""
+        if self.dry_run:
+            return
+        try:
+            r = requests.post(f"{self.api}/api/devices/events",
+                              json=obj, headers=self._headers, timeout=5)
+            if r.status_code >= 400:
+                log("WARN", f"event POST {r.status_code}: {r.text[:120]}")
+                self.counts["errors"] += 1
+        except Exception as e:
+            log("WARN", f"event POST failed: {e}")
+            self.counts["errors"] += 1
+
     def _timed(self, what, fn):
         """Run fn, and log if it took long enough to stall the reader."""
         t0 = time.time()
@@ -595,6 +610,13 @@ class Bridge:
                 else:
                     self.counts["events"] += 1
                     log("INFO", f"<- board event {obj}")
+                    # Forward it. These used to be logged and dropped, which
+                    # was harmless while they were only `boot` and `pong` and
+                    # stopped being harmless with `nudge_done`: the kiosk needs
+                    # it within the belt's ~1.7 s stationary window, so the
+                    # POST goes out on the reader thread immediately rather
+                    # than waiting to be folded into the next telemetry frame.
+                    self.post_event(obj)
 
     def ack_command(self, command_id):
         """Tell the API a command was delivered.

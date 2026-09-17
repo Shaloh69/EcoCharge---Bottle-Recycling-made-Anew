@@ -35,6 +35,10 @@ const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1");
 const ACCEPT_CONFIDENCE = 0.5;
 const MAX_RETRIES = 6;
 const SCAN_INTERVAL_MS = 2000; // matches BOTTLE_SCAN_INTERVAL_MS in firmware
+// Extra time allowed for the `nudge_done` signal to travel board -> bridge ->
+// API -> here before falling back to the blind timer. The trip is ~200-400 ms
+// in practice; this is slack, not a target.
+const NUDGE_SIGNAL_GRACE_MS = 600;
 
 type Phase =
   | "waiting" // idle — watching for bottle at entrance
@@ -66,6 +70,18 @@ function DepositContent() {
   const [binLevel, setBinLevel] = useState<number | null>(null);
   // Tracked alongside the level so the gauge can say WHY it has no number.
   const [binStatus, setBinStatus] = useState<BinStatus>("no_reading");
+
+  /**
+   * Resolved when the firmware says the belt has stopped.
+   *
+   * The scan loop used to wait a blind SCAN_INTERVAL_MS, free-running against
+   * the firmware's own 2 s nudge timer. Two independent 2 s timers drift, so a
+   * capture could land inside the 300 ms window while the bottle was MOVING —
+   * a blurred frame sent to the classifier, with nothing anywhere recording
+   * that as the reason a scan failed. ESP32-A 5.7.0 emits `nudge_done` the
+   * instant it stops the belt; this is where that lands.
+   */
+  const nudgeWaiterRef = useRef<(() => void) | null>(null);
 
   // Suspend the kiosk-wide idle timer during SCANNING and bin-confirmation
   // (approved, while binPending is true) — docs/planning/02-design-mandate.md
@@ -254,8 +270,25 @@ function DepositContent() {
       setAttempt(i);
       setStatusMsg(`Scanning… attempt ${i} of ${MAX_RETRIES}`);
 
-      // Wait for firmware nudge cycle before capturing
-      await new Promise((r) => setTimeout(r, SCAN_INTERVAL_MS));
+      // Wait for the belt to actually stop, not for a guess at when it might.
+      //
+      // Falls back to the old blind interval if no signal arrives: older
+      // firmware does not send `nudge_done`, and a kiosk that refused to scan
+      // against an un-upgraded board would be a worse failure than a
+      // occasionally blurred frame. The fallback is deliberately a little
+      // longer than the nudge cycle so the signal wins whenever it exists.
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          nudgeWaiterRef.current = null;
+          resolve();
+        };
+
+        nudgeWaiterRef.current = finish;
+        setTimeout(finish, SCAN_INTERVAL_MS + NUDGE_SIGNAL_GRACE_MS);
+      });
 
       try {
         const blob = await captureBestFrame();
@@ -368,6 +401,12 @@ function DepositContent() {
   // events to be missed during the brief reconnect window).
   useEffect(() => {
     const unsubscribe = openKioskSSE(KIOSK_ID, (event: KioskSSEEvent) => {
+      if (event.type === "nudgeDone" && nudgeWaiterRef.current) {
+        const fire = nudgeWaiterRef.current;
+
+        nudgeWaiterRef.current = null;
+        fire();
+      }
       if (event.binLevel !== undefined) setBinLevel(event.binLevel ?? null);
       if (event.binStatus !== undefined) setBinStatus(event.binStatus);
 

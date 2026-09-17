@@ -288,7 +288,7 @@ export interface UnsupportedLoadNotice {
 // ── SSE event types ───────────────────────────────────────────────────────────
 export interface KioskSSEEvent {
   // port telemetry broadcast
-  type?: "ports" | "bottleInBin" | "unsupportedLoad";
+  type?: "ports" | "bottleInBin" | "unsupportedLoad" | "nudgeDone";
   ports?: PortStatus[];
   // unsupportedLoad
   port?: number;
@@ -299,6 +299,11 @@ export interface KioskSSEEvent {
   // bottle FSM fields
   bottleAtEntrance?: boolean;
   fsmState?: string;
+  // nudgeDone — the firmware has stopped the belt and the bottle is still.
+  // The scan loop captures on this rather than on a blind timer that free-ran
+  // against the firmware's own and drifted into the moving window.
+  seq?: number;
+  stillMs?: number | null;
   // bin confirmation
   confirmed?: boolean;
   deposit_id?: number;

@@ -2,6 +2,8 @@
 #include "config.h"
 #include "ultrasonic.h"
 #include "conveyor_motor.h"
+#include "host_link.h"
+#include <stdio.h>
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -35,6 +37,9 @@ static volatile bool               s_approve_req     = false;
 static volatile bool               s_reject_req      = false;
 static volatile bool               s_bin_confirmed   = false;
 static volatile bool               s_scan_timed_out  = false;
+// Increments on every completed nudge. The kiosk uses the change, not the
+// value, to know a fresh stationary window just began.
+static uint32_t                    s_nudge_seq       = 0;
 
 static SemaphoreHandle_t s_mutex = NULL;
 
@@ -133,7 +138,29 @@ static void _bottle_fsm_task(void *arg)
                     vTaskDelay(pdMS_TO_TICKS(BOTTLE_NUDGE_FORWARD_MS));
                     conveyor_stop();
                     scan_last_nudge = xTaskGetTickCount();
-                    ESP_LOGD(LOG_TAG, "Nudge complete — awaiting scan attempt");
+
+                    // TELL THE KIOSK the belt just stopped.
+                    //
+                    // This line used to be an ESP_LOGD that went nowhere, and
+                    // the kiosk guessed instead: it waited a blind
+                    // SCAN_INTERVAL_MS between captures, free-running against
+                    // this loop's own 2 s timer. Two independent 2 s timers
+                    // drift, so a capture could land inside the
+                    // BOTTLE_NUDGE_FORWARD_MS window while the bottle was
+                    // MOVING - a blurred frame handed to the classifier, and
+                    // nothing anywhere said that was why a scan failed.
+                    //
+                    // Emitting it as an event rather than a telemetry field is
+                    // deliberate: telemetry goes out on its own 2 s timer, so a
+                    // field could arrive up to a full cycle late and be useless
+                    // for synchronising a 1.7 s window. An event goes on the
+                    // wire immediately.
+                    s_nudge_seq++;
+                    char f[64];
+                    snprintf(f, sizeof(f), "\"seq\":%lu,\"still_ms\":%d",
+                             (unsigned long)s_nudge_seq,
+                             BOTTLE_SCAN_INTERVAL_MS - BOTTLE_NUDGE_FORWARD_MS);
+                    host_link_send_event("nudge_done", f);
                 }
             }
             break;

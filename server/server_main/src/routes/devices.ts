@@ -99,6 +99,53 @@ router.get(
   },
 );
 
+/**
+ * POST /events — board events that are not telemetry.
+ *
+ * The board has always emitted these (`EC>{"t":"boot"}`, `pong`, and now
+ * `nudge_done`); the bridge logged them and threw them away, because there was
+ * nowhere to send them. That was fine while they were only diagnostics and
+ * stopped being fine with `nudge_done`, which is time-critical.
+ *
+ * Why an event and not a telemetry field: telemetry is emitted on its own 2 s
+ * timer, so a field could arrive up to a full cycle after the belt stopped —
+ * useless for synchronising a 1.7 s stationary window. This path is immediate.
+ *
+ * Deliberately permissive about shape. It forwards what the board said and
+ * lets the kiosk decide; a future board event should not need a server deploy
+ * to reach the screen.
+ */
+const deviceEventSchema = z
+  .object({ t: z.string().min(1).max(40) })
+  .passthrough();
+
+router.post(
+  "/events",
+  async (req: DeviceRequest, res: Response, next: NextFunction) => {
+    try {
+      const body = deviceEventSchema.parse(req.body);
+      const kioskId = req.kiosk!.id;
+
+      if (body.t === "nudge_done") {
+        // The belt has just stopped and the bottle is still. The kiosk
+        // captures on this instead of a blind timer that free-ran against the
+        // firmware's own, drifting into the moving window.
+        broadcastToKiosk(String(kioskId), {
+          type: "nudgeDone",
+          seq: typeof body.seq === "number" ? body.seq : 0,
+          stillMs: typeof body.still_ms === "number" ? body.still_ms : null,
+        });
+      } else {
+        log.device(`kiosk #${kioskId} event — ${JSON.stringify(body).slice(0, 160)}`);
+      }
+
+      res.json({ received: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 // POST /commands/:id/ack
 router.post(
   "/commands/:id/ack",
