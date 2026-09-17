@@ -166,6 +166,24 @@ four, then whatever specific phase or doc the current task actually touches.
   single `fwrite`: six separate `printf`s gave another task's `ESP_LOG` six
   chances to land *inside* a frame, and the bridge silently drops such a line
   as unparseable, so the loss looked like a missed sample.
+- **The kiosk touchscreen autoruns from the TAILSCALE address, not the tunnel**
+  (`ops/kiosk_autorun.ps1`, Scheduled Task `EcoChargeKioskUI`, set 2026-09-17).
+  Two reasons, and both bite: the tunnel hostname rotates on every restart, and
+  **camera permission is stored per origin**, so every rotation would re-prompt
+  the bottle scanner for camera access on a screen with nobody there to click
+  Allow. `http://desktop-gklhcri:30013` never rotates, and Edge is told to treat
+  that one fixed private origin as secure so `getUserMedia` works — which is
+  what makes the grant permanent. The page still calls the API over HTTPS at its
+  baked tunnel URL; an HTTP page may call an HTTPS endpoint, only the reverse is
+  blocked. Fallback if the tailnet is down: `/api/app-config` publishes
+  `kiosk_url`, kept current by `repoint_tunnels.ps1`. **Registered AT LOGON with
+  an Interactive principal** — the opposite of the host's `/RU SYSTEM` services,
+  because a browser needs a desktop to draw on.
+- **`AutoAdminLogon` is 0 on the KIOSK PC too, so the touchscreen does not come
+  back by itself after a power cut.** The bridge does (it is a SYSTEM ONSTART
+  task), so telemetry returns while the screen stays at the lock screen — the
+  kiosk looks dead while the backend looks healthy. Enabling autologon stores a
+  password in the registry, so it is the user's call, not a default.
 - **`relay_control.c`'s boot-off fail-safe is load-bearing.** Every relay is
   driven OFF at boot before any task starts, specifically so a reboot
   mid-session can't leave a charging port energized with nothing tracking

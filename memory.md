@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-17 — Twelfth rotation caught by a health check; kiosk UI autorun; what actually blocks a physical test
+
+**The health check was the point, and it found something the port roll-call alone would have hidden.** All five services were listening and MySQL was healthy — but the host had rebooted on 2026-09-15 16:41 and **every tunnel hostname had rotated**. The deployed kiosk and console builds still had the eleventh-rotation hostname baked in, so both were pointing at dead addresses: the touchscreen and the admin console could not reach the API at all, while every "is it up?" signal read green. **"All services listening" really is half of recovery.** Ran the full runbook: re-point, rebuild both Next apps locally, staging-swap, restart the API, then verify from OUTSIDE — four tunnels 200 and a CORS preflight returning the new kiosk origin.
+
+**The kiosk UI had no autorun, and the obvious implementation would have been wrong twice.** Pointing it at the public tunnel URL fails because (1) that hostname rotates, so the autorun shows a dead page after the next reboot, and (2) **camera permission is stored per origin** — every rotation is a new origin, so the bottle scanner would re-prompt for camera access on a touchscreen with nobody standing there to click Allow. A kiosk that needs a human to approve a dialog is not a kiosk. So it launches `http://desktop-gklhcri:30013` over Tailscale, which never rotates, with Edge told to treat that one fixed private origin as secure so `getUserMedia` works. The stable origin is the whole point: the camera grant sticks for good. Fallback is discovery, not guessing — `/api/app-config` now publishes `kiosk_url`. Its exact-allowlist leak test failed on the new key, which is that test working as designed; updated deliberately with the reasoning recorded.
+
+**`AutoAdminLogon` is 0 on the kiosk PC, and this is the interesting failure mode.** The bridge is a SYSTEM ONSTART task so it returns after a power cut; the UI is an AT LOGON task and does not. After a brownout the backend looks perfectly healthy while the kiosk screen sits at the lock screen. Flagged for the user rather than enabled, because it means storing a password in the registry.
+
+**What actually blocks a physical bottle test, derived rather than guessed.** `bottle_fsm.c:75` leaves IDLE only when `entrance_cm < 15`; the entrance sensor reads 400.0. **The FSM can never start a scan**, so no deposit is possible at all — not "unreliable", impossible. Bin confirmation needs `< 20` on either bin sensor and both read 400.0 too. So the ultrasonics are the single gate on the bottle path, and flashing A 5.3.0 is the gate on credit award. The charging half is separately gated on the overcurrent load test. That is three specific, checkable things, none of which is more code.
+
+---
+
 ## 2026-09-14 (later) — Kiosk sensor readouts, an almost-full bin, and the five fields rev 5.0.0 quietly dropped
 
 **The ask was UI: show the other sensor readings on the kiosk, and design a state for "the bin is almost full."** Neither could be built honestly until two things were fixed, because the screen had nothing true to display.
