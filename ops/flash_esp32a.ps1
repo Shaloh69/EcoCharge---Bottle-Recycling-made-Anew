@@ -109,7 +109,7 @@ if (-not $SkipRestart) {
 Write-Output ""
 Write-Output "=============================================="
 Write-Output " After this, watch for what the fix is supposed to change:"
-Write-Output "   - the boot event should read fw 5.2.2"
+Write-Output "   - the boot event should read the version you just built"
 Write-Output "   - NO more '10s carried NNNNNN bytes' lines in bridge.log"
 Write-Output "     (those were ~260 kB floods every ~5 minutes)"
 Write-Output "   - telemetry should stay at ~30 per STATS minute"

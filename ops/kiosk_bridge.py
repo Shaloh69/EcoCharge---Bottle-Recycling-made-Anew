@@ -76,6 +76,15 @@ SILENCE_SECONDS = 60.0
 # Seconds the API may hold a command poll open before answering "nothing".
 COMMAND_WAIT_S = 20
 
+# An ultrasonic distance moving by at least this much gets logged the moment it
+# happens, instead of waiting for the next once-a-minute SENSORS line. This is
+# what makes "is the sensor echoing?" answerable by a person: tail the log, put
+# a hand in front of the sensor, and watch. A stuck sensor reporting the no-echo
+# constant never moves, so it stays silent and says so by saying nothing.
+ULTRASONIC_CHANGE_CM = 2.0
+# Floor between change lines, so a noisy sensor cannot flood the log.
+ULTRASONIC_LOG_MIN_S = 0.5
+
 # Single-instance guard. Two bridges are worse than none: each opens the same
 # COM port, and when one loses the handle it re-detects after 60 s of silence
 # and steals the port back from the other. Telemetry then arrives in ~15 s
@@ -152,6 +161,9 @@ class Bridge:
         self.secondary = {}
         self._sec_lock = threading.Lock()
         self.secondary_bytes = 0
+        # Last ultrasonic triple logged, for change detection.
+        self._last_us = None
+        self._last_us_at = 0.0
 
     # -- liveness ----------------------------------------------------------
     def _touch_heartbeat(self):
@@ -570,6 +582,7 @@ class Bridge:
                     self.counts["telemetry"] += 1
                     self.last_telemetry = obj
                     self._touch_heartbeat()
+                    self._log_ultrasonic_change(obj)
                     if self.dry_run:
                         # Bring-up needs to SEE the data, not just a counter.
                         ports = obj.get("ports", [])
@@ -640,6 +653,28 @@ class Bridge:
             # COMMAND_WAIT_S, so this only avoids a hot loop when the API is
             # answering instantly (an error, or a burst of commands).
             self.stop.wait(self.command_poll_s)
+
+    def _log_ultrasonic_change(self, obj):
+        """Log the moment an ultrasonic distance actually moves.
+
+        Bench tool. A sensor that is not echoing returns exactly
+        ULTRASONIC_MAX_DISTANCE_CM forever, so it produces no lines at all -
+        and the absence IS the diagnosis. A working one prints as soon as
+        anything passes in front of it, which is a test a person can run alone
+        with one hand.
+        """
+        us = obj.get("ultrasonic") or {}
+        cur = tuple(us.get(k) for k in ("entrance_cm", "bin_top_cm", "bin_bot_cm"))
+        if any(v is None for v in cur):
+            return
+        now = time.time()
+        if self._last_us is not None:
+            moved = any(abs(c - p) >= ULTRASONIC_CHANGE_CM
+                        for c, p in zip(cur, self._last_us))
+            if not moved or now - self._last_us_at < ULTRASONIC_LOG_MIN_S:
+                return
+        self._last_us, self._last_us_at = cur, now
+        log("SENSORS", self._sensor_line() + "   <- MOVED")
 
     def _sensor_line(self):
         """Everything in a telemetry frame that is NOT a charging port.
