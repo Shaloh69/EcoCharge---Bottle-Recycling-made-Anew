@@ -6,6 +6,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-17 (after the languages) — Checking a UI label found a threshold that lied
+
+**Built the bin calibration card while the user worked on the ultrasonics at the bench** — and deliberately stayed off ESP32-A and the bridge so nothing reset under them mid-test. The four bin settings had existed on the server for days and nothing exposed them, so once the sensors worked there would have been no way to calibrate the bin short of editing the database. The card shows the live top-sensor reading and captures it with one press; both capture buttons are disabled on a no-echo or stale reading, because saving the 400 cm timeout constant as "empty" is the precise mistake this whole thread has been about.
+
+**The useful finding came from verifying a label, not from writing code.** The card said the cutoff is where "deposits are refused". Checking that claim showed it was false: the refusal (`kiosk.ts`) and the admin alerts (`admin.ts`) hard-coded **95 and 80**, while the kiosk banner and gauge read `bin_full_pct` / `bin_almost_full_pct` from Settings. Tuning the cutoff would have moved the warning and silently left the real refusal behind. **Two copies of a threshold agree only until someone tunes one of them** — the bug was invisible precisely because nobody had tuned it yet. `binThresholds()` is now the single source.
+
+**And the null-is-zero bug had a third entrance.** A calibration entered backwards (full ≥ empty) gave a non-positive span that the code clamped to 0% — a confident empty bin produced by a typo. Tests written failing first; it now returns `null` with `bad_calibration`. Adding that status to the shared `BinStatus` type made the compiler list every screen missing a label, which is how the admin detail page's hand-copied union — already drifted — got replaced with the shared type. Also caught: `Number("")` is `0`, not `NaN`, so a cleared field read as a real zero.
+
+---
+
 ## 2026-09-17 (final) — Three languages built; the drafts deliberately held back
 
 **The requirement contained its own most important constraint, and the design is built around it.** The checklist asked for English/Tagalog/Bisaya "not machine output left unreviewed — a kiosk prompt that reads wrong in Bisaya is worse than one in English". So the honest deliverable is the machinery plus drafts that **cannot reach a user until a native speaker signs off** — not a switcher that ships unreviewed copy and looks finished.
