@@ -7,6 +7,7 @@ import { BackButton } from "@/components/kiosk/BackButton";
 import { KioskHeader } from "@/components/kiosk/KioskHeader";
 import { HaloBadge } from "@/components/kiosk/HaloBadge";
 import { parseRejectReason, rejectionCopy } from "@/lib/rejection";
+import { fmt, useI18n } from "@/lib/i18n";
 
 /** Must match ACCEPT_CONFIDENCE in app/session/deposit/page.tsx. */
 const ACCEPT_CONFIDENCE = 0.5;
@@ -21,6 +22,7 @@ function ResultContent() {
   const params = useSearchParams();
   const mode = params.get("mode") ?? "charge";
   const accepted = params.get("status") === "accepted";
+  const { m } = useI18n();
   // Query values are untrusted: unknown reasons fall back to generic copy, and
   // a malformed confidence is dropped rather than rendered as "NaN%".
   const conf = Number(params.get("conf"));
@@ -28,6 +30,7 @@ function ResultContent() {
     parseRejectReason(params.get("reason")),
     params.get("conf") !== null && Number.isFinite(conf) ? conf : null,
     ACCEPT_CONFIDENCE,
+    m,
   );
 
   return (
@@ -65,12 +68,10 @@ function ResultContent() {
             className="text-3xl font-extrabold mb-3"
             style={{ color: accepted ? "#16A34A" : "#DC2626" }}
           >
-            {accepted ? "Bottle Accepted!" : copy.title}
+            {accepted ? m.result.acceptedTitle : copy.title}
           </h2>
           <p className="text-[#4A6B58] text-lg leading-relaxed">
-            {accepted
-              ? `Credits earned! Mode: ${mode}`
-              : copy.body}
+            {accepted ? fmt(m.result.acceptedBody, { mode }) : copy.body}
           </p>
         </motion.div>
 
@@ -86,7 +87,7 @@ function ResultContent() {
               )
             }
           >
-            Continue →
+            {m.result.continue}
           </motion.button>
         ) : (
           <motion.button

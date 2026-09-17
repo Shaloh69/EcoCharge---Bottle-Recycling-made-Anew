@@ -14,6 +14,7 @@ import {
   type KioskSSEEvent,
 } from "@/lib/api";
 import { useSuspendIdle } from "@/lib/idle-suspend";
+import { useI18n } from "@/lib/i18n";
 import {
   classifyScanFailure,
   rejectionCopy,
@@ -82,6 +83,15 @@ function DepositContent() {
    * instant it stops the belt; this is where that lands.
    */
   const nudgeWaiterRef = useRef<(() => void) | null>(null);
+
+  // The scan loop is a long-lived async callback; read the language through a
+  // ref so a switch mid-scan is honoured without re-creating the loop.
+  const { m } = useI18n();
+  const mRef = useRef(m);
+
+  useEffect(() => {
+    mRef.current = m;
+  }, [m]);
 
   // Suspend the kiosk-wide idle timer during SCANNING and bin-confirmation
   // (approved, while binPending is true) — docs/planning/02-design-mandate.md
@@ -371,8 +381,12 @@ function DepositContent() {
     );
     setPhase("rejected");
     setStatusMsg(
-      rejectionCopy(failure.reason, failure.bestConfidence, ACCEPT_CONFIDENCE)
-        .title,
+      rejectionCopy(
+        failure.reason,
+        failure.bestConfidence,
+        ACCEPT_CONFIDENCE,
+        mRef.current,
+      ).title,
     );
 
     try {

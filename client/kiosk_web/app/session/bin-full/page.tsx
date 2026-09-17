@@ -5,6 +5,7 @@ import { ArrowLeft, Trash2, Zap } from "lucide-react";
 
 import { KioskHeader } from "@/components/kiosk/KioskHeader";
 import { WaveDivider } from "@/components/kiosk/WaveDivider";
+import { useI18n } from "@/lib/i18n";
 
 /**
  * Bin-full cutoff screen — docs/planning/02-design-mandate.md SS4.4.
@@ -25,6 +26,7 @@ import { WaveDivider } from "@/components/kiosk/WaveDivider";
  */
 export default function BinFullPage() {
   const router = useRouter();
+  const { m } = useI18n();
 
   return (
     <div className="flex flex-col flex-1" style={{ background: "#F6FBF7" }}>
@@ -60,7 +62,7 @@ export default function BinFullPage() {
             }}
             transition={{ duration: 0.35, delay: 0.1 }}
           >
-            The bin is full
+            {m.bin.fullTitle}
           </motion.h1>
         </div>
         <div style={{ marginBottom: -1 }}>
@@ -79,8 +81,7 @@ export default function BinFullPage() {
           className="text-center"
           style={{ color: "#3D5A49", fontSize: 30, lineHeight: 1.45 }}
         >
-          Thanks for recycling — we just can&apos;t take another bottle right
-          now. Our team has been notified and will empty it soon.
+          {m.bin.fullBody}
         </p>
 
         <div
@@ -92,8 +93,7 @@ export default function BinFullPage() {
           }}
         >
           <p style={{ color: "#7C4A02", fontSize: 24, lineHeight: 1.5 }}>
-            Please take your bottle back with you and try again later. No
-            credits were deducted, and nothing was charged to your account.
+            {m.bin.fullNote}
           </p>
         </div>
 
@@ -113,7 +113,7 @@ export default function BinFullPage() {
           onClick={() => router.push("/session/charging")}
         >
           <Zap size={36} strokeWidth={2.75} />
-          Charge with my credits
+          {m.bin.chargeWithCredits}
         </button>
 
         <button
@@ -130,7 +130,7 @@ export default function BinFullPage() {
           onClick={() => router.push("/session")}
         >
           <ArrowLeft size={30} strokeWidth={2.75} />
-          Back to menu
+          {m.bin.backToMenu}
         </button>
       </motion.div>
     </div>

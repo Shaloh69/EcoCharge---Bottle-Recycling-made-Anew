@@ -4,6 +4,8 @@ import type { BinStatus } from "@/lib/api";
 import { motion } from "framer-motion";
 import { AlertTriangle, Trash2 } from "lucide-react";
 
+import { fmt, useI18n } from "@/lib/i18n";
+
 /**
  * "The bin is nearly full" — the warning tier between a normal deposit and the
  * hard cutoff at `/session/bin-full`.
@@ -33,6 +35,8 @@ export function BinAlmostFullBanner({
   status: BinStatus;
   almostFull: boolean;
 }) {
+  const { m } = useI18n();
+
   if (level === null || status !== "ok" || !almostFull) return null;
 
   return (
@@ -70,10 +74,10 @@ export function BinAlmostFullBanner({
           className="font-extrabold"
           style={{ color: "#7C4A02", fontSize: 26, lineHeight: 1.25 }}
         >
-          The bin is nearly full — {level}%
+          {fmt(m.bin.almostFullTitle, { level })}
         </p>
         <p style={{ color: "#8A5A12", fontSize: 20, lineHeight: 1.4 }}>
-          You can still deposit now. It may stop accepting bottles shortly.
+          {m.bin.almostFullBody}
         </p>
       </div>
 

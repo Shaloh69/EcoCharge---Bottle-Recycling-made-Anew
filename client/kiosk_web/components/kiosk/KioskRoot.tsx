@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { IdleScreen } from "./IdleScreen";
 
 import { IdleSuspendProvider, useIdleSuspendState } from "@/lib/idle-suspend";
+import { I18nProvider, useI18n } from "@/lib/i18n";
 
 const HOME_IDLE_MS = 30_000;
 const AWAY_IDLE_MS = 120_000;
@@ -19,9 +20,11 @@ const IDLE_EVENTS = [
 
 export function KioskRoot({ children }: { children: React.ReactNode }) {
   return (
-    <IdleSuspendProvider>
-      <KioskRootInner>{children}</KioskRootInner>
-    </IdleSuspendProvider>
+    <I18nProvider>
+      <IdleSuspendProvider>
+        <KioskRootInner>{children}</KioskRootInner>
+      </IdleSuspendProvider>
+    </I18nProvider>
   );
 }
 
@@ -29,6 +32,8 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const suspended = useIdleSuspendState();
+  const { reset: resetLanguage } = useI18n();
+  const resetLanguageRef = useRef(resetLanguage);
 
   const [showIdle, setShowIdle] = useState(false);
 
@@ -64,6 +69,9 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
       if (suspendedRef.current) return; // safety net if suspension raced the timeout
       idleRef.current = true;
       setShowIdle(true);
+      // A shared public machine: the next person must not inherit the last
+      // person's language. Back to English every time the kiosk goes idle.
+      resetLanguageRef.current();
       if (!isHomeRef.current) {
         routerRef.current.push("/");
       }

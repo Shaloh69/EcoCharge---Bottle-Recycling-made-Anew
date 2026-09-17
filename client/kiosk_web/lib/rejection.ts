@@ -1,3 +1,8 @@
+import type { Messages } from "./i18n/messages/en";
+
+import en from "./i18n/messages/en";
+import { fmt } from "./i18n/fmt";
+
 /**
  * Why a bottle was rejected, in words the person at the kiosk can act on.
  *
@@ -87,61 +92,37 @@ export function rejectionCopy(
   reason: RejectReason | null,
   bestConfidence: number | null,
   acceptConfidence: number,
+  // The active language's catalog. Defaults to English so this stays a pure
+  // function callers and tests can use without a React context.
+  m: Messages = en,
 ): RejectionCopy {
+  const r = m.reject;
+
   switch (reason) {
     case "scanner_unavailable":
-      return {
-        title: "Scanner unavailable",
-        body:
-          "The bottle scanner isn't responding right now, so nothing was checked. " +
-          "Your bottle is being returned — this isn't a problem with your bottle. " +
-          "Please try again in a moment.",
-        action: "Try Again",
-      };
+      return { ...r.scannerUnavailable };
     case "low_confidence": {
       const pct =
         bestConfidence === null ? null : Math.round(bestConfidence * 100);
       const needs = Math.round(acceptConfidence * 100);
 
       return {
-        title: "Bottle not confirmed",
+        title: r.lowConfidence.title,
         body:
           (pct === null
-            ? "We could see a bottle, but not clearly enough to accept it. "
-            : `We could see a bottle, but only ${pct}% sure (needs ${needs}%). `) +
-          "Make sure it's a plastic PET bottle, turn the label toward the camera, and try again.",
-        action: "Try Again",
+            ? r.lowConfidence.bodyUnknown
+            : fmt(r.lowConfidence.bodyPct, { pct, needs })) +
+          r.lowConfidence.advice,
+        action: r.lowConfidence.action,
       };
     }
     case "nothing_detected":
-      return {
-        title: "No bottle detected",
-        body:
-          "The camera couldn't find a bottle. Place one plastic bottle on the conveyor " +
-          "with the label facing the camera, then try again.",
-        action: "Try Again",
-      };
+      return { ...r.nothingDetected };
     case "bin_not_detected":
-      return {
-        title: "Bottle didn't reach the bin",
-        body:
-          "Your bottle was accepted, but the bin sensor didn't register it, so no credits " +
-          "were awarded. If the bottle is stuck, please ask for assistance.",
-        action: "Deposit Another",
-      };
+      return { ...r.binNotDetected };
     case "bin_timeout":
-      return {
-        title: "Bin didn't confirm in time",
-        body:
-          "Your bottle was accepted, but the bin didn't confirm it in time, so no credits " +
-          "were awarded. If the bottle is stuck, please ask for assistance.",
-        action: "Deposit Another",
-      };
+      return { ...r.binTimeout };
     default:
-      return {
-        title: "Bottle Rejected",
-        body: "Bottle does not meet requirements. Please try again.",
-        action: "Try Again",
-      };
+      return { ...r.generic };
   }
 }
