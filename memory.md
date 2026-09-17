@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-17 (last) — The firmware always knew; nobody had wired it to say so
+
+**The kiosk was guessing at something the board could simply tell it.** The scan loop waited a blind `SCAN_INTERVAL_MS` between capture attempts, free-running against the firmware's own 2 s nudge timer. Two independent 2 s timers drift, so a capture could land inside the 300 ms window while the bottle was still MOVING — a blurred frame handed to the classifier, with nothing anywhere recording that as the reason a scan failed. Detection accuracy is the centre of this thesis, and it was being quietly degraded by a timer race.
+
+**The give-away was a log line.** `bottle_fsm.c` already had `ESP_LOGD(LOG_TAG, "Nudge complete — awaiting scan attempt")` — the firmware knew the exact instant, and had been writing it to a debug sink nobody read. A 5.7.0 emits it as a real `nudge_done` event with a sequence number.
+
+**Why an event and not a telemetry field, which was the tempting shortcut:** telemetry goes out on its own 2 s timer, unaligned to the nudge, so a field could arrive up to a full cycle after the belt stopped — useless for synchronising a 1.7 s window. Events go on the wire immediately.
+
+**That required a path that did not exist.** The bridge had always logged board events and thrown them away. Harmless while they were only `boot` and `pong`; not harmless for something time-critical. It now forwards them to a new `POST /api/devices/events`, kept deliberately permissive about shape so a future board event needs no server deploy to reach the screen.
+
+**Verified as far as the hardware permits, and said so rather than implying more:** `POST /api/devices/events` → 200 and the API logged `broadcast type=nudgeDone`. The full board-to-screen path cannot run until the ultrasonics work, because the FSM cannot reach SCANNING. The kiosk keeps the blind interval as a fallback — refusing to scan against un-upgraded firmware would be a worse failure than an occasional blurred frame.
+
+**Also reconciled two stale checklist entries** that still claimed A was on 5.2.2 and unflashed. A doc contradicting the live system is the specific failure this repo has already paid for once.
+
+---
+
 ## 2026-09-17 (later still) — The same "null is zero" bug was hiding in the console
 
 **Asked whether the admin console showed the ultrasonics or the bin. Checking beat answering from memory:** it had a bin gauge in three places and no ultrasonic display at all — and every gauge call passed `?? 0`. So the identical bug I had just fixed on the kiosk was still live on the console: a bin the server reports as `null` rendered as a confident green **0%**. With all three sensors currently on the no-echo constant, an operator glancing at the dashboard would have seen three healthy empty bins and nothing suggesting the bin was not being measured at all. **Fixing a bug in one client does not fix it in the other** — the same pattern had already appeared twice before (the `Paginated<T>` keys, `current_a`/`voltage_v`).
