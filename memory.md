@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-17 (end of session) — Session close: what shipped, and the one thing left
+
+**Closed the loop the diagnostics opened.** Watching the belt start by itself was the useful accident: `BOTTLE_FSM_IDLE -> SCANNING` calls `conveyor_forward()`, so **one** spurious sub-threshold ultrasonic sample ran the motor for up to 60 s and then reversed it. That is a latent design fault the intermittent sensors merely exposed — it would have bitten just as hard with a healthy sensor and one noisy sample. `ultrasonic_bottle_at_entrance()` is now debounced to three consecutive sweeps (~1.7 s), mirroring `BOTTLE_BIN_CONFIRM_SAMPLES`. **The general rule, now in CLAUDE.md: a single sensor sample must never reach an actuator.**
+
+**Verified the delivered feature is actually reachable.** The `/diag` sensor readout is useless if the touchscreen runs in Edge kiosk mode with no address bar — checked rather than assumed, and the kiosk home page already has a "System Check" button, confirmed present in the served HTML.
+
+**Session state at close:** all five services listening, MySQL healthy, four tunnels returning 200 from outside, telemetry steady, ESP32-A on 5.6.0, kiosk UI autorunning, `fsm_state=idle` and stable.
+
+**The single remaining gate on a physical test is one measurement**: VCC at an ultrasonic sensor while it runs. Everything downstream — firmware, bridge, API, kiosk UI — is flashed, deployed and verified.
+
+---
+
 ## 2026-09-17 (evening) — Three theories, each killed by the next measurement
 
 **Built a diagnostic because `400.0` was the answer to two opposite questions.** The driver returned `ULTRASONIC_MAX_DISTANCE_CM` both when ECHO never rose and when it rose and never fell — supply/TRIG/divider faults and shorted-line faults, collapsed into one number. A 5.5.0 reports the reason per sensor, plus an idle probe: how many of 20 samples find ECHO high with **nothing triggered**, which answers the one question no distance reading can — is the line driven at all.

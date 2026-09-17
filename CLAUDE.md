@@ -198,6 +198,14 @@ four, then whatever specific phase or doc the current task actually touches.
   task), so telemetry returns while the screen stays at the lock screen — the
   kiosk looks dead while the backend looks healthy. Enabling autologon stores a
   password in the registry, so it is the user's call, not a default.
+- **A single sensor sample must never start a motor.** `BOTTLE_FSM_IDLE ->
+  SCANNING` calls `conveyor_forward()`, so one spurious sub-threshold ultrasonic
+  reading ran the belt for up to `BOTTLE_SCAN_TIMEOUT_MS` and then reversed it —
+  observed repeatedly on 2026-09-17 with nothing in the machine, while the
+  sensors were intermittent. `ultrasonic_bottle_at_entrance()` is debounced to
+  `ULTRASONIC_ENTRANCE_CONFIRM_SAMPLES` consecutive sweeps (A 5.6.0), the same
+  shape as `BOTTLE_BIN_CONFIRM_SAMPLES`. Keep that property when touching either
+  path: noisy input reaching an actuator without confirmation is the bug.
 - **`relay_control.c`'s boot-off fail-safe is load-bearing.** Every relay is
   driven OFF at boot before any task starts, specifically so a reboot
   mid-session can't leave a charging port energized with nothing tracking
