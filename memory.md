@@ -6,6 +6,20 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-18 — Dropping root, and two traps that only showed themselves on the way
+
+**The API held the MySQL root account.** Not remotely exploitable — MySQL listens only on the host's loopback — but that is a network control, not a privilege one: any SQL injection through the app would have owned both databases, the grant tables and user creation. Fixed the same day it was found, with the user's go-ahead, rather than filed as backlog.
+
+**The obvious fix was a trap, and reading the code is what caught it.** A single data-only account looks sufficient — until you notice the API runs `prisma migrate deploy` on EVERY start. With nothing pending that succeeds even as a data-only user, so the break would have stayed invisible until the next schema-changing deploy, which would then fail at boot and take the API down. **A fix that fires later is worse than no fix**, because by then nobody connects it to this change. Hence two accounts: `ecocharge_app` for runtime, `ecocharge_migrate` (ALL on `ecocharge.*` and nothing outside) for migrations, with the Prisma CLI routed through its own URL and falling back to the old one so un-migrated hosts behave identically.
+
+**The second trap: a port-based health check would have called a crash loop healthy.** The switch failed the first time — my own PowerShell bug, below — and the API entered a restart loop. Because it binds its port BEFORE migrating, each short-lived process still answered telemetry with `200`. Port bound: true. Telemetry stored: true. **Only the absence of `[Startup] Ready` revealed that the process was dying every seven seconds.** The automatic rollback then restored the previous `.env` and the service unaided. Worth keeping: for this API, readiness is the migration line, never the socket.
+
+**The bug itself is a PowerShell one worth remembering:** the comma binds tighter than `+`, so `@("a" + $x + "b", "c" + $y + "d")` builds ONE string with both values joined by a space — not two lines. That produced a `DATABASE_URL` with a second URL glued onto it. The staging is now validated when written and again before `.env` is touched, because that check costs nothing and the alternative was discovering it through a production crash loop.
+
+**Proven rather than assumed:** both accounts were tested for what they CANNOT do — create tables, read the grant tables, reach the test database, create users — and after the switch MySQL itself reported the `ecocharge` connections coming from `ecocharge_app`. A verified 14.3 MB dump was taken first.
+
+---
+
 ## 2026-09-17 (after the languages) — Checking a UI label found a threshold that lied
 
 **Built the bin calibration card while the user worked on the ultrasonics at the bench** — and deliberately stayed off ESP32-A and the bridge so nothing reset under them mid-test. The four bin settings had existed on the server for days and nothing exposed them, so once the sensors worked there would have been no way to calibrate the bin short of editing the database. The card shows the live top-sensor reading and captures it with one press; both capture buttons are disabled on a no-echo or stale reading, because saving the 400 cm timeout constant as "empty" is the precise mistake this whole thread has been about.

@@ -206,6 +206,28 @@ four, then whatever specific phase or doc the current task actually touches.
   `ULTRASONIC_ENTRANCE_CONFIRM_SAMPLES` consecutive sweeps (A 5.6.0), the same
   shape as `BOTTLE_BIN_CONFIRM_SAMPLES`. Keep that property when touching either
   path: noisy input reaching an actuator without confirmation is the bug.
+- **The API connects to MySQL as `ecocharge_app`, NOT root (2026-09-18).** Two
+  accounts, because the API runs `prisma migrate deploy` on every start:
+  `ecocharge_app` (SELECT/INSERT/UPDATE/DELETE on `ecocharge.*`) in
+  `DATABASE_URL`, and `ecocharge_migrate` (ALL on `ecocharge.*`, nothing
+  outside) in `MIGRATION_DATABASE_URL`. **One data-only account would have been
+  a trap**: with nothing pending, `migrate deploy` succeeds even as a data-only
+  user, so the break would surface only at the next schema-changing deploy —
+  at boot, fatally. `startup.ts` routes the Prisma CLI through
+  `MIGRATION_DATABASE_URL` and falls back to `DATABASE_URL` when unset.
+  **Root now lives only inside the container**; `backup_mysql.ps1` and
+  `restore_test.ps1` read it there from `MYSQL_ROOT_PASSWORD` and were never
+  affected. Rotate with `ops/db_create_least_privilege_users.ps1` then
+  `ops/db_switch_to_least_privilege.ps1`. A schema migration now needs
+  `MIGRATION_DATABASE_URL` set — a deploy that only sets `DATABASE_URL` will
+  fail at boot.
+- **Judge an API restart on `[Startup] Ready`, never on the port alone.** The
+  API binds its port BEFORE running migrations, so a crash-looping API still
+  answers telemetry with 200 between restarts. During the 2026-09-18 database
+  switch a malformed `DATABASE_URL` produced exactly that: port bound, telemetry
+  200, and `Connecting to database…` every ~7 s as the process died and the
+  `.bat` loop relaunched it. A port-plus-telemetry check would have called that
+  healthy.
 - **`relay_control.c`'s boot-off fail-safe is load-bearing.** Every relay is
   driven OFF at boot before any task starts, specifically so a reboot
   mid-session can't leave a charging port energized with nothing tracking
