@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-17 (later still) — The same "null is zero" bug was hiding in the console
+
+**Asked whether the admin console showed the ultrasonics or the bin. Checking beat answering from memory:** it had a bin gauge in three places and no ultrasonic display at all — and every gauge call passed `?? 0`. So the identical bug I had just fixed on the kiosk was still live on the console: a bin the server reports as `null` rendered as a confident green **0%**. With all three sensors currently on the no-echo constant, an operator glancing at the dashboard would have seen three healthy empty bins and nothing suggesting the bin was not being measured at all. **Fixing a bug in one client does not fix it in the other** — the same pattern had already appeared twice before (the `Paginated<T>` keys, `current_a`/`voltage_v`).
+
+**The diagnostic was also on the wrong screen.** The API had been broadcasting distances, per-sensor fault reasons and the A↔B link the whole time, and the only place showing them was the kiosk's own `/diag` — which requires standing at the machine. The console is reachable from anywhere and is where a technician actually looks, so `SensorCard` now carries them on the kiosk detail page, directly under the bin card: when the gauge reads "—", the card immediately below says why.
+
+**Also corrected an overstatement of my own.** I had claimed `echo_idle_high=0,0,0/20` proved the ECHO lines were driven. It samples over ~2 ms, and a disconnected high-impedance input can read low for that long. It firmly rules out a line stuck HIGH; it does not prove connection. Worth remembering that a test's *null* result usually has a weaker claim attached than its positive one.
+
+**And a sharper reading of the data the user's question prompted.** Counting every SENSORS line: the entrance sensor has produced **59 real readings** and the two bin sensors **zero, ever**. So it is two faults, not one. Every successful entrance reading falls between 10.8 and 13 cm against a 15 cm "bottle present" threshold — so that sensor is very likely aimed at something solid about 12 cm away, which explains the belt starting far better than "noise" did.
+
+---
+
 ## 2026-09-17 (end of session) — Session close: what shipped, and the one thing left
 
 **Closed the loop the diagnostics opened.** Watching the belt start by itself was the useful accident: `BOTTLE_FSM_IDLE -> SCANNING` calls `conveyor_forward()`, so **one** spurious sub-threshold ultrasonic sample ran the motor for up to 60 s and then reversed it. That is a latent design fault the intermittent sensors merely exposed — it would have bitten just as hard with a healthy sensor and one noisy sample. `ultrasonic_bottle_at_entrance()` is now debounced to three consecutive sweeps (~1.7 s), mirroring `BOTTLE_BIN_CONFIRM_SAMPLES`. **The general rule, now in CLAUDE.md: a single sensor sample must never reach an actuator.**
