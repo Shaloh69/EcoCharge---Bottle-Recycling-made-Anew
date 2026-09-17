@@ -50,7 +50,13 @@ Write-Output ("server_main\.env")
 # Cloudflare and back measured 11.9s for the API and a hard failure for the AI
 # server on 2026-09-13. localhost also never rotates.
 Set-EnvLine $server "AI_SERVER_URL" "http://localhost:30012"
-Set-EnvLine $server "ALLOWED_ORIGINS" ("http://localhost:3000,http://localhost:3001,http://desktop-gklhcri:30011," + $AdminUrl + "," + $KioskUrl + "," + $WebUrl)
+# desktop-gklhcri:30013 is the kiosk DISPLAY's own origin. The kiosk PC loads
+# the UI over Tailscale, not through a tunnel, so that a rotating hostname
+# cannot keep losing the camera permission - which means its origin is fixed
+# and must be listed here every time. It was missing until 2026-09-18, when the
+# auth screen started asking the API for a pairing code instead of inventing
+# one in the browser: the first cross-origin call it had ever made was blocked.
+Set-EnvLine $server "ALLOWED_ORIGINS" ("http://localhost:3000,http://localhost:3001,http://desktop-gklhcri:30011,http://desktop-gklhcri:30013," + $AdminUrl + "," + $KioskUrl + "," + $WebUrl)
 Set-EnvLine $server "APP_DOWNLOAD_URL" ($WebUrl + "/download")
 # Where the kiosk's pairing QR points: <website>/pair?token=...&kiosk=... The
 # API falls back to APP_DOWNLOAD_URL minus its /download if this is unset, so a
