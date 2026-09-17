@@ -6,6 +6,23 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-17 (final) — Three languages built; the drafts deliberately held back
+
+**The requirement contained its own most important constraint, and the design is built around it.** The checklist asked for English/Tagalog/Bisaya "not machine output left unreviewed — a kiosk prompt that reads wrong in Bisaya is worse than one in English". So the honest deliverable is the machinery plus drafts that **cannot reach a user until a native speaker signs off** — not a switcher that ships unreviewed copy and looks finished.
+
+**Three mechanisms, each checked rather than assumed:**
+- **Typed catalogs, not string keys.** Tagalog and Bisaya are typed against English, so a forgotten translation is a compile error, not a blank on a public screen.
+- **A review gate.** A language is selectable only when `reviewed: true` or in a `NEXT_PUBLIC_I18N_PREVIEW=1` build. The switcher hides itself with a single option, and `setLang` refuses an unselectable code even if called directly. **Proven by test:** default build offers `en`; preview build offers `en,tl,ceb`.
+- **Reset to English on idle, never persisted.** A shared public machine must not hand the next person the last person's language — the kind of thing nobody notices until a bewildered stranger walks up to a screen in a language they cannot read.
+
+**The review sheet is generated from the catalogs**, so it can never describe copy that did not ship. Its first version came out in catalog order, which put the section marked "review these first" below twelve idle facts — a reviewer reading top-down would have spent their attention on the least important part. Sorted by priority now. **A document's ordering is part of its correctness when a person acts on it top to bottom.**
+
+**Two smaller lessons from making the checks run at all.** The gate check initially failed because Vite would not parse JSX under the kiosk's `jsx: preserve` tsconfig; two config attempts later the right fix turned out to be structural — pure logic does not belong in a React client module, so the gate moved to its own `.ts` file (the same reason `fmt` was split out earlier). And every `undefined` in the served HTML turned out to be Next's `"$undefined"` flight-payload marker, confirmed by stripping scripts and finding it in no visible text. **Check where a suspicious string appears before deciding what it means.**
+
+**What remains is a person's job, not more code:** a native speaker for each language fills in `docs/i18n/kiosk-translation-review.md`. The mobile app and website are not started.
+
+---
+
 ## 2026-09-17 (last) — The firmware always knew; nobody had wired it to say so
 
 **The kiosk was guessing at something the board could simply tell it.** The scan loop waited a blind `SCAN_INTERVAL_MS` between capture attempts, free-running against the firmware's own 2 s nudge timer. Two independent 2 s timers drift, so a capture could land inside the 300 ms window while the bottle was still MOVING — a blurred frame handed to the classifier, with nothing anywhere recording that as the reason a scan failed. Detection accuracy is the centre of this thesis, and it was being quietly degraded by a timer race.
