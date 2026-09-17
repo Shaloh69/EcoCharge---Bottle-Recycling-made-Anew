@@ -6,6 +6,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-17 (later) — A 5.3.0 flashed; the ultrasonic fault is now provably hardware
+
+**Flashed ESP32-A to 5.3.0 and the dropped-field regression is closed on real hardware.** 3x `Hash of data verified`, and then the evidence that actually matters: the bridge's SENSORS line went from `fsm_state=MISSING bottle_at_entrance=MISSING bottle_in_bin=MISSING scan_timed_out=MISSING` to `fsm_state=idle bottle_at_entrance=False bottle_in_bin=False scan_timed_out=False`. Real values, not defaults. Bin confirmation can award credits again.
+
+**The ultrasonics read exactly 400.0 on all three both before and after the flash, which is itself the useful result** — it proves the fault is hardware and independent of firmware, and it rules out a whole half of the search space for free. **All three reporting the identical no-echo constant points at a COMMON cause rather than three dead sensors**, which makes the shared 5 V rail the first suspect and the ECHO dividers the second. Worth writing down because it is specific and easy to get wrong: the divider must be 1 kOhm from ECHO to the junction and 2 kOhm from the junction to ground, giving 3.33 V. **Reversed, it gives 1.67 V — below the ESP32's ~2.48 V logic-high threshold — so the echo pulse is never seen and every read times out at exactly 400.0.** That is this exact symptom, on all three at once if they were built the same way.
+
+**Made the test runnable by one person.** A once-a-minute log line is useless for waving a hand at a sensor, so the bridge now logs the moment any distance moves 2 cm (floored at two lines a second so noise cannot flood it), and `ops/ultrasonic_watch.ps1` prints just the three distances. The design point worth keeping: **a sensor that is not echoing never moves, so the watcher stays silent — the silence is the diagnosis.** A tool whose null result looks identical to a broken tool is a bad tool, so the script states that up front instead of leaving someone staring at a blank screen.
+
+---
+
 ## 2026-09-17 — Twelfth rotation caught by a health check; kiosk UI autorun; what actually blocks a physical test
 
 **The health check was the point, and it found something the port roll-call alone would have hidden.** All five services were listening and MySQL was healthy — but the host had rebooted on 2026-09-15 16:41 and **every tunnel hostname had rotated**. The deployed kiosk and console builds still had the eleventh-rotation hostname baked in, so both were pointing at dead addresses: the touchscreen and the admin console could not reach the API at all, while every "is it up?" signal read green. **"All services listening" really is half of recovery.** Ran the full runbook: re-point, rebuild both Next apps locally, staging-swap, restart the API, then verify from OUTSIDE — four tunnels 200 and a CORS preflight returning the new kiosk origin.
