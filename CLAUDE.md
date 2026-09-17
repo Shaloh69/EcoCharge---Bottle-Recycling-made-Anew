@@ -130,8 +130,22 @@ four, then whatever specific phase or doc the current task actually touches.
      (2026-09-13). **All four current sensors work**: they were never broken,
      just unable to see small loads — a soldering iron reads correctly. The ultrasonics are now WIRED and still
      return the 400 cm no-echo value — see the dedicated rule below.
-- **The ultrasonics are WIRED and still not echoing — wiring was never the
-  fault.** User confirmed the wiring 2026-09-14; measured the same day through
+- **The ultrasonics are POWERED, CONNECTED and INTERMITTENT — not dead, and
+  not a wiring fault.** Narrowed 2026-09-17 with A 5.5.0's per-sensor fault
+  reasons, in three steps that each overturned the previous theory: (1) all
+  three report `no_echo_start`, so ECHO never rises — that rules out a stuck or
+  shorted echo line; (2) **`echo_idle_high=0,0,0/20`** — every ECHO line reads
+  LOW on all twenty idle samples, so the lines are **driven**, which rules out
+  the unpowered-sensor and disconnected-wire theories *and* the
+  divider-below-threshold one; (3) the entrance sensor has twice returned a
+  real 12.3 cm and taken the FSM into `scanning`. Powered, connected, holding
+  their lines low, firing only occasionally **points at a marginal supply** —
+  an HC-SR04 on a sagging or 3.3 V rail holds ECHO low but often fails to emit.
+  **Measure VCC AT THE SENSOR while it is running**, and check whether all three
+  share one rail. Do not go back to checking continuity: that question is
+  answered.
+- **The old framing, kept because the reasoning still applies:** wiring was
+  never the fault. User confirmed the wiring 2026-09-14; measured the same day through
   the bridge's new `SENSORS` line: `entrance_cm=400.0 bin_top_cm=400.0
   bin_bot_cm=400.0`. 400.0 is `ULTRASONIC_MAX_DISTANCE_CM`, the no-echo timeout
   constant, so all three sensors are connected and none is returning an echo.

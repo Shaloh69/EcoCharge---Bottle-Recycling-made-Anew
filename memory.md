@@ -6,6 +6,23 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-17 (evening) — Three theories, each killed by the next measurement
+
+**Built a diagnostic because `400.0` was the answer to two opposite questions.** The driver returned `ULTRASONIC_MAX_DISTANCE_CM` both when ECHO never rose and when it rose and never fell — supply/TRIG/divider faults and shorted-line faults, collapsed into one number. A 5.5.0 reports the reason per sensor, plus an idle probe: how many of 20 samples find ECHO high with **nothing triggered**, which answers the one question no distance reading can — is the line driven at all.
+
+**It then killed my own theories in order, which is the whole point of measuring.**
+1. All three `no_echo_start` — ECHO never rises. Stuck/shorted lines ruled out.
+2. **`echo_idle_high=0,0,0/20`** — the lines are DRIVEN LOW. That killed the unpowered-sensor theory, the disconnected-ECHO theory, *and* the divider-below-threshold theory I had written up in detail and was about to send someone to check with a meter.
+3. The entrance sensor twice returned a real 12.3 cm and took the FSM into `scanning`. Not dead — intermittent.
+
+Powered, connected, holding their lines low, firing occasionally: that is a **marginal supply**, not wiring. An HC-SR04 on a sagging or 3.3 V rail holds ECHO low but often will not emit. The remaining test is VCC measured at the sensor while it runs.
+
+**The diagnostic's first version was itself wrong, and the log caught it within a minute.** It set the fault to OK on entry and overwrote it on failure, so whichever sensor was mid-sweep when the telemetry task snapshotted always reported `ok` — exactly one sensor per frame, and *which* one rotated, next to a 400.0 distance. Fixed by publishing the fault only at each return. **A field that reads "ok" beside a no-echo distance is worse than no field at all** — the same failure as the API log printing defaults that looked like measurements. I only caught it because the rotating pattern was visible in three consecutive lines; a single line would have looked plausible.
+
+**Also worth knowing:** those occasional false entrance readings now drive the conveyor, since `IDLE -> SCANNING` calls `conveyor_forward()`. The belt will start on its own until the supply is fixed.
+
+---
+
 ## 2026-09-17 (later) — A 5.3.0 flashed; the ultrasonic fault is now provably hardware
 
 **Flashed ESP32-A to 5.3.0 and the dropped-field regression is closed on real hardware.** 3x `Hash of data verified`, and then the evidence that actually matters: the bridge's SENSORS line went from `fsm_state=MISSING bottle_at_entrance=MISSING bottle_in_bin=MISSING scan_timed_out=MISSING` to `fsm_state=idle bottle_at_entrance=False bottle_in_bin=False scan_timed_out=False`. Real values, not defaults. Bin confirmation can award credits again.
