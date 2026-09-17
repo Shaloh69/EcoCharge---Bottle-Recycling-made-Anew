@@ -17,6 +17,7 @@ router.get("/", (_req: Request, res: Response) => {
     min_version: config.MIN_APP_VERSION,
     latest_version: config.LATEST_APP_VERSION,
     download_url: config.APP_DOWNLOAD_URL,
+    kiosk_url: config.KIOSK_URL,
   });
 });
 

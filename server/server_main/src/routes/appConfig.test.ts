@@ -44,10 +44,31 @@ describe("GET /api/app-config", () => {
     for (const forbidden of ["secret", "jwt", "api_key", "apikey", "password", "database_url"]) {
       expect(body).not.toContain(forbidden);
     }
+    // An exact allowlist, not a subset check, so adding a field to this
+    // public unauthenticated endpoint is always a deliberate act. `kiosk_url`
+    // was added 2026-09-17 and judged safe: it is a Cloudflare quick-tunnel
+    // hostname that already serves the kiosk UI to anyone who loads it, the
+    // kiosk requires a session for anything that touches an account, and the
+    // kiosk PC needs to DISCOVER it at boot because these hostnames rotate on
+    // every restart. Nothing here is a credential. Think before extending it.
     expect(Object.keys(res.body).sort()).toEqual([
       "download_url",
+      "kiosk_url",
       "latest_version",
       "min_version",
     ]);
+  });
+
+  it("never exposes an internal address through kiosk_url", async () => {
+    // The kiosk URL is browser-facing. If it were ever set to a localhost or
+    // Tailscale address it would be useless to a phone and would advertise
+    // internal topology, so keep the two classes of address distinct - the
+    // same split CLAUDE.md draws between browser-facing and server-side URLs.
+    const res = await request(makeApp()).get("/api/app-config");
+    const url: string = res.body.kiosk_url ?? "";
+
+    if (url) {
+      expect(url).not.toMatch(/localhost|127\.0\.0\.1|desktop-gklhcri|100\.\d+\.\d+\.\d+/);
+    }
   });
 });

@@ -34,6 +34,13 @@ const schema = z.object({
   MIN_APP_VERSION: z.string().default("1.0.0"),
   LATEST_APP_VERSION: z.string().default("1.0.0"),
   APP_DOWNLOAD_URL: z.string().default(""),
+  // Where the kiosk touchscreen should point its browser. Published through
+  // /api/app-config so the kiosk PC can DISCOVER it at boot instead of having a
+  // hostname baked into an autorun script - these quick-tunnel hostnames rotate
+  // on every restart, and anything that remembers one is wrong by the next
+  // reboot. The kiosk PC reaches the API over Tailscale, which never rotates,
+  // so the lookup itself is stable.
+  KIOSK_URL: z.string().default(""),
 });
 
 export const config = schema.parse(process.env);

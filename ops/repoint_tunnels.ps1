@@ -52,6 +52,10 @@ Write-Output ("server_main\.env")
 Set-EnvLine $server "AI_SERVER_URL" "http://localhost:30012"
 Set-EnvLine $server "ALLOWED_ORIGINS" ("http://localhost:3000,http://localhost:3001,http://desktop-gklhcri:30011," + $AdminUrl + "," + $KioskUrl + "," + $WebUrl)
 Set-EnvLine $server "APP_DOWNLOAD_URL" ($WebUrl + "/download")
+# Published via /api/app-config so the kiosk PC's autorun can look up where to
+# point its browser, rather than carrying a hostname that dies at the next
+# rotation. Added 2026-09-17 with ops/kiosk_autorun.ps1.
+Set-EnvLine $server "KIOSK_URL" $KioskUrl
 
 Write-Output ("web_console\.env.local")
 Set-EnvLine $console "NEXT_PUBLIC_API_URL" $ApiUrl
