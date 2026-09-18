@@ -149,6 +149,15 @@ four, then whatever specific phase or doc the current task actually touches.
   **Measure VCC AT THE SENSOR while it is running**, and check whether all three
   share one rail. Do not go back to checking continuity: that question is
   answered.
+- **UPDATE 2026-09-18: bin-bottom now intermittently returns real echoes** —
+  43-56 cm, fault status `ok` — mixed in with frames where it still reads
+  `no_echo_start`. Entrance and bin-top are still `no_echo_start` on every
+  frame observed since. This is user bench work, not anything done remotely;
+  it moves bin-bottom from "zero real readings ever" to "works some of the
+  time", consistent with (but not proof of) the marginal-supply theory above
+  — intermittent success is what a sagging rail produces, but a loose
+  connector on that one sensor would look identical. Do not treat it as fixed:
+  it is not yet stable enough to calibrate against.
 - **The old framing, kept because the reasoning still applies:** wiring was
   never the fault. User confirmed the wiring 2026-09-14; measured the same day through
   the bridge's new `SENSORS` line: `entrance_cm=400.0 bin_top_cm=400.0

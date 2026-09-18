@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-18 (recovery) — Two machines went down separately, and a check script's own bug nearly hid a real gap
+
+**The host came back before I checked it, and had already been up for hours.** `desktop-gklhcri` went unreachable mid-deploy earlier the same day; when SSH answered again, `docker ps` showed MySQL `Up 7 hours` — it had recovered on its own long before, through a rocky ~17-minute restart window (crash-loop entries 08:49-09:06 UTC) before the API settled and printed a genuine `[Startup] Ready`. Never assume "just came back" — check how long it's actually been up.
+
+**A second, independent outage was hiding behind the first.** The API had been healthy and answering `/health` continuously, but the last stored telemetry was over five hours old. The kiosk PC (`desktop-5nrh6ug`) had gone offline separately, confirmed via `tailscale status` from the host (`offline, last seen 5h ago`) rather than trusted from a tunnel error. It came back on its own partway through this recovery, unprompted — nothing was done to it remotely. **Two machines, two independent failures, overlapping in time, each recovering on its own without anyone touching either one.** Worth watching for a shared cause (mains circuit, router, UPS) next time this happens, rather than filing it as two unrelated coincidences.
+
+**My own verification script produced a false negative, and G1 is exactly what caught it.** After raising `MIN_APP_VERSION`, my restart-check PowerShell reported `ready: False` — a date-parsing bug in my own regex, not a real failure. Reading the actual log directly showed a fresh `[Startup] Ready` and live telemetry at the current wall-clock second. **A script's verdict about health is not more trustworthy than the log it's supposed to be reading** — this is the second time this exact pattern has bitten in this project (the DB-switch health check earlier had the same shape of near-miss), and both times reading the raw log directly is what actually settled it.
+
+**The pending version-gate gap from before the outage was still open, and closing it took one more look.** `/api/app-config` still reported `min_version`/`latest_version` as `1.0.0` after the re-point — the pairing release (1.1.0, with its breaking QR-format change) had been deployed hours earlier but the gate itself was never raised. Fixed and verified via the live endpoint, not assumed from having "done the release."
+
+**A tunnel rotation is not a shipped app change, and doesn't get one.** The Flutter app's `--dart-define` fallback bakes the API's tunnel hostname into the release binary as a native string constant (confirmed by scanning `libapp.so` directly, not the dex — Flutter release builds are AOT-compiled, so `strings` on the wrong artifact finds nothing and looks like proof of absence when it's actually a wrong search). Rebuilt and re-served at the SAME version number: this is routine infrastructure churn covered by the tunnel-rotation rule, not a feature release under [[feedback_app_release_discipline]] — bumping the version for every rotation would make the changelog noise instead of history.
+
+**A real hardware finding arrived as a side effect of reading a log for an unrelated reason.** While confirming telemetry was flowing again, the bridge's `[SENSORS]` line showed bin-bottom returning real echoes (43-56cm, `ok`) for the first time ever — previously all three ultrasonics had zero real readings between them beyond the entrance sensor's two brief hits. This is the user's bench work, not anything this session did; recorded because it changes a standing status claim in CLAUDE.md that would otherwise go stale.
+
+---
+
 ## 2026-09-18 (later) — Guest mode removed, and a QR that has to work for someone with no app
 
 **The user's decision, in one line: no guest mode; someone without the app gets sent to the website to download it.** Guest mode was never a kindness. Guest credits went into one shared pool and could not be moved to an account registered afterwards, so a person could feed the machine bottles and walk away with nothing. Removing it makes every deposit and every charging minute belong to a real account, which is also what the ledger was built to assume.

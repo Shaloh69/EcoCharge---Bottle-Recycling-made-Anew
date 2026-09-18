@@ -59,12 +59,59 @@ Newest first. Keep each field factual and say how each claim was verified.
   NOT get done before it went away: uploading the rebuilt APK to the website's
   `public/downloads`, and raising `MIN_APP_VERSION`/`LATEST_APP_VERSION` to
   1.1.0. Both are repo-side ready and are the first things to do after recovery.
-- Still open: power the host on, then run the full runbook — it is a rotation as
-  well as a restart. `ops/brownout_recovery.ps1`, then
-  `ops/repoint_tunnels.ps1` with the five new hostnames (it now also writes
-  `WEBSITE_URL` and the kiosk display origin `http://desktop-gklhcri:30013`),
-  then rebuild `web_console` + `kiosk_web` + `web` on the dev machine against
-  the new API hostname and ship them, then the two APK items above.
+- Recovery, run 2026-09-18 16:00-16:22 local: host confirmed reachable at
+  16:00; found it had already self-recovered roughly 7 hours earlier
+  (`docker ps` showed MySQL `Up 7 hours`) after a rocky ~17-minute restart
+  window (`restarts.log` 08:49-09:06 UTC) before the API settled and printed
+  a genuine `[Startup] Ready` at 09:06 UTC. **A second, separate fault showed
+  up on the way in**: telemetry had stopped at 02:44 UTC despite the API
+  being healthy and answering `/health` continuously since - the KIOSK PC
+  (`desktop-5nrh6ug`) had itself gone offline about 5 hours before this
+  recovery started (`tailscale status` from the host: `offline, last seen 5h
+  ago`), and was unreachable by direct SSH. It came back on its own partway
+  through this recovery (bridge log resumed `[SENSORS]` lines at 16:15
+  local, unprompted) - nothing was done to it remotely; it simply returned.
+  **Two independent machines went down within the same window and recovered
+  independently, at different times, with no action taken on either.** Worth
+  watching for a shared cause (mains circuit, router, UPS) rather than
+  treating them as unrelated.
+- Ran the full runbook once both were confirmed up: got all 5 new hostnames
+  from `D:\EcoCharge\logs\cloudflared\*.log`, verified each from outside
+  (api `/health`, admin `/login` 200, ai `/health`, kiosk 200, web 200)
+  before touching anything, `ops/repoint_tunnels.ps1` (no BOM, `WEBSITE_URL`
+  and the kiosk-display origin `http://desktop-gklhcri:30013` both carried
+  over correctly - the fix from earlier today held), rebuilt `kiosk_web` +
+  `web_console` on the dev machine (confirmed exactly one new hostname baked
+  into each, zero old ones), deployed both with stage-then-swap, restarted
+  the API and confirmed a fresh `[Startup] Ready` plus live telemetry at
+  matching wall-clock time (not a stale log tail).
+- **Also closed a real gap found mid-recovery**: `MIN_APP_VERSION` and
+  `LATEST_APP_VERSION` were still `1.0.0` on the host despite the 1.1.0
+  release (with its breaking QR-format change) having been deployed hours
+  earlier, pre-outage. Raised both to `1.1.0` and confirmed via
+  `/api/app-config`. Also rebuilt the Flutter APK (same version, this is a
+  URL rotation not a feature change) since its release build bakes the API
+  hostname in as a native-library string constant - confirmed via a direct
+  scan of `libapp.so` inside the APK, not assumed - and re-served it, keeping
+  the previous file as a dated backup rather than deleting it.
+- **A real hardware finding surfaced on the kiosk PC's live sensor feed
+  during this recovery, unprompted**: the bin-bottom ultrasonic is now
+  returning genuine echoes (43-56 cm, fault status `ok`) intermittently,
+  where every reading of all three sensors had previously been the 400 cm
+  no-echo timeout with zero exceptions ever recorded. Entrance and bin-top
+  are still `no_echo_start`. This is user bench-work progress, not something
+  this recovery did - noted here because it changes the ultrasonic status
+  from "two sensors have zero readings ever" to "one of the two now
+  intermittently works."
+- Verified end to end after every step landed: minted a real pairing code
+  through the new API hostname, confirmed its QR resolves 200 on the new
+  website hostname, confirmed the poll endpoint answers correctly before a
+  claim. Kiosk display browser was stale (it had loaded before `kiosk_web`'s
+  post-outage rebuild finished) - killed and relaunched via
+  `EcoChargeKioskUI` once all deploys had landed, confirmed a clean reload.
+- Still open: the shared-cause question above; the kiosk PC's own restart
+  history was not investigated (it is not the machine `brownout_recovery.ps1`
+  targets) - if this repeats, check it too, not just the host.
 
 ---
 
