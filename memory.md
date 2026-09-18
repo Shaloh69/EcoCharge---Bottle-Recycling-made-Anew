@@ -6,6 +6,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-18 (ultrasonic bench work, live) — All three sensors now intermittently echo, quantified from the log rather than eyeballed
+
+**The user reported entrance flickering to a real reading "at very random moments" on the admin console's Sensors card; the live bridge log told a bigger story than the screenshot did.** Pulling ~3,200 recent `[SENSORS]` samples during the ongoing bench session: entrance real 2.0% of the time (13.3-14.4cm), bin-top real 2.4% (0.7-19.4cm - its first real reading EVER recorded, at any point in this project), bin-bottom real 66.4% (0.4-180cm). All three still flip back to the 400.0 no-echo constant within seconds of a real hit.
+
+**This overturns the previous framing.** Before this session the story was "entrance basically works, the two bin sensors are dead." Now all three sensors intermittently echo, just at very different rates. **That is stronger evidence for a shared marginal supply rail than the single-sensor version was** — three independent connector faults all becoming intermittently successful in the same two-hour window is a much less likely coincidence than one sagging rail, with each sensor's own margin determining how often it individually clears the echo threshold. Bin-bottom's much higher hit rate probably just means it has the most margin of the three, not a different root cause.
+
+**Caught mid-conversation, not from a static report**: a screenshot is a single instant: two of them, taken moments apart, already showed the flip (entrance no-echo, then real). Pulling the actual log and counting samples turned "it flickers" into a number worth acting on, and surfaced bin-top's first-ever real reading, which the screenshots didn't happen to catch. Don't stop at confirming what a screenshot shows — check whether the live log tells a bigger version of the same story.
+
+---
+
 ## 2026-09-18 (recovery) — Two machines went down separately, and a check script's own bug nearly hid a real gap
 
 **The host came back before I checked it, and had already been up for hours.** `desktop-gklhcri` went unreachable mid-deploy earlier the same day; when SSH answered again, `docker ps` showed MySQL `Up 7 hours` — it had recovered on its own long before, through a rocky ~17-minute restart window (crash-loop entries 08:49-09:06 UTC) before the API settled and printed a genuine `[Startup] Ready`. Never assume "just came back" — check how long it's actually been up.

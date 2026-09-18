@@ -149,15 +149,21 @@ four, then whatever specific phase or doc the current task actually touches.
   **Measure VCC AT THE SENSOR while it is running**, and check whether all three
   share one rail. Do not go back to checking continuity: that question is
   answered.
-- **UPDATE 2026-09-18: bin-bottom now intermittently returns real echoes** —
-  43-56 cm, fault status `ok` — mixed in with frames where it still reads
-  `no_echo_start`. Entrance and bin-top are still `no_echo_start` on every
-  frame observed since. This is user bench work, not anything done remotely;
-  it moves bin-bottom from "zero real readings ever" to "works some of the
-  time", consistent with (but not proof of) the marginal-supply theory above
-  — intermittent success is what a sagging rail produces, but a loose
-  connector on that one sensor would look identical. Do not treat it as fixed:
-  it is not yet stable enough to calibrate against.
+- **UPDATE 2026-09-18: ALL THREE sensors now intermittently return real
+  echoes — this is the strongest evidence yet for the marginal-supply theory,
+  not against it.** Quantified from ~3,200 live samples during user bench
+  work (`C:\EcoCharge\logs\bridge.log`, not just eyeballed): entrance real
+  **2.0%** of samples (13.3-14.4 cm), bin-top real **2.4%** (0.7-19.4 cm) —
+  bin-top's first real reading EVER recorded — bin-bottom real **66.4%**
+  (0.4-180 cm). All three flip back to `no_echo_start`/400.0 within seconds;
+  it is genuinely random moment-to-moment, not a settled state. **Three
+  independent connector faults producing intermittent success at the same
+  time in the same session is a coincidence; one shared rail sagging under
+  combined load, with each sensor's own margin setting its individual
+  success rate, is not.** Bin-bottom's much higher rate likely just means it
+  has the most margin of the three, not that it has a different root cause.
+  Do not treat any of the three as fixed or as stable enough to calibrate
+  against — this is a live-diagnosis update, not a repair.
 - **The old framing, kept because the reasoning still applies:** wiring was
   never the fault. User confirmed the wiring 2026-09-14; measured the same day through
   the bridge's new `SENSORS` line: `entrance_cm=400.0 bin_top_cm=400.0
