@@ -137,7 +137,7 @@ try {
 #     (C:\Windows\System32\config\systemprofile\.ssh\id_ed25519, no passphrase -
 #      verified with ssh-keygen -y -P "")
 #   * its public key is authorised on the kiosk in
-#     C:\ProgramData\sshdministrators_authorized_keys, owner BUILTIN\Administrators
+#     C:\ProgramData\ssh\administrators_authorized_keys, owner BUILTIN\Administrators
 #   * C:\EcoCharge-OffboxBackups exists on the kiosk
 #
 # Real bug found and fixed while doing this, worth remembering: appending a key

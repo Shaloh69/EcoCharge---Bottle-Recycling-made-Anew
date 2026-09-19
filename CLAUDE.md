@@ -20,9 +20,12 @@ over Tailscale for flashing/serial work on the physical hardware.
    a real pilot, ordered P0 first.
 4. **`docs/planning/00-start-here.md`** — standing session rules, open
    `[!]` decisions, settled items not to re-litigate.
+5. **Any session that touches UI: `docs/planning/16-ui-overhaul-brief.md` FIRST.**
+   It is mandatory (user, 2026-09-19) and wins over `02-design-mandate.md`
+   where they disagree. **The session after 2026-09-19 is UI-only.**
 
-**Don't re-read the whole `docs/planning/00-14` series every session.** Those
-four, then whatever specific phase or doc the current task actually touches.
+**Don't re-read the whole `docs/planning/00-16` series every session.** Those
+files, then whatever specific phase or doc the current task actually touches.
 
 ## Hard rules
 
@@ -298,6 +301,25 @@ four, then whatever specific phase or doc the current task actually touches.
 - **`NEXT_PUBLIC_*` is build-time inlined.** Editing the host's `.env.local`
   and restarting is not enough — the Next.js app must be rebuilt (locally;
   the host can't reach Google Fonts to build itself) and redeployed.
+- **The UI is being REDONE, not improved — and the rules are MANDATORY**
+  (user, 2026-09-19): *"in the next session all i said ... with the Proper
+  Layouting and redo of all designs are MANDATORY RULES to follow."* All of it
+  lives in `docs/planning/16-ui-overhaul-brief.md`: a full revamp of all 48
+  pages on four surfaces, **one page at a time** against a real template found
+  online and compared in a Playwright session (layout AND components), each
+  page passing its gate before the next starts; proper layout, responsiveness
+  and animation on every page; the kiosk start page built to **the exact image**
+  in `docs/design-reference/brand/` (colours, fonts, icons measured there);
+  **the two mascots in those images everywhere** a mascot fits, the male one as
+  a **1-in-100 easter egg**; **the logo in that image on every surface**; the app
+  **named EcoCharge** everywhere a person can see; real theming; and the
+  anti-bland rules B1–B11. **Every image asset is checked for cut edges every
+  time it changes** — `python ops/check-image-edges.py`, then a look on light and
+  dark, then the page it sits on. `bash ops/ui-audit.sh` is the objective half of
+  "is it themed properly" (baseline 2026-09-19: 351 hard-coded colours in the
+  kiosk, 146 in the app, no dark mode on the website). Both images are flattened
+  composites and both mascots are **cut at the waist in the source** — there is
+  no lower body to recover.
 - **A shipped app change is not shipped until the APK, the version, and the
   changelog all move together** (user, 2026-09-18). Whenever the mobile app
   changes, or anything significant changes system-wide, do all four, in the
@@ -339,7 +361,9 @@ Vitest unit + integration suites on the Node API; the integration suite
 refuses to run unless `DATABASE_URL` contains `ecocharge_test` — a guard
 that has already done its job once, skipping 6 tests rather than running
 them against production when a tunnel died mid-session. ESP firmware has a
-boot-time hardware self-test (`self_test.c`). No Flutter widget tests exist.
+boot-time hardware self-test (`self_test.c`). The Flutter app has one unit
+test file since 2026-09-18 (`test/kiosk_qr_test.dart`, 13 tests on the QR
+parser) and still no widget tests.
 Treat "it compiles and the endpoint is wired" as necessary and nowhere near
 sufficient — this project has shipped silently-broken things behind a clean
 build twice (the web update-gate fail-open, five admin pages reading
@@ -380,7 +404,8 @@ one** (set 2026-09-13):
 
 ## Brownout / power-loss recovery — STANDING RULE
 
-The host has lost power **three times** (2026-09-03, 2026-09-12, 2026-09-13).
+The host has gone down **four times** (2026-09-03, 2026-09-12, 2026-09-13,
+2026-09-18 — the last one host-only, with the kiosk PC still up).
 User's standing instruction, 2026-09-13: **every time it happens, rerun the
 entire service stack and record the incident in `ops/BROWNOUT-LOG.md`** — a
 file, not chat, so the history survives `/clear`.
