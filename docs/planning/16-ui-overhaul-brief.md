@@ -269,7 +269,11 @@ Three things to know before using it:
   | 0–2 s | "Welcome to EcoCharge!" | account linked / session start |
   | 2–4 s | "Please select an option." | session hub |
   | 4–6 s | "See you next time!" | session end |
-  | 6–8 s | "Hi!" | first touch on the start screen |
+  | 6–8 s | "Hi!" → **replaced by "Hi, hello, how are you?"** (user, 2026-09-19) | first touch on the start screen |
+  The source has only "Hi!", so the new line is **generated**: in Buer's voice
+  (match the source voice as closely as a licensed voice tool allows — record
+  tool, voice and licence), and separately in the easter-egg voice (V4). The old
+  "Hi!" clip is not used, which also retires the worry about the corrupt tail.
   ffmpeg reports **corrupt AAC data near the end** ("Invalid data found when
   processing input") — check that "Hi!" is not clipped; the video frames also
   flash app icons top-right (a screen recording), irrelevant since only the
@@ -313,9 +317,14 @@ mascot still exists only in his one waist-cut image.
   unless launched with `--autoplay-policy=no-user-gesture-required`; add that to
   `ops/kiosk_autorun.ps1`'s Edge flags (a UI deployment change, in scope) and
   verify the idle audio plays unattended after a reboot.
-- **V4 — Easter-egg voice.** When the male (suit) mascot is the one on screen,
-  every voice line — idle and event — is **the same English line spoken by a
-  male voice with an Arabic accent** (user: "English, Arabic accent"). Generate
+- **V4 — Easter-egg voice, and ONLY then.** The Arabic-accented voice plays
+  **only when the 1-in-100 easter-egg roll (§3.4) has put the male (suit)
+  mascot on screen** (user, 2026-09-19: "the Arabic only happens when the 1 in
+  100 easter egg happens"). Every other time — 99 in 100 — the voice is Buer's.
+  The voice follows the mascot roll of the screen it plays on; it never rolls
+  on its own. When the easter egg is on screen, every voice line — idle and
+  event — is **the same English line spoken by a male voice with an Arabic
+  accent** (user: "English, Arabic accent"). Generate
   the lines with a TTS / voice tool whose licence allows this use (record the
   tool, voice and licence in `docs/design-reference/REFERENCES.md`); prefer one
   that runs offline. Same clips, same events, same loudness as V3. The suit
