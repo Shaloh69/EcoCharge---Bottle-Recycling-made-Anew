@@ -255,6 +255,73 @@ Three things to know before using it:
 
 ---
 
+### 3.5 Video, voice and the idle cycle — MANDATORY (user, 2026-09-19, late)
+
+**Sources**, moved from the repo root into `docs/design-reference/brand/video/`:
+- `idle-welcome-source.mp4` (was `Idle Welcome.mp4`) — 10.0 s, 720×1280, 24 fps,
+  AAC 48 kHz. The **maid mascot, full body**, on solid black, speaking:
+  | 0.00–3.44 | "Welcome to EcoCharge! I am Buer, your guide." |
+  | 3.44–5.32 | "Recycle empty bottles here." |
+  | 5.32–7.12 | "Scan and deposit your bottle." |
+  | 7.12–9.80 | "Help reduce plastic waste. Shall we begin?" |
+- `event-voice-lines-source.mp4` (was `Needs Cutting.mp4`) — 8.47 s, 576×1024,
+  30 fps, AAC 44.1 kHz. **Only its audio is used.** Four lines, 2 s apart:
+  | 0–2 s | "Welcome to EcoCharge!" | account linked / session start |
+  | 2–4 s | "Please select an option." | session hub |
+  | 4–6 s | "See you next time!" | session end |
+  | 6–8 s | "Hi!" | first touch on the start screen |
+  ffmpeg reports **corrupt AAC data near the end** ("Invalid data found when
+  processing input") — check that "Hi!" is not clipped; the video frames also
+  flash app icons top-right (a screen recording), irrelevant since only the
+  audio is kept. Transcripts by faster-whisper `small` (English, p=1.00); the
+  event mapping is the obvious one and is confirmed by the event matrix (K3).
+
+**The mascot's name is Buer** (user, 2026-09-19; the transcript heard "Bewer").
+Use "Buer" wherever the maid mascot is named on screen.
+
+**Correction to §3.2:** the maid is no longer waist-only — both videos show her
+**full body**. The stills stay waist-cut; a full-body still can now be taken
+from the keyed video wherever a whole figure is wanted. The suit (easter-egg)
+mascot still exists only in his one waist-cut image.
+
+**Rules:**
+- **V1 — Fix the idle video FIRST, before it is used** (user chose all four):
+  (a) **trim before her bottle vanishes** — in the last ~2 s the bottle
+  disappears and the pose changes, so first frame ≠ last frame — and make the
+  loop **seamless**; (b) **key out the black background** so she stands on the
+  kiosk's cream design (Edge supports alpha in VP9 WebM; keep an MP4 fallback
+  and check the key for black fringing on her hair and the white apron);
+  (c) **upscale to 1080×1920** properly (an anime-trained upscaler, not a plain
+  resize); (d) **remove the bottom-right four-point sparkle** — Google's visible
+  Gemini/Veo AI-content mark; the user chose to remove it, so the thesis
+  credits/about page should say the mascot animation and voice are
+  AI-generated. The fixed files go in `brand/video/` with the script that made
+  them in `brand/tools/`, like the stills. Every frame's edges are checked
+  (`check-image-edges.py` on sampled frames — she is full-body now, so her feet
+  and hair must not touch the frame edge).
+- **V2 — The idle cycle.** The fixed idle video is the new idle page, with its
+  audio. Between plays, show **4–6 silent pages** (no audio, designed attract
+  pages: how it works, what a bottle earns, the four sockets, the campus line —
+  B1–B11 apply), then return to the video; or let the video interrupt the
+  silent pages **at a random moment** (crypto random, like the easter egg). The
+  count (4–6) is rolled each cycle. A touch anywhere leaves the idle cycle.
+- **V3 — Event audio.** Cut the four lines from `event-voice-lines-source.mp4`
+  into separate clips, loudness-normalised (≈ −16 LUFS, no clipping), and play
+  each on its event from the K3 matrix. Never overlap two clips; the idle
+  video's audio stops the moment a person touches the screen. Provide a mute /
+  volume setting on `/diag`. **Autoplay:** Edge blocks audio until a user gesture
+  unless launched with `--autoplay-policy=no-user-gesture-required`; add that to
+  `ops/kiosk_autorun.ps1`'s Edge flags (a UI deployment change, in scope) and
+  verify the idle audio plays unattended after a reboot.
+- **V4 — Easter-egg voice.** When the male (suit) mascot is the one on screen,
+  every voice line — idle and event — is **the same English line spoken by a
+  male voice with an Arabic accent** (user: "English, Arabic accent"). Generate
+  the lines with a TTS / voice tool whose licence allows this use (record the
+  tool, voice and licence in `docs/design-reference/REFERENCES.md`); prefer one
+  that runs offline. Same clips, same events, same loudness as V3. The suit
+  mascot has no video, so on the idle page his easter-egg variant is his still
+  cut-out with gentle motion (bottom edge hidden, §3.2), voiced by these lines.
+
 ## 4. Theming (R13)
 
 - **T1 — Tokens only.** No colour literal in a component: no hex/rgb in
@@ -513,6 +580,10 @@ reading normally but the screen did not revert back to main."*
   sharp, drawn straight on the sheet.
 - **Q4 — Other sources: none for the mascots** (only these two images, one pose
   each). **The logo's source is `EcoCharge.pdf`** at the root (§3.1).
+- **Q6 — Video and voice (answered 2026-09-19, late):** the idle video gets all
+  four fixes, including removing the corner AI mark (§3.5 V1); the easter-egg
+  voice is **English lines, Arabic-accented male voice** (V4); the maid mascot's
+  name is **Buer**.
 - **Q5 — Admin may switch component library: yes**, if the best template for a
   page is not Mantine-based. Record the switch and its reason in
   `docs/design-reference/REFERENCES.md`.
