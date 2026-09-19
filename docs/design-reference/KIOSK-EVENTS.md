@@ -1,0 +1,176 @@
+# Kiosk event matrix (brief 16 §11b, rule K3)
+
+Every event, reject reason, machine state and fault the kiosk can meet, against
+the pages it can meet them on: what the person sees, and where the screen goes
+next. Written 2026-09-20 from the code, before any kiosk page after `/start`
+was redone (K3 requires that order). Each row names the page that must design
+it; the **Shot** column is filled when that page passes its gate, with the
+screenshot under `docs/design-screenshots/revamp/kiosk/<page>/`.
+
+**Sources read, not recalled:** `server/server_main/src/routes/devices.ts`
+(every `broadcastToKiosk`), `routes/kiosk.ts`, `services/binLevelService.ts`,
+`esp/ecocharge/src/bottle_fsm.c` + `ultrasonic.c` (state and fault names),
+`client/kiosk_web/lib/api.ts`, `lib/rejection.ts`, `hooks/usePorts.ts`, and
+every `app/**/page.tsx`.
+
+## The rules the designed column follows
+
+- **K1 — no dead ends.** Every outcome screen shows **the mascot, one warm
+  sentence, one action and a visible countdown**, then goes to `/start` by
+  itself. A tap may leave sooner; nothing waits forever.
+- **K2 — a visit ends completely** (done, `201d48c`): `leaveToStart()` ends the
+  server session, clears storage and lands on `/start`.
+- **K4 — a hardware fault mid-flow** shows its fault state, ends the visit and
+  returns to `/start`. **Credits are never at risk** — they live on the account,
+  not the kiosk session — so the copy says so, and ending the visit loses
+  nothing.
+- **One shared component** carries every outcome: `OutcomeScreen` (to build
+  with the first page that needs it) — mascot, tone (`success` / `warn` /
+  `fault`), one sentence, one optional detail line, one action, a countdown
+  ring. Countdowns: **15 s** after a success or a person-fixable failure (time
+  to read and tap "Try again"), **10 s** after a machine fault (there is
+  nothing for the person to do).
+
+## How rows are exercised without hardware
+
+No row may be marked done from reading code. Two mechanisms, both to be built
+with the first redone page that needs them:
+- **`?sim=<ROW-ID>`** — a scripted event stream replacing the long-poll for
+  that page view only (`lib/kiosk-sim.ts`), so the page receives exactly the
+  frames a real machine would send for that row. It changes only what this one
+  screen displays; the server still validates everything, so a simulated
+  "credits awarded" credits nobody. A small "SIMULATION" tag shows in a corner
+  whenever it is active.
+- **Seeded API responses** for client-side failures (a stubbed 409, 5xx or
+  network error), and **real calls** wherever the live API can produce the
+  condition safely (an expired pairing code, a 401 from an ended session).
+
+---
+
+## A. Events the server pushes to the kiosk
+
+The kiosk's live channel is a long-poll (`GET /api/kiosk/:id/events`, since
+2026-09-13 — Cloudflare quick tunnels do not carry SSE). The server sends the
+kiosk exactly four event types.
+
+| ID | Event | Pages | Today (read in code) | Designed outcome | Exercised by | Shot |
+|---|---|---|---|---|---|---|
+| A1 | `ports` — every telemetry frame (~2 s): port status, `fsmState`, `bottleAtEntrance`, `scanTimedOut`, bin level/status/almost-full/full, `ultrasonic`, `ultrasonicFault`, `sensorLink` | `/session`, `/session/charging`, `/diag` (via `usePorts`); `/session/deposit` (own listener) | Slot rail, bin gauge and diag update live | Live update, no screen change | `?sim=A1` | |
+| A2 | `ports.bottleAtEntrance = true` | `/session/deposit` (phase `waiting`) | Starts the scan loop | Deposit moves to "Scanning your bottle…" | `?sim=A2` | |
+| A3 | `ports.scanTimedOut = true` / `fsmState: "rejecting"` | `/session/deposit` | Ignored: the page classifies its own scan loop (C1–C3) | Same — the kiosk's classification decides the reject reason; the firmware's timeout only returns the bottle | `?sim=A3` | |
+| A4 | `ports.binAlmostFull` / `binFull` | `/session` (banner), `/session/deposit` | Hub shows an almost-full banner | Hub: banner (warn). Deposit refused at the server → **B2** | `?sim=A4` | |
+| A5 | `ports.sensorLink = false` (ESP32-B unreachable — it cuts every relay) | `/session`, `/session/charging`, `/receipt/charge` | `/diag` shows DOWN; the hub does not react | Hub: "Charge now" disabled with the reason. Mid charging flow → **fault outcome** (K4), 10 s → `/start` | `?sim=A5` | |
+| A6 | `ports.ultrasonicFault.entrance ≠ "ok"` | `/session/deposit` (waiting), `/session` | **Dropped:** the kiosk's `KioskSensors` type never reads `ultrasonicFault` — only `/diag` guesses from the distance | Deposit: **fault outcome** "The bottle slot isn't seeing anything right now…" (K4). Hub: "Add to credits" disabled with the reason | `?sim=A6-<code>` | |
+| A7 | `ports.ultrasonicFault.bin_top` / `bin_bot ≠ "ok"` | `/session/deposit`, `/session` | Dropped (as A6); the bin gauge says "Bin sensor not responding" from the bin status only | Before a bottle goes in: fault outcome (the bin cannot confirm, so no credit could be awarded). Hub: deposit disabled | `?sim=A7-<code>` | |
+| A8 | `bottleInBin {confirmed: true, credits_awarded}` | `/session/deposit` (phase `approved`) | 1.5 s "confirmed", then `/session/result?status=accepted`, which waits for a tap | **Success outcome** with the credits earned, action "Deposit another", 15 s → credit receipt | `?sim=A8` | |
+| A9 | `bottleInBin {confirmed: false}` | `/session/deposit` (approved) | 2.5 s, then result `bin_not_detected` (waits for a tap) | → **C4** | `?sim=A9` | |
+| A10 | `nudgeDone {seq, stillMs}` | `/session/deposit` (scanning) | Triggers the frame capture | No UI change (it times the camera) | `?sim=A2` script | |
+| A11 | `unsupportedLoad {port, watts, maxWatts, refundedCredits, message}` | `/session`, `/session/charging` (via `usePorts`), `/receipt/charge` | A notice for `REJECTION_NOTICE_MS` on pages using `usePorts`; the charge receipt does not listen | **Warn notice** on whatever page is showing: which port, "phones, power banks and laptops only", credits refunded. On the charge receipt it replaces the "charging" message | `?sim=A11` | |
+
+## B. Names on the brief's list that are not kiosk events
+
+The brief lists `telemetry`, `bin_full`, `offline`, `refresh`, `EARN` and `SPEND`
+next to the events. None of them reaches the kiosk as an event — here is what
+each one is, and where it does touch the kiosk.
+
+| ID | Name | What it actually is | Where the kiosk meets it | Designed outcome | Exercised by | Shot |
+|---|---|---|---|---|---|---|
+| B1 | `telemetry` | The **admin** broadcast of each frame | The kiosk gets the same data as `ports` (A1) | — (A1) | — | — |
+| B2 | `bin_full` | An **admin alert type**, and the API's **409 `{error:"bin_full"}`** on a deposit at ≥ 95 % | `/session/deposit` → `/session/bin-full`, which **waits for a tap forever** (K1 violation) | **Warn outcome**: "Thanks for recycling — the bin is full right now." "No credits were taken." Action "Charge with my credits" if the balance > 0, else "Done"; 15 s → `/start` | Seeded 409 | |
+| B3 | `offline` | An **admin alert type** (kiosk unseen for 2 min) | Its kiosk-side equivalents are **F3** (no telemetry) and **F1** (API unreachable) | — (F1, F3) | — | — |
+| B4 | `refresh` | A **token type**; refresh tokens are refused as bearer tokens since K2 | Its kiosk-side equivalent is **F2** (401) | — (F2) | — | — |
+| B5 | `EARN` | The **credit transaction** written when the bin confirms | `credits_awarded` in A8; the balance on `/session` and `/receipt/credit` | Shown on the success outcome (A8) and the receipt | `?sim=A8` | |
+| B6 | `SPEND` | The **credit transaction** written when charging starts | `/session/charging` → `/receipt/charge` | Shown on the charge receipt | Real call on a seeded account | |
+
+## C. Reject reasons (`lib/rejection.ts`) — all end on `/session/result`
+
+Today `/session/result` **waits for a tap forever** in every one of these (K1
+violation; `result/page.tsx` has no timer). Designed: one outcome each, the
+reason's own sentence, action **"Try again"** (→ `/session/deposit`), **15 s →
+`/start`**.
+
+| ID | Reason | Cause | Designed sentence (tone) | Exercised by | Shot |
+|---|---|---|---|---|---|
+| C1 | `nothing_detected` | Every scan reached the AI and saw no bottle | "I couldn't see a bottle — try placing it label-up in the slot." (warn) | `/session/result?status=rejected&reason=nothing_detected` | |
+| C2 | `low_confidence` | A bottle was seen, below the 0.5 accept floor | "That one's hard to read — turn the label toward the camera." Shows the best % (warn) | `…&reason=low_confidence&conf=0.31` | |
+| C3 | `scanner_unavailable` | No attempt reached the AI server | "The scanner is taking a break — it's not your bottle." (fault) | `…&reason=scanner_unavailable` | |
+| C4 | `bin_not_detected` | The bottle was accepted but the bin sensor never fired (A9) | "Your bottle was accepted, but the bin didn't register it, so no credits were added." (warn) | `…&reason=bin_not_detected` | |
+| C5 | `bin_timeout` | No `bottleInBin` within 12 s (10 s firmware + 2 s travel) | As C4, "the bin took too long to answer" (warn) | `…&reason=bin_timeout` | |
+
+## D. The bottle FSM (`esp/ecocharge/src/bottle_fsm.c`)
+
+Five states, sent as `fsmState` in every `ports` frame. The person never sees
+them by name; they surface as the deposit page's status line.
+
+| ID | State | Deposit shows | Designed | Exercised by | Shot |
+|---|---|---|---|---|---|
+| D1 | `idle` | "Waiting for bottle…" | "Put your bottle in the slot" + an animated hint | `?sim=D1` | |
+| D2 | `scanning` | Scan attempt N of 6 | "Scanning your bottle…" + progress | `?sim=A2` | |
+| D3 | `dropping` | (still "approved") | "Dropping it in…" | `?sim=D3` | |
+| D4 | `confirming` | Waiting for the bin | "Checking the bin…" with the bin gauge | `?sim=D4` | |
+| D5 | `rejecting` | (the reject path) | "Returning your bottle" → C1–C3 | `?sim=A3` | |
+| D6 | Any non-`idle` state **for > 30 s** with no progress | Nothing — the page waits; since K2 the idle-suspension cap (180 s) ends the visit | **Fault outcome** (K4) after 30 s, 10 s → `/start` | `?sim=D6` | |
+
+## E. Sensor faults (`esp/ecocharge/src/ultrasonic.c`, `services/binLevelService.ts`)
+
+Per-sensor codes, one per ultrasonic (`entrance`, `bin_top`, `bin_bot`), in
+`ports.ultrasonicFault`. **The kiosk must read this field** (A6/A7) and stop
+deciding "no echo" from a distance ≥ 399.5 cm — a real echo can read up to
+≈ 514 cm (brief §11).
+
+| ID | Code | Meaning | Person sees | `/diag` shows | Shot |
+|---|---|---|---|---|---|
+| E1 | `ok` | A real echo | Nothing | the distance | |
+| E2 | `no_echo_start` | ECHO never rose | A6/A7 fault outcome | "no echo — sensor not answering" | |
+| E3 | `stuck_high` | ECHO never fell | A6/A7 | "echo stuck high — check the wiring" | |
+| E4 | `high_before_trig` | ECHO already high before the trigger | A6/A7 | "echo line busy before the ping" | |
+| E5 | `out_of_range` | An echo outside the measurable range (A 5.8.0) | A6/A7 | "reading out of range" | |
+
+Bin level has its own status (`binLevelService.ts`), shown by the bin gauge:
+
+| ID | `binStatus` | Gauge shows (today, `BinBatteryGauge.tsx`) | Designed | Shot |
+|---|---|---|---|---|
+| E6 | `ok` | the level | the level, with almost-full / full tiers | |
+| E7 | `no_echo` | "Bin sensor not responding" | same words, fault tone — **never a 0 % battery** | |
+| E8 | `no_reading` | "Waiting for bin sensor" | same, neutral | |
+| E9 | `out_of_range` | "Bin sensor reading looks wrong" | same, fault tone | |
+| E10 | `bad_calibration` | (falls to the generic text) | "Bin needs calibrating" — technician wording, fault tone | |
+
+**The screen the user saw on 2026-09-19** ("sensors not reading normally",
+which then never went back to main) matches no literal string in the code.
+The nearest are E7/E9 on the bin gauge, shown on `/session` and during the
+deposit's bin wait — both screens where, until K2's 180 s cap, a missing
+sensor could hold the page indefinitely. It is reproduced as `?sim=A7-no_echo_start`
+on `/session/deposit` when that page is redone, and the designed A7 outcome
+replaces it.
+
+## F. Client-side conditions
+
+| ID | Condition | Pages | Today | Designed | Exercised by | Shot |
+|---|---|---|---|---|---|---|
+| F1 | API unreachable / 5xx | Any page that calls the API | Mixed: deposit shows "Something went wrong" with **no action and no countdown** (phase `error`) — leaves only after the 120 s away-timer; others show an inline error or nothing | **Fault outcome** "I can't reach the EcoCharge server right now." Action "Try again", 10 s → `/start` | Seeded network error | |
+| F2 | 401 on any call or the long-poll (session ended elsewhere, token expired) | Every visit page | `leaveToStart()` immediately (K2, verified) | Same, plus one line on `/start` for 4 s: "Your visit ended." | Real: end the session via a second `/qr-link` | |
+| F3 | **No telemetry frame for ≥ 15 s** (ESP32-A, the bridge or the kiosk PC is down) | `/session`, `/session/deposit` | **Not detected**: `sensors.receivedAt` exists but nothing compares it to now | Hub: deposit disabled "The machine is resting". Deposit: **fault outcome** (K4), 10 s → `/start` | `?sim=F3` (a stream that stops) | |
+| F4 | Camera unavailable (`getUserMedia` fails) | `/session/deposit` | Phase `error` (as F1) | Fault outcome "The scanner camera isn't available." 10 s → `/start` | Deny the camera in Playwright | |
+| F5 | Idle timeout: 30 s at home → attract; 120 s away → visit ends | All | Done (K2) | Same; the attract becomes the idle cycle (V2) | Real | |
+| F6 | Idle-suspension cap: a page suspended > 180 s | `/session/deposit` | Visit ends (K2) | Unchanged — the safety net under D6/F3 | Real (wait) | |
+| F7 | Pairing code expires on `/auth` | `/auth` | A fresh code is minted at zero (K2) | Same | Real | |
+| F8 | Charging start refused (port taken 409, not enough credits) | `/session/charging` | Inline error text | Warn outcome with the reason, action "Pick another port", 15 s → `/session` | Seeded 409 | |
+| F9 | Unspent-credit visit after a fault | any | — | Covered by K4's copy: credits stay on the account | — | |
+
+## Found while writing this (read in code, 2026-09-20)
+
+1. **The kiosk drops `ultrasonicFault`** — the server sends it in every `ports`
+   frame (`devices.ts`), but `KioskSensors` has no field for it, so no page can
+   tell a faulted sensor from a missing one. Fix with the first sensor-aware
+   page (`/session` or `/session/deposit`), and move `/diag`'s "no echo" test
+   from distance to the field (brief §11).
+2. **Stale telemetry is never noticed** (F3) — a dead ESP32-A leaves the
+   deposit page waiting for a bottle that can never be detected.
+3. **Three dead ends violate K1 today:** `/session/result` (every outcome),
+   `/session/bin-full`, and the deposit page's `error` phase.
+4. **`/session/charging`'s Back goes to `/session/result`**, not the hub
+   (`charging/page.tsx`, `StationConfirmBar onBack`) — fix when that page is
+   redone.
+5. **The charge receipt does not listen for `unsupportedLoad`** (A11) — a
+   refused device during the receipt is invisible there.
