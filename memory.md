@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-19 (21:30) — The ultrasonic check found ESP32-A crash-looping, and has been for two days
+
+**The user added a capacitor across the sensors' VCC/GND (steady 4.8 V now, no dips) and asked whether code elsewhere interferes with the ultrasonics.** The bridge log answered first: `boot` events every ~11 s, 873 in the log window back to 2026-09-17 18:16, and "Panic handler entered multiple times". A raw 35 s capture (bridge paused and restored, `serial=up` re-verified) gave three panics with backtraces; decoded against the 5.7.0 ELF copied from the kiosk PC, every crash PC is a hot kernel function inside the verified image, and the flash at that PC reads `ffffffff`. **So the flash intermittently stops answering — electrical or a failing module, not app logic, and not the capacitor (it predates it).** Full detail and the bench order: the new first sub-item of the ULTRASONICS entry in `08-master-checklist.md`.
+
+**Why it matters beyond the crash:** the 2026-09-18 quantification (entrance 2.0%, bin-top 2.4%, bin-bottom 66.4% real echoes) was sampled from a board that restarted every ~11 s, running a 9 s boot and self-test each time. The marginal-supply theory those numbers supported is not disproved, but it rests on data from a crashing board and should be re-measured once A is stable.
+
+**Nobody noticed for two days because nothing reported restarts as a problem.** The bridge logs each `boot` event at INFO, and telemetry kept arriving between crashes, so `serial=up` and a live dashboard looked healthy. A boot counter or restart-rate alarm in the bridge would have caught it the first evening — worth adding in the debugging phase.
+
+**Two small traps from the capture itself:** PowerShell 5.1's `>` redirect turned `esp_capture.py`'s output into a line of `?` (use a script that writes its own file, as `rawcap.py` did); and the kiosk PC's firmware tree is `C:\Users\EcoCharge\Documents\EcoCharge\esp\ecocharge`, deeper than a `-Depth 8` search reaches.
+
+---
+
 ## 2026-09-19 (evening) — UI redo session 1: brand assets done, start page's art ready, paused for the ultrasonics
 
 **Where it stopped, and why:** the user paused the UI session at ~21:40 to check the ultrasonics after adding a capacitor across the sensors' VCC/GND. The resume point is the "RESUME HERE" note at the top of Phase E's live items in `08-master-checklist.md`. Everything below is committed (`6b30be0`, `aaf85d6`).
