@@ -7,6 +7,12 @@ MANDATORY RULES to follow."* Where this brief and `02-design-mandate.md`
 disagree, **this brief wins** (the conflicts are listed in §9). Everything the
 mandate says that this brief does not contradict still applies.
 
+**This brief and its sessions are for the UI redo ONLY** (user, 2026-09-19:
+*"THIS IS ONLY FOR THIS PURPOSE ONLY"*). The session that finishes the redo
+writes the next phase's starting prompt, `18-debug-and-physical-test-start-prompt.md`
+(Debugging and Physical Testing of the System), as its last act — see the
+handoff section of `17-ui-session-start-prompt.md`.
+
 **Scope of the next session: UI ONLY.** No firmware, bridge or infra work —
 except restoring a service that is down, because a page cannot be
 screenshot-verified against a dead instance (the brownout rule still stands).

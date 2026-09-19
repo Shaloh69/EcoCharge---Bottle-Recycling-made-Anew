@@ -351,6 +351,7 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 - [ ] **Website** — 8 pages through the gate
 - [ ] **Sensor and bin cards read the telemetry `fault` field** instead of treating any distance ≥ 399.5 as "no echo" — a genuine 483.2 cm echo was shown as "no echo" on 2026-09-19 (brief §11)
 - [ ] **`bash ops/ui-audit.sh --strict` exits 0**
+- [ ] **Hand-off: write `docs/planning/18-debug-and-physical-test-start-prompt.md`** for the next phase, Debugging and Physical Testing, once every item above is `[x]` — built to the spec in `17-ui-session-start-prompt.md`'s hand-off section, open items taken from the checklist and `14-production-readiness.md`, not from memory (user, 2026-09-19)
 
 > **Full-redo pass, 2026-08-11 — triggered by the user sending a screenshot of the admin login.** It was the exact centred "logo, two fields, button" card that `02-design-mandate.md` §2 bans; the earlier pass had removed the gradients from it and marked it done, but the *layout* was the tell, not the decoration. Two standing instructions came with it and now govern this phase: **(a)** the reference deck is used for the **mascot only** — all layout direction comes from independently researched external references, listed per surface in `docs/design-screenshots/README.md`; **(b)** every design claim needs a real screenshot at the surface's real resolution, stored in `docs/design-screenshots/`.
 >

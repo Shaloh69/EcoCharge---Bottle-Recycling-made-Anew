@@ -16,6 +16,10 @@ over Tailscale for flashing/serial work on the physical hardware.
 > then only the 2026-09-19 entries of `memory.md` and only Phase E of the
 > checklist. Items 1-4 total ~470 KB, nearly all hardware history, and read in
 > full they would fill the context before the design work begins.
+> **Those sessions are for the UI redo ONLY** (user, 2026-09-19). Reuse prompt 17
+> after every `/clear` until the redo is done; the session that finishes it writes
+> `docs/planning/18-debug-and-physical-test-start-prompt.md` for the next phase,
+> Debugging and Physical Testing, and each later phase ends the same way.
 
 1. **`memory.md`** (repo root) — the running engineering log, newest-first.
    More current than any planning doc.

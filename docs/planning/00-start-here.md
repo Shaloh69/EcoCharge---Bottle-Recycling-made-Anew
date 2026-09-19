@@ -1,7 +1,9 @@
 # EcoCharge — Starting Prompt for Claude Code (post-reset, current as of 2026-08-20)
 
 > **NEXT SESSION (after 2026-09-19) IS UI-ONLY. Start it by pasting
-> `docs/planning/17-ui-session-start-prompt.md`.** Read
+> `docs/planning/17-ui-session-start-prompt.md`** — for the UI redo ONLY; reuse it
+> after every `/clear` until the redo is done, then the finishing session writes
+> prompt 18 for Debugging and Physical Testing. Read
 > `docs/planning/16-ui-overhaul-brief.md` before anything else — the user made
 > every rule in it mandatory. Then `bash ops/ui-audit.sh` for the baseline. The
 > brief's open questions were answered 2026-09-19 (§12); only Q3, the step-strip
