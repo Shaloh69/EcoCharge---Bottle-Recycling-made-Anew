@@ -1,25 +1,37 @@
 import {
   Baloo_2 as FontBaloo,
+  Barlow_Condensed as FontBarlowCondensed,
   IBM_Plex_Mono as FontPlexMono,
   IBM_Plex_Sans as FontPlexSans,
+  Outfit as FontOutfit,
 } from "next/font/google";
 
 /**
- * Kiosk typography — docs/planning/02-design-mandate.md SS4.6, corrected
- * against the real Figma reference (EcoCharge.pdf) rather than the earlier
- * speculative Outfit/IBM-Plex-Sans-only guidance. Baloo 2 is a real, free
- * Google Font in the same rounded/bubble-letter family the reference deck
- * uses for headings, buttons, and the logotype (alongside Fredoka/Quicksand/
- * Comfortaa as legitimate alternates - Baloo 2 chosen and committed to,
- * don't mix in another one later). IBM Plex Sans carries body copy. Credit
- * numerals use tabular figures within Baloo 2 itself, not a separate mono
- * family - see SS4.6's typography correction for why.
+ * Kiosk typography - settled by MEASUREMENT against the start-page image,
+ * 2026-09-19 (docs/planning/16-ui-overhaul-brief.md §2.4): every candidate
+ * rendered at every weight and scored against the image's own text by ink
+ * overlap and width ratio at matched height.
+ *
+ *   "Welcome!"                 Barlow Condensed 800   (width 1.001, IoU 0.60)
+ *   tagline, body, footer      IBM Plex Sans 400      (+ slight tracking)
+ *   CTA label, step labels     Outfit 500/600         (width 1.000)
+ *   telemetry numbers          IBM Plex Mono          (mandate)
+ *   handwritten callout        traced, brand/kiosk/callout.svg - no font matched
+ *
+ * Baloo 2 is LEGACY: the pages not yet redone still use it via font-display.
+ * Remove it with the last of them.
  */
 
-export const fontDisplay = FontBaloo({
+export const fontWelcome = FontBarlowCondensed({
   subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-baloo",
+  weight: ["800"],
+  variable: "--font-barlow-condensed",
+});
+
+export const fontLabel = FontOutfit({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-outfit",
 });
 
 export const fontSans = FontPlexSans({
@@ -32,4 +44,10 @@ export const fontMono = FontPlexMono({
   subsets: ["latin"],
   weight: ["400", "600"],
   variable: "--font-plex-mono",
+});
+
+export const fontDisplay = FontBaloo({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-baloo",
 });

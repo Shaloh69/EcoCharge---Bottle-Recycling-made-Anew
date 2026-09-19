@@ -1,354 +1,513 @@
 "use client";
-import { useEffect, useState } from "react";
+
+import { useRef } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
-import { motion } from "framer-motion";
-import { ArrowRight, Info, Recycle, UserRound, Zap } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  IconBattery,
+  IconBoltFilled,
+  IconChevronRight,
+  IconHandFinger,
+  IconRecycle,
+} from "@tabler/icons-react";
 
-import { KioskHeader } from "@/components/kiosk/KioskHeader";
-import { WaveDivider } from "@/components/kiosk/WaveDivider";
-import { kioskApi, type Tariff } from "@/lib/api";
-
-const item = {
-  initial: { opacity: 0, y: 16 },
-  animate: { opacity: 1, y: 0 },
-};
+import { KioskStage, STAGE_H, STAGE_W } from "@/components/kiosk/KioskStage";
+import { useMascot, type Mascot } from "@/lib/mascot";
+import lockup from "@/lib/brand/logo-lockup.json";
+import placement from "@/lib/brand/mascot-placement.json";
 
 /**
- * Start Now — the entry point, replacing login as the front door.
- * `02-design-mandate.md` §4.7.1, user-directed 2026-09-11.
+ * Kiosk start page = the user's image, exactly
+ * (docs/design-reference/brand/kiosk-start-default-mascot.png; brief 16 §2, R9).
  *
- * The point of this screen is that a first-time user should be able to
- * understand the machine *before* being asked who they are. Login used to be
- * the first wall; now it is an option behind this. Guest is the default path,
- * an account is an upgrade.
+ * Built as a fixed 1080x1920 stage: every layer sits at the coordinates it was
+ * measured at in the image, so a screenshot of this page overlays the image
+ * pixel for pixel - that overlay is the acceptance test (±16 px per region).
+ * Art comes from brand/ (traced or cut out, never cropped from the image);
+ * the sheet is drawn natively on the image's own measured curve; the text is
+ * live text in the measured fonts; the step strip is rebuilt WITHOUT the
+ * pasted grey box the image carries (brief §2.3, user's answer to Q3).
  *
- * Two things this screen must not lose from the old /auth page:
- *  - the §4.4 guest pooled-credit disclosure, which has to be visible BEFORE
- *    the guest choice is committed. "Start Now" *is* that choice, so the
- *    disclosure lives next to it here rather than on a later screen;
- *  - honest failure. The old guest handler navigated onward even when auth
- *    failed, landing the user in a hub whose every call 401'd. This one stays
- *    put and says so.
+ * The 1-in-100 easter egg swaps in its own image's layout: logo right-aligned
+ * and higher so it clears his hair (brief §2.2). The sheet is the same in both.
  *
- * The credit figures come from GET /api/kiosk/tariff, never hardcoded — an
- * admin can change them at runtime, and a stale copy on the one screen whose
- * job is explaining the deal would be worse than showing nothing.
+ * "/" redirects here, and KioskRoot counts it as home. The technician's way
+ * to /diag is a 3-second press on the logo - the image has no room for a
+ * visible "System Check" button, and a stranger should not find one.
  */
+
+type Layout = {
+  mascot: { file: string; x: number; y: number; w: number; h: number };
+  sheetEdgePoly: number[];
+  logo: { x: number; y: number; w: number; h: number };
+  tagline: { left?: number; right?: number; top: number; size: number };
+  callout: { file: string; x: number; y: number; w: number; h: number };
+};
+
+const LAYOUTS: Record<Mascot, Layout> = {
+  buer: {
+    mascot: { ...placement.default, file: "mascot-default.webp" },
+    sheetEdgePoly: placement.default.sheetEdgePoly,
+    logo: lockup.kioskFrame.default,
+    tagline: { left: 318, top: 208, size: 32 },
+    callout: { file: "callout.svg", x: 700, y: 355, w: 345, h: 350 },
+  },
+  easterEgg: {
+    mascot: { ...placement.easterEgg, file: "mascot-easter-egg.webp" },
+    sheetEdgePoly: placement.easterEgg.sheetEdgePoly,
+    logo: lockup.kioskFrame.easterEgg,
+    tagline: { right: STAGE_W - 1052, top: 156, size: 32 },
+    callout: { file: "callout-easter-egg.svg", x: 600, y: 240, w: 475, h: 490 },
+  },
+};
+
+/** The sheet's top edge: the image's own curve, measured per column (brief §2.2). */
+function sheetPath(poly: number[], offset = 0) {
+  const y = (x: number) => poly.reduce((acc, c) => acc * x + c, 0) + offset;
+  let d = `M0 ${y(0).toFixed(1)}`;
+
+  for (let x = 12; x <= STAGE_W; x += 12) d += ` L${x} ${y(x).toFixed(1)}`;
+
+  return `${d} L${STAGE_W} ${STAGE_H} L0 ${STAGE_H} Z`;
+}
+
+const STEPS = [
+  { n: 1, label: "Scan", cx: 215, icon: "scan" },
+  { n: 2, label: "Deposit", cx: 552, icon: "deposit" },
+  { n: 3, label: "Charge", cx: 896, icon: "charge" },
+] as const;
+const STEP_CY = 1667;
+/** Chevron centres, measured in the image - not the midpoints between circles. */
+const CHEVRON_CX = [389.5, 716.5];
+const STEP_D = 170;
+
+const rise = {
+  hidden: { opacity: 0, y: 18 },
+  shown: { opacity: 1, y: 0 },
+};
+
 export default function StartPage() {
   const router = useRouter();
+  const mascot = useMascot();
+  // Brief B8: ALL motion off under reduced motion. framer-motion's "user" mode
+  // (app/providers.tsx) still fades opacity, so the entrance is made instant.
+  const reduce = useReducedMotion();
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toDiag = useRef(false);
 
-  const [tariff, setTariff] = useState<Tariff | null>(null);
+  const proceed = () => {
+    if (toDiag.current) return;
+    router.push("/auth");
+  };
 
-  // Deliberately no live slot availability here: GET /:id/ports requires a
-  // token and this screen renders before the user has chosen guest-or-account.
-  // Loosening auth on an existing endpoint to decorate an entry screen is not a
-  // trade worth making — the real availability is one tap away on /session.
+  const logoDown = () => {
+    toDiag.current = false;
+    pressTimer.current = setTimeout(() => {
+      toDiag.current = true;
+      router.push("/diag");
+    }, 3000);
+  };
+  const logoUp = () => {
+    if (pressTimer.current) clearTimeout(pressTimer.current);
+  };
 
-  useEffect(() => {
-    let cancelled = false;
-
-    void (async () => {
-      try {
-        const t = await kioskApi.tariff();
-
-        if (!cancelled) setTariff(t);
-      } catch {
-        // Non-fatal: the screen still works without the numbers, it just
-        // explains the deal in words instead. Never block entry on this.
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  /**
-   * Guest mode was removed 2026-09-18 (user decision). Starting a session now
-   * means pairing a phone, so this opens the scan screen instead of minting an
-   * anonymous session.
-   *
-   * Why it matters beyond the button: guest credits went to one shared account
-   * and were effectively discarded, so a person could deposit bottles and end
-   * up with nothing. Every deposit now belongs to a real account.
-   */
-  const handleStart = () => router.push("/auth");
+  const L = LAYOUTS[mascot ?? "buer"];
 
   return (
-    <div className="flex flex-col flex-1" style={{ background: "#FFFFFF" }}>
-      <KioskHeader />
-
+    <KioskStage className="bg-ec-ground">
+      {/* A tap anywhere proceeds - it is an attract screen; the pill says how.
+          Every layer that spans the stage but is not a control is
+          pointer-events-none: the step strip once swallowed every tap on the
+          CTA, and the sheet made the logo's 3-second technician press
+          unreachable (both found by testing taps, not by the overlay). */}
       <motion.div
-        animate="animate"
-        className="flex flex-col flex-1"
-        initial="initial"
-        transition={{ staggerChildren: 0.08 }}
+        animate={mascot ? "shown" : "hidden"}
+        className="absolute inset-0 bg-ec-ground text-ec-ink"
+        initial="hidden"
+        role="presentation"
+        transition={{ staggerChildren: reduce ? 0 : 0.028 }}
+        onClick={proceed}
       >
-        {/* ── Explanation band ───────────────────────────────────────────
-            Fixed proportion of the display, like the attract screen's 62%.
-            Sized to content it left ~600px of dead white below the tariff row
-            at 1080x1920 — the "phone page stretched on a big display" failure
-            this surface already had to fix once (§4.6 / the 600px shell cap). */}
-        <div
-          className="relative flex flex-col"
-          style={{ background: "#0F7A3D", flex: "0 0 56%", paddingBottom: 0 }}
-        >
-          {/* flex-1 + justify-center on the CONTENT, not on the band: the wave
-              divider is the band's last child and must stay pinned to its
-              bottom edge. Centering the band's children as a group instead
-              leaves a slab of green stranded below the wave. */}
-          <div className="px-12 pt-10 relative z-10 flex-1 flex flex-col justify-center">
-            <motion.h1
-              className="font-extrabold"
-              style={{
-                color: "#FFFFFF",
-                fontSize: 64,
-                lineHeight: 1.04,
-                letterSpacing: "-0.03em",
-              }}
-              transition={{ duration: 0.3 }}
-              variants={item}
-            >
-              Turn a bottle into
-              <br />
-              charging time.
-            </motion.h1>
+        {/* Decoration: blob, hills, sprigs - traced from the image */}
+        <img
+          alt=""
+          className="pointer-events-none absolute left-0 top-0"
+          height={1400}
+          src="/brand/start-background.svg"
+          width={STAGE_W}
+        />
 
-            <motion.p
-              style={{
-                color: "rgba(255,255,255,0.86)",
-                fontSize: 26,
-                lineHeight: 1.5,
-                marginTop: 18,
-                maxWidth: 820,
-              }}
-              transition={{ duration: 0.3 }}
-              variants={item}
-            >
-              Drop in a clean plastic bottle. The machine checks it, gives you
-              credits, and those credits charge your phone at one of the slots
-              below.
-            </motion.p>
-
-            <motion.div
-              className="flex items-center"
-              style={{ gap: 18, marginTop: 26, marginBottom: 30 }}
-              transition={{ duration: 0.3 }}
-              variants={item}
-            >
-              <Image
-                alt=""
-                aria-hidden="true"
-                height={190}
-                src="/mascot/attract-hero.png"
-                style={{ height: "auto", width: "auto", maxHeight: 190 }}
-                width={150}
-              />
-
-              <div className="flex flex-col" style={{ gap: 12 }}>
-                {[
-                  { n: "1", label: "Drop your bottle in", icon: Recycle },
-                  { n: "2", label: "Earn credits automatically", icon: null },
-                  { n: "3", label: "Plug in and charge", icon: Zap },
-                ].map((s) => (
-                  <div
-                    key={s.n}
-                    className="flex items-center"
-                    style={{ gap: 14 }}
-                  >
-                    <span
-                      className="flex items-center justify-center rounded-full font-extrabold shrink-0"
-                      style={{
-                        width: 44,
-                        height: 44,
-                        background: "rgba(255,255,255,0.18)",
-                        border: "2px solid rgba(255,255,255,0.32)",
-                        color: "#FFFFFF",
-                        fontSize: 21,
-                      }}
-                    >
-                      {s.n}
-                    </span>
-                    <span
-                      style={{
-                        color: "#FFFFFF",
-                        fontSize: 27,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {s.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          </div>
-
-          <div style={{ position: "relative", zIndex: 10, marginBottom: -1 }}>
-            <WaveDivider color="#FFFFFF" />
-          </div>
-        </div>
-
-        {/* ── What it's worth ──────────────────────────────────────────── */}
-        {/* justify-center so any leftover height is shared above and below the
-            tariff row rather than dumped underneath it as one dead band. */}
-        <div
-          className="px-12 pt-6 flex-1 flex flex-col justify-center"
-          style={{ gap: 20 }}
-        >
-          {tariff && (
-            <motion.div transition={{ duration: 0.3 }} variants={item}>
-              <p
-                className="uppercase font-semibold"
-                style={{
-                  color: "#4A6B58",
-                  fontSize: 19,
-                  letterSpacing: "0.16em",
-                  marginBottom: 12,
-                }}
-              >
-                What a bottle is worth
-              </p>
-              <div className="flex" style={{ gap: 14 }}>
-                {tariff.tiers.map((t) => (
-                  <div
-                    key={t.label}
-                    className="flex-1 flex flex-col items-center"
-                    style={{
-                      background: "#F6FBF7",
-                      border: "2px solid #D6E7DC",
-                      borderRadius: 18,
-                      padding: "16px 10px",
-                      gap: 2,
-                    }}
-                  >
-                    <span
-                      style={{
-                        color: "#4A6B58",
-                        fontSize: 20,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {t.label}
-                    </span>
-                    <span style={{ color: "#7C9587", fontSize: 18 }}>
-                      {t.max_ml === null
-                        ? "larger bottles"
-                        : `up to ${t.max_ml} ml`}
-                    </span>
-                    <span
-                      className="font-extrabold"
-                      style={{ color: "#0F7A3D", fontSize: 30, marginTop: 4 }}
-                    >
-                      {t.credits} {t.credits === 1 ? "credit" : "credits"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <p
-                style={{
-                  color: "#4A6B58",
-                  fontSize: 22,
-                  marginTop: 12,
-                  textAlign: "center",
-                }}
-              >
-                1 credit ={" "}
-                <strong style={{ color: "#14231B" }}>
-                  {tariff.minutes_per_credit} minutes
-                </strong>{" "}
-                of charging
-                {tariff.load_limits_enforced && tariff.wh_per_credit
-                  ? ` (or ${tariff.wh_per_credit} Wh - larger devices use credits faster)`
-                  : ""}
-                .
-              </p>
-              <p
-                style={{
-                  color: "#4A6B58",
-                  fontSize: 20,
-                  marginTop: 6,
-                  textAlign: "center",
-                }}
-              >
-                For phones, power banks and laptops
-                {tariff.max_device_watts
-                  ? ` (up to ${tariff.max_device_watts} W)`
-                  : ""}
-                .
-              </p>
-            </motion.div>
-          )}
-        </div>
-
-        {/* ── Action band ──────────────────────────────────────────────── */}
+        {/* The mascot. Her waist is cut in the source, so she enters from
+            below the sheet and her ambient motion only ever goes DOWN: the cut
+            edge never rises above the sheet (brief §3.2). */}
         <motion.div
-          className="px-12 pb-10 flex flex-col"
-          style={{ gap: 14 }}
-          transition={{ duration: 0.3 }}
-          variants={item}
+          className="absolute"
+          style={{
+            left: L.mascot.x,
+            top: L.mascot.y,
+            width: L.mascot.w,
+            height: L.mascot.h,
+          }}
+          transition={{ duration: reduce ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+          variants={{
+            hidden: { opacity: 0, y: 48 },
+            shown: { opacity: 1, y: 0 },
+          }}
         >
-          {/* Guest mode is gone (2026-09-18), so the §4.4 disclosure that used to
-              sit here - "guest credits go to a shared balance and can't be
-              moved to an account later" - is not just unnecessary, it would be
-              WRONG. Credits now always belong to the account that scanned. */}
-          <div
-            className="flex items-start"
-            style={{
-              gap: 12,
-              background: "#F6FBF7",
-              border: "2px solid #D6E7DC",
-              borderRadius: 16,
-              padding: "14px 18px",
-            }}
-          >
-            <Info className="shrink-0" color="#4A6B58" size={26} />
-            <p style={{ color: "#4A6B58", fontSize: 20, lineHeight: 1.45 }}>
-              Scan the code on the next screen with the EcoCharge app. Your
-              credits{" "}
-              <strong style={{ color: "#14231B" }}>stay on your account</strong>
-              , so bottles you deposit today are still yours next time.
-            </p>
-          </div>
-
-          <button
-            className="w-full flex items-center justify-center font-extrabold transition-transform active:scale-[0.98]"
-            style={{
-              background: "#16A34A",
-              color: "#FFFFFF",
-              height: 124,
-              borderRadius: 62,
-              fontSize: 40,
-              gap: 18,
-              boxShadow: "0 10px 30px rgba(15,122,61,0.28)",
-            }}
-            type="button"
-            onClick={handleStart}
-          >
-            Scan to start
-            <ArrowRight size={40} strokeWidth={3} />
-          </button>
-
-          <button
-            className="w-full flex items-center justify-center font-bold transition-colors"
-            style={{
-              color: "#0F7A3D",
-              fontSize: 24,
-              height: 80,
-              borderRadius: 40,
-              border: "2px solid #D6E7DC",
-              background: "#FFFFFF",
-              gap: 12,
-            }}
-            type="button"
-            onClick={handleStart}
-          >
-            <UserRound size={26} strokeWidth={2.5} />
-            No app yet? The next screen shows how to get it
-          </button>
+          {mascot && (
+            <img
+              alt={
+                mascot === "buer"
+                  ? "Buer, the EcoCharge mascot, holding a bottle"
+                  : "The EcoCharge mascot, a man in a suit, holding out his hand"
+              }
+              className="mascot-bob block h-full w-full"
+              src={`/brand/${L.mascot.file}`}
+            />
+          )}
         </motion.div>
+
+        <motion.img
+          alt=""
+          className="pointer-events-none absolute"
+          src={`/brand/${L.callout.file}`}
+          style={{
+            left: L.callout.x,
+            top: L.callout.y,
+            width: L.callout.w,
+            height: L.callout.h,
+          }}
+          transition={{ duration: reduce ? 0 : 0.18 }}
+          variants={{
+            hidden: { opacity: 0, rotate: -4, scale: 0.94 },
+            shown: { opacity: 1, rotate: 0, scale: 1 },
+          }}
+        />
+        <span className="sr-only">Recycle bottles, big impact!</span>
+
+        {/* Logo + tagline. The tagline is live text, not part of the SVG. */}
+        <motion.div
+          transition={{ duration: reduce ? 0 : 0.18 }}
+          variants={{
+            hidden: { opacity: 0, y: -12 },
+            shown: { opacity: 1, y: 0 },
+          }}
+        >
+          <img
+            alt="EcoCharge"
+            className="absolute select-none"
+            draggable={false}
+            src="/brand/ecocharge-logo.svg"
+            style={{
+              left: L.logo.x,
+              top: L.logo.y,
+              width: L.logo.w,
+              height: L.logo.h,
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerCancel={logoUp}
+            onPointerDown={logoDown}
+            onPointerLeave={logoUp}
+            onPointerUp={logoUp}
+          />
+          <p
+            className="absolute m-0 whitespace-nowrap font-sans text-ec-ink"
+            style={{
+              left: L.tagline.left,
+              right: L.tagline.right,
+              top: L.tagline.top,
+              fontSize: L.tagline.size,
+              letterSpacing: "0.02em",
+              lineHeight: 1.2,
+            }}
+          >
+            Recycle.Charge. A Greener Tomorrow
+          </p>
+        </motion.div>
+
+        {/* The sheet: a pale-green band, then the sheet itself, on the image's curve */}
+        <svg
+          aria-hidden
+          className="pointer-events-none absolute left-0 top-0"
+          height={STAGE_H}
+          viewBox={`0 0 ${STAGE_W} ${STAGE_H}`}
+          width={STAGE_W}
+        >
+          {/* The band starts 6 px above the measured curve: the mascot
+              cut-outs stop 3-5.5 px above it (brand/tools/mascot_cutouts.py
+              follows the image's raw edge where it dips below the fit), and
+              drawn on the curve itself the band left a cream sliver under the
+              waist - invisible under Buer's apron, a light line under the
+              suit. The image's own band top is within 5 px of this. */}
+          <path
+            className="fill-ec-sheet-band"
+            d={sheetPath(L.sheetEdgePoly, -6)}
+          />
+          <path className="fill-ec-sheet" d={sheetPath(L.sheetEdgePoly, 17)} />
+        </svg>
+
+        <main className="pointer-events-none absolute inset-0">
+          <motion.h1
+            className="absolute inset-x-0 m-0 text-center font-welcome text-ec-heading"
+            style={{
+              top: 1198,
+              fontSize: 122,
+              fontWeight: 800,
+              lineHeight: 1,
+              letterSpacing: "0.01em",
+              paddingRight: 15,
+            }}
+            transition={{ duration: reduce ? 0 : 0.18 }}
+            variants={rise}
+          >
+            Welcome!
+          </motion.h1>
+
+          <motion.p
+            className="absolute m-0 text-center font-sans text-ec-ink"
+            style={{
+              left: 297,
+              width: 480,
+              top: 1333,
+              fontSize: 33,
+              lineHeight: "38px",
+              letterSpacing: "0.015em",
+            }}
+            transition={{ duration: reduce ? 0 : 0.18 }}
+            variants={rise}
+          >
+            Turn your empty bottles into charging credits.
+          </motion.p>
+
+          <motion.button
+            className="pointer-events-auto absolute flex items-center rounded-full bg-ec-cta font-label text-ec-on-cta shadow-none outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed"
+            style={{
+              left: 317,
+              top: 1447,
+              width: 448,
+              height: 88,
+              paddingLeft: 20,
+              gap: 36,
+              fontSize: 32,
+              fontWeight: 500,
+            }}
+            transition={{ duration: reduce ? 0 : 0.18 }}
+            type="button"
+            variants={rise}
+            onClick={(e) => {
+              e.stopPropagation();
+              proceed();
+            }}
+          >
+            <span
+              aria-hidden
+              className="cta-tap relative block"
+              style={{ width: 76, height: 76 }}
+            >
+              <svg className="absolute inset-0" fill="none" viewBox="0 0 66 66">
+                <path
+                  className="stroke-ec-on-cta"
+                  d="M40 51H14a9 9 0 0 1-9-9V14a9 9 0 0 1 9-9h28a9 9 0 0 1 9 9v17"
+                  strokeLinecap="round"
+                  strokeWidth={4.5}
+                />
+              </svg>
+              <IconHandFinger
+                className="absolute"
+                size={58}
+                stroke={2.2}
+                style={{ left: 23, top: 18 }}
+              />
+            </span>
+            Touch to Proceed
+          </motion.button>
+
+          {/* Scan › Deposit › Charge - rebuilt natively, NO box (Q3). It spans the
+            stage so its children can use frame coordinates, so it must not
+            take pointer events: it sat over the CTA and swallowed every tap. */}
+          <motion.ol
+            aria-label="How it works"
+            className="pointer-events-none absolute inset-0 m-0 list-none p-0"
+            transition={{ duration: reduce ? 0 : 0.18 }}
+            variants={rise}
+          >
+            {STEPS.map((s, i) => (
+              <li key={s.n}>
+                <div
+                  className="absolute rounded-full bg-ec-step inset-ring-5 inset-ring-ec-step-ring"
+                  style={{
+                    left: s.cx - STEP_D / 2,
+                    top: STEP_CY - STEP_D / 2,
+                    width: STEP_D,
+                    height: STEP_D,
+                  }}
+                >
+                  <StepIcon kind={s.icon} />
+                </div>
+                <span
+                  className="absolute flex items-center justify-center rounded-full bg-ec-badge font-label text-ec-on-cta"
+                  style={{
+                    left: s.cx - 83 - 26,
+                    top: 1614 - 26,
+                    width: 52,
+                    height: 52,
+                    fontSize: 30,
+                    fontWeight: 600,
+                  }}
+                >
+                  {s.n}
+                </span>
+                <span
+                  className="absolute text-center font-label text-ec-label"
+                  style={{
+                    left: s.cx - 100,
+                    width: 200,
+                    top: 1748,
+                    fontSize: 34,
+                    fontWeight: 600,
+                    lineHeight: 1.2,
+                  }}
+                >
+                  {s.label}
+                </span>
+                {i < STEPS.length - 1 && (
+                  <IconChevronRight
+                    aria-hidden
+                    className="absolute text-ec-chevron"
+                    size={60}
+                    stroke={3}
+                    style={{ left: CHEVRON_CX[i] - 30, top: 1640 }}
+                  />
+                )}
+              </li>
+            ))}
+          </motion.ol>
+        </main>
+
+        {/* Footer: the rules sit where the image has them (107-196 and
+            900-989); they are not symmetric about the text, so they are
+            placed, not flexed. */}
+        <motion.footer
+          className="absolute inset-x-0 top-0 font-sans text-ec-ink"
+          transition={{ duration: reduce ? 0 : 0.18 }}
+          variants={rise}
+        >
+          <span
+            aria-hidden
+            className="absolute block h-[2px] bg-ec-rule"
+            style={{ left: 107, width: 89, top: 1856 }}
+          />
+          <p
+            className="absolute m-0 whitespace-nowrap text-center"
+            style={{
+              left: 138,
+              width: 800,
+              top: 1841,
+              fontSize: 25.7,
+              lineHeight: "32px",
+            }}
+          >
+            Thank you for supporting a cleaner and greener campus!
+          </p>
+          <span
+            aria-hidden
+            className="absolute block h-[2px] bg-ec-rule"
+            style={{ left: 900, width: 89, top: 1856 }}
+          />
+        </motion.footer>
       </motion.div>
-    </div>
+    </KioskStage>
+  );
+}
+
+function StepIcon({ kind }: { kind: "scan" | "deposit" | "charge" }) {
+  if (kind === "scan") {
+    // Scan: a slim PET bottle in a landscape frame of corner brackets, drawn
+    // to the image (Tabler's bottle is a squat flask). The image leans the
+    // bottle ~8 degrees; the brackets are a lighter green.
+    return (
+      <svg
+        aria-hidden
+        className="absolute inset-0"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        viewBox="0 0 170 170"
+      >
+        {[
+          "M40 65V52h13",
+          "M121 52h13v13",
+          "M134 111v13h-13",
+          "M53 124H40v-13",
+        ].map((d) => (
+          <path
+            key={d}
+            className="stroke-ec-scan-frame"
+            d={d}
+            strokeWidth={4.5}
+          />
+        ))}
+        <g
+          className="stroke-ec-icon-scan"
+          strokeWidth={5}
+          transform="rotate(8 86 86)"
+        >
+          <rect height={11} rx={3} width={16} x={78} y={32} />
+          <path d="M80 43v6c0 6-10 9-10 17v60c0 6 3 13 8 13 3-3 6-3 8 0 2-3 5-3 8 0 5 0 8-7 8-13V66c0-8-10-11-10-17v-6" />
+          <path d="M70 70h32M70 92h32" />
+        </g>
+      </svg>
+    );
+  }
+  if (kind === "deposit") {
+    // Deposit: a lidded bin with a white recycle mark, drawn to the image's
+    // measured size. Tabler's filled archive has a handle slot cut into its
+    // body, which jumbled the recycle mark laid over it.
+    return (
+      <>
+        <svg aria-hidden className="absolute inset-0" viewBox="0 0 170 170">
+          <rect
+            className="fill-ec-icon-deposit"
+            height={14}
+            rx={4}
+            width={105}
+            x={33}
+            y={41}
+          />
+          <rect
+            className="fill-ec-icon-deposit"
+            height={75}
+            rx={7}
+            width={95}
+            x={38}
+            y={58}
+          />
+        </svg>
+        <IconRecycle
+          className="absolute text-ec-on-cta"
+          size={58}
+          stroke={2.1}
+          style={{ left: 56, top: 66 }}
+        />
+      </>
+    );
+  }
+
+  // Charge: a horizontal battery with a bolt. Tabler's battery-charging
+  // breaks the outline around its bolt and read as "{⚡}" at this size.
+  return (
+    <>
+      <IconBattery
+        className="absolute text-ec-icon-charge"
+        size={150}
+        stroke={1.05}
+        style={{ left: 10, top: 10 }}
+      />
+      <IconBoltFilled
+        className="absolute text-ec-icon-charge"
+        size={40}
+        style={{ left: 62, top: 65 }}
+      />
+    </>
   );
 }

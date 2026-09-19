@@ -2,13 +2,56 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  /* Inter is banned (docs/planning/02-design-mandate.md SS1) - real families
-     wired via next/font in app/layout.tsx, exposed as CSS vars here. Baloo 2
-     is the rounded/friendly display face confirmed by the real Figma
-     reference (SS4.6), not the earlier speculative Outfit guidance. */
+  /* ═══ THE KIOSK'S TOKEN LAYER — docs/planning/16-ui-overhaul-brief.md ═══
+     Every colour below the "LEGACY" line predates the 2026-09-19 redo and is
+     deleted as the page that still uses it is rebuilt. Redone pages use ONLY
+     the ec-* tokens and the four font tokens here - never a literal. */
+
+  /* Fonts, settled by measurement against the start-page image (brief §2.4) */
   --font-sans: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-baloo), "Baloo 2", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --font-welcome: var(--font-barlow-condensed), "Barlow Condensed", ui-sans-serif, sans-serif;
+  --font-label: var(--font-outfit), "Outfit", ui-sans-serif, system-ui, sans-serif;
+
+  /* The image's palette: median of real pixels (brief §2.1, §2.6) */
+  --color-ec-ground: #FCF9F3;      /* page cream */
+  --color-ec-sheet: #F9FEF7;       /* bottom sheet */
+  --color-ec-sheet-band: #E4F2D9;  /* the sheet's pale-green top band */
+  --color-ec-blob: #8ED48C;        /* organic blobs, hills - decorative only (1.67:1) */
+  --color-ec-blob-deep: #83BF77;
+  --color-ec-step: #E6F6DD;        /* step circle */
+  --color-ec-step-ring: #D7EBD0;
+  --color-ec-badge: #4A922D;       /* step number badge; white numeral 3.86:1, large text */
+  --color-ec-cta: #096834;         /* primary action; white on it 6.90:1 */
+  --color-ec-cta-pressed: #075A2D; /* white on it 8.37:1 */
+  --color-ec-on-cta: #FFFFFF;
+  --color-ec-heading: #055923;     /* "Welcome!" - 8.12:1 on ground */
+  --color-ec-ink: #087830;         /* wordmark, tagline, body, footer - 5.34:1 on ground */
+  --color-ec-accent: #056832;      /* the handwritten callout */
+  --color-ec-leaf: #4C712D;        /* logo leaf */
+  --color-ec-icon: #146939;
+  --color-ec-icon-scan: #196F3E;
+  --color-ec-scan-frame: #75AD62; /* the scan corner brackets - decorative */
+  --color-ec-icon-deposit: #086B34;
+  --color-ec-icon-charge: #0F6E38;
+  --color-ec-label: #186740;       /* step labels - 6.09:1 on the step circle */
+  --color-ec-chevron: #107D4A;
+  --color-ec-rule: #398C4C;        /* footer rules - 4.09:1, non-text */
+
+  /* Roles the image does not show, needed by the other kiosk pages. Neutral
+     ramp from mandate §4 (kiosk: text #14231B); every text pair checked. */
+  --color-ec-panel: #FFFFFF;
+  --color-ec-text: #14231B;        /* 15.54:1 on ground */
+  --color-ec-muted: #4A6B58;       /* 5.65:1 on ground, 5.81:1 on sheet */
+  --color-ec-line: #CFE3CC;        /* hairlines, decorative */
+  --color-ec-warn: #B26A00;        /* icons and bars - 4.03:1, non-text */
+  --color-ec-warn-ink: #8A4B00;    /* 6.47:1 on ground, 6.09:1 on warn-surface */
+  --color-ec-warn-surface: #FDF1DC;
+  --color-ec-danger: #B42318;      /* 6.26:1 on ground; white on it 6.57:1 */
+  --color-ec-danger-surface: #FDECEA;
+
+  /* ═══ LEGACY — pre-redo tokens, removed page by page ═══ */
+  --font-display: var(--font-baloo), "Baloo 2", ui-sans-serif, system-ui, sans-serif;
 
   /* ── Brand greens ── */
   --color-eco-forest:      #051A08;
@@ -441,6 +484,21 @@ body {
   50%      { transform: translateY(-10px); }
 }
 .float-anim { animation: float-anim 3.4s ease-in-out infinite; }
+
+/* Start page (brief B8). The mascot's ambient motion goes only DOWN from
+   rest, so her waist cut can never rise above the sheet (brief §3.2). The
+   hand on the CTA taps now and then - the one cue for what to do. */
+@keyframes mascot-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(7px); }
+}
+.mascot-bob { animation: mascot-bob 5.6s ease-in-out infinite; }
+@keyframes cta-tap {
+  0%, 70%, 100% { transform: translate(0, 0) scale(1); }
+  80%           { transform: translate(-2px, 3px) scale(0.94); }
+  90%           { transform: translate(0, 0) scale(1); }
+}
+.cta-tap { animation: cta-tap 2.6s ease-in-out infinite; }
 
 /* Real requirement, not previously implemented anywhere in this file: every
    animated-background/idle-transition rule in this project's design mandate

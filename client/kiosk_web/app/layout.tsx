@@ -6,7 +6,13 @@ import clsx from "clsx";
 import { Providers } from "./providers";
 
 import { KioskRoot } from "@/components/kiosk/KioskRoot";
-import { fontDisplay, fontMono, fontSans } from "@/config/fonts";
+import {
+  fontDisplay,
+  fontLabel,
+  fontMono,
+  fontSans,
+  fontWelcome,
+} from "@/config/fonts";
 
 export const metadata: Metadata = {
   title: "EcoCharge Kiosk",
@@ -28,16 +34,24 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html suppressHydrationWarning lang="en">
+    // The next/font variables go on <html>, not <body>. Tailwind v4 emits the
+    // theme's `--font-sans: var(--font-plex-sans), ...` on :root, and a var()
+    // on :root that names a variable defined only on <body> is invalid there -
+    // so every font utility fell back to the system stack. Found 2026-09-20:
+    // no kiosk page had ever rendered in its intended fonts.
+    <html
+      suppressHydrationWarning
+      className={clsx(
+        fontDisplay.variable,
+        fontWelcome.variable,
+        fontLabel.variable,
+        fontSans.variable,
+        fontMono.variable,
+      )}
+      lang="en"
+    >
       <head />
-      <body
-        className={clsx(
-          "font-sans antialiased",
-          fontDisplay.variable,
-          fontSans.variable,
-          fontMono.variable,
-        )}
-      >
+      <body className="font-sans antialiased">
         <Providers
           themeProps={{
             attribute: "class",

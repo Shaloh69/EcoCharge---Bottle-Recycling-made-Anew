@@ -6,6 +6,24 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-20 (02:10) — UI redo session 3: the idle video is fixed, and the kiosk start page is the image, live
+
+**Done:** V1 (`14d6fde`) and kiosk `/start` (passed its gate, deployed to `desktop-gklhcri:30013`, zero console errors through the tap to `/auth`). Evidence on the two Phase E items. Pre-flight was clean: Playwright schemas load, audit = brief §10, host up since 2026-09-18 04:32, all five tunnels 200.
+
+**What the code and the docs did not say:**
+- **"Trim before the bottle vanishes" would have cut her last line.** "Shall we begin?" straddles the frame where the bottle goes. The loop was built from real frames instead (forward 0–207, a 5-frame RIFE bridge to frame 38, 38→1 reversed so the last frame is frame 1) and the line moved onto the reversed frames, where her mouth is moving anyway (it is "Welcome…" backwards).
+- **The AI mark sits over her shoe heel for the first 1.3 s**, so painting it black would have notched the heel. It is static, neutral grey, ~32% white — un-blended exactly: H = (C − M)/(1 − M/255). Her **fingertips leave the source frame** on the right in the same stretch; unrecoverable, so the idle page must pin the video flush right (`rightEdgeFlush`), the same rule as the stills' waist cut.
+- **A black dress on a black background:** isnet-anime kept the black gap between ponytail and neck as figure. The fix is pixel-level, not model-level: pure black (≤ 6) that touches the border or covers ≥ 150 px is background, whatever the model says. The dress never qualifies.
+- **No kiosk page had ever rendered in its intended fonts.** next/font puts its CSS variables on the element it is given (`<body>`); Tailwind v4 emits `--font-sans: var(--font-plex-sans)` on `:root`, where that variable does not exist, so the whole value is invalid and every `font-*` fell back to the system stack — Baloo 2 and Plex included, since August. Moved to `<html>`. Nothing reported it: `document.fonts` simply listed nothing loaded.
+- **Hit-testing bugs are invisible to a pixel overlay.** The page passed ±16 px while two full-stage layers (the step list, then the sheet SVG) sat on top of the CTA and the logo; a tap on the button hit the list, and the technician's 3-second logo press could never fire. Found by clicking in Playwright and by the design-review agent. Rule used since: every layer that spans the stage but is not a control is `pointer-events-none`.
+- **Tailwind v4: `outline-none` + `focus-visible:outline-4` = no outline** (the style comes from a variable that `outline-none` set to `none`); needs `focus-visible:outline-solid`. And framer-motion's `reducedMotion="user"` still animates opacity — the page makes its entrance instant itself.
+- **Two environment traps, both silent:** the Playwright MCP browser profile has a saved **33% zoom for `localhost:3113`** (DPR 0.333 — screenshots look like a layout collapse; use `127.0.0.1`), and **next/font in `next dev` times out over IPv6 on this machine** and falls back without an error page (`NODE_OPTIONS=--dns-result-order=ipv4first`).
+- **Python `write_text` on Windows writes CRLF.** Three LF files were converted on the first edit; caught by prettier's warnings, restored. Edit files with `read_bytes`/`write_bytes` or the Edit tool.
+
+**Not done, deliberately:** the `/design-review` *skill* could not run (this clone has no `origin/HEAD`, and `main` is 70 commits ahead of `origin/main`, so pointing it there would have reviewed 70 commits); the `design-review` *agent* was run on the page instead. REFERENCES.md did not exist although the brief pointed to it — created, with the video tools' licences.
+
+---
+
 ## 2026-09-19 (23:50) — UI redo session 2: the session-end hole was on the server too, and it is closed
 
 **K2 is fixed, deployed and verified live with two accounts** (full evidence on the Phase E item). Pre-flight was clean: Playwright schemas load, the audit matches brief §10, the host has been up since 2026-09-18 04:32 with all five tunnels 200.
