@@ -283,8 +283,7 @@ export default function AuthPage() {
             transition={t(0.18)}
             variants={rise}
           >
-            Scan{" "}
-            <br />
+            Scan <br />
             to start
           </motion.h1>
           <motion.p
@@ -505,7 +504,11 @@ export default function AuthPage() {
                 >
                   <span
                     className="whitespace-nowrap font-label text-ec-heading tabular-nums"
-                    style={{ fontSize: dense ? 24 : 30, fontWeight: 600, lineHeight: 1.1 }}
+                    style={{
+                      fontSize: dense ? 24 : 30,
+                      fontWeight: 600,
+                      lineHeight: 1.1,
+                    }}
                   >
                     {tier.credits} {tier.credits === 1 ? "credit" : "credits"}
                   </span>
