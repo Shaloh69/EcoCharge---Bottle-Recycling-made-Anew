@@ -19,7 +19,7 @@ Everything below is a **mandatory rule** I set on 2026-09-19.
 
 **Before you build anything:**
 1. Read `docs/planning/16-ui-overhaul-brief.md` in full. It's the rulebook, and it wins over `02-design-mandate.md` where they disagree. Read the mandate only in the sections the current surface needs.
-2. Save your context for the design work. From `memory.md`, read only the entries dated 2026-09-19. From `docs/planning/08-master-checklist.md`, read only Phase E. Skip the hardware history.
+2. Save your context for the design work. From `memory.md`, read only the two UI entries: "2026-09-19 (evening) — UI redo session 1" and "2026-09-19 — Context-degradation check, the UI audit…". **Skip the 21:30 and 22:40 entries of the same date — they are hardware (ESP32-A crash loop, ultrasonic firmware fix), already resolved.** From `docs/planning/08-master-checklist.md`, read only Phase E, **starting at its "RESUME HERE" note** — that is where the last UI session stopped. Skip the hardware history.
 3. Confirm the Playwright MCP tools actually load: run ToolSearch for `mcp__playwright__browser_navigate` and check that you get a schema back, not just a name. If they don't load, stop and tell me, because the per-page loop depends on them.
 4. Run `bash ops/ui-audit.sh` and show me the baseline.
 5. Check that the host is up, and get the current tunnel URLs from it. They change on every restart, so don't use a URL from any doc or from memory.
@@ -40,9 +40,10 @@ Everything below is a **mandatory rule** I set on 2026-09-19.
 - The mascots aren't Genshin-related, so no credit.
 - The mascots exist only in my two images, one pose each. The logo comes from `EcoCharge.pdf`.
 - The admin may switch component library if a better template needs it.
-- **Still open:** the grey box behind the Scan › Deposit › Charge row. Show me `docs/design-reference/brand/notes/step-strip-explained.png` once and ask me. If I don't answer, rebuild the row without the box.
+- **The grey box behind the Scan › Deposit › Charge row: NO box** (answered 2026-09-19). Rebuild the three steps natively, sharp, straight on the sheet.
+- **Fonts are settled by measurement** (brief §2.4): Barlow Condensed 800 for "Welcome!", IBM Plex Sans 400 for body, Outfit 500 for the button and step labels; the handwritten callout is traced from the image. **Kiosk icons: Tabler** (installed). **Routing:** the image is built at `/start`, and `/` redirects there.
 
-**Order of work:** brand assets first (logo SVG and mascot cut-outs, both edge-checked), then the kiosk start page, then the rest of the kiosk, the admin, the app (with the rename) and the website. Fix each surface's theme tokens before its first page.
+**Order of work:** brand assets are **done** (`brand/`, committed): the logo SVGs, both mascot cut-outs, and the start page's traced background and callout. **Resume at the "RESUME HERE" note in Phase E:** the kiosk token layer and fonts, then the kiosk `/start` page, then the rest of the kiosk, the admin, the app (with the rename) and the website. Fix each surface's theme tokens before its first page.
 
 **When the UI redo is finished, and only then:**
 - The redo will probably take several sessions. After each `/clear`, I'll paste this same prompt again until it's done. "Done" means every Phase E redo item is `[x]` and `bash ops/ui-audit.sh --strict` exits 0.
@@ -51,7 +52,7 @@ Everything below is a **mandatory rule** I set on 2026-09-19.
   - Its first line says that session is for debugging and physical testing **only**.
   - It says what to read first and what to skip, so the context goes on the work.
   - It carries the rules and hardware cautions that apply: CLAUDE.md's hard rules, gate G5, and the brownout rule.
-  - It lists the open items, taken from the checklist and `14-production-readiness.md` rather than from memory. At least: the ultrasonic fix (my capacitor and PSU results, the module swap, then bin calibration); a real bottle deposit end to end; phone charging on real ports with per-port voltage calibration; the overcurrent trip load test before anything heavier than a phone; one person holding more than one port; pairing on the kiosk with the rebuilt app; and the AutoAdminLogon decision.
+  - It lists the open items, taken from the checklist and `14-production-readiness.md` rather than from memory. At least: the ultrasonic follow-ups (the fault itself was firmware, fixed in A 5.8.0 on 2026-09-19 — what remains is the entrance reading ~3.5 cm and holding the FSM in `scanning`, bin-top scatter, then bin calibration; and ESP32-A stays wired WITHOUT its own GND wire); a real bottle deposit end to end; phone charging on real ports with per-port voltage calibration; the overcurrent trip load test before anything heavier than a phone; one person holding more than one port; pairing on the kiosk with the rebuilt app; and the AutoAdminLogon decision.
   - It lists what's already decided, so I'm not asked again.
   - It uses the same working rhythm, including writing the next phase's starting prompt at its own end if any phases remain.
 
