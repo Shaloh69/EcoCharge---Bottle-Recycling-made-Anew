@@ -101,7 +101,21 @@ text — so adopting the image's palette also fixes a real accessibility gap.
    that is 255 everywhere. The suit image is a 115 KB JPEG. Both are flattened
    composites — every mascot cut-out must be made by background removal (§3.2).
 
-### 2.4 Fonts — candidates, to be settled by measurement
+### 2.4 Fonts — SETTLED by measurement 2026-09-19
+
+Every candidate below (plus look-alikes) was rendered at every weight and scored
+against the image's own text by ink overlap at matched height; the width ratio
+at matched height is the strongest tell (a wrong family sets visibly wider or
+narrower). Then checked by eye, rendered under the crop.
+
+| Role | Use | Evidence |
+|---|---|---|
+| "Welcome!" | **Barlow Condensed 800** | width 1.001, IoU 0.60 (next family: width 1.23 or 1.06) |
+| Tagline, body, footer | **IBM Plex Sans 400**, slight positive tracking | 500 measured width 0.997 but reads heavier than the image by eye; 400 is 0.976 narrow, so add tracking |
+| CTA label, step labels | **Outfit 500** (labels may want 600) | width 1.000, IoU 0.51–0.54; near-identical by eye |
+| Handwritten callout | **Traced from the image** — `brand/kiosk/callout.svg`, `callout-easter-egg.svg` | 21 hand fonts, with and without slant: best Delius + 0.12 slant at IoU 0.46. Not close, so traced per the rule below |
+
+The candidate lists that were measured:
 
 Identified by eye as *styles*; the family must be proven, not guessed. For each
 text role, render every candidate at the mock's size and compare against the
@@ -127,6 +141,35 @@ The deck's own text is exported as unnamed Type 3 fonts, so it cannot name these
 | Chevrons | Lucide `chevron-right` |
 
 Prefer the family already in the surface's dependencies. One family per surface, one stroke weight.
+
+**Kiosk decision 2026-09-19: Tabler (`@tabler/icons-react` 3.47, MIT), installed.**
+Lucide (the kiosk's old family) has no bottle and no recycling bin; Tabler has
+`IconBottle`, `IconRecycle`, `IconBatteryCharging` (horizontal), `IconHandClick`,
+`IconHandFinger`, `IconArchiveFilled`, `IconChevronRight`. Compose: Scan = four
+corner brackets (drawn, lighter green) + `IconBottle`; Deposit = `IconArchiveFilled`
++ white `IconRecycle`; Charge = `IconBatteryCharging`. Lucide is removed from each
+kiosk page as it is redone.
+
+### 2.6 Step strip and sheet — measured 2026-09-19
+
+- Step circles ⌀ ≈ 170 at x 215 / 552 / 896, y ≈ 1667, fill `#E6F6DD` with a
+  faint darker ring `#D7EBD0`; labels below at y ≈ 1760–1782.
+- Number badges ⌀ ≈ 52, centres ≈ (132, 1614) / (469, 1614) / (813, 1614),
+  fill **`#4A922D`**, white numeral.
+- Chevrons `#107D4A`; icon inks: scan `#196F3E`, deposit bin `#086B34`,
+  charge `#0F6E38` (all within the `#146939` family of §2.1).
+- The sheet's top edge is in `brand/mascot/placement.json` (`sheetEdgePoly`).
+
+### 2.7 Built so far (2026-09-19) — the art is ready, the page is not
+
+`brand/` holds everything the page composes, each file in the 1080×1920 frame's
+own coordinates so the stack overlays the image: `logo/` (+ `lockup.json`, both
+layouts), `mascot/` (+ `placement.json`), `kiosk/start-background.svg`,
+`kiosk/callout.svg`, `kiosk/callout-easter-egg.svg`. **Routing decided**: the
+image is built at `/start` and `/` redirects there server-side, so the
+touchscreen (which autoruns `/`) boots into it; "Touch to Proceed" goes to
+`/auth`; `KioskRoot`'s idle timer must count `/start` as home. The old `/start`
+tariff explainer moves to `/auth` when that page is redone.
 
 ---
 

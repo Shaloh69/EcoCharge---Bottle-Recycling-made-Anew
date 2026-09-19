@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-19 (evening) — UI redo session 1: brand assets done, start page's art ready, paused for the ultrasonics
+
+**Where it stopped, and why:** the user paused the UI session at ~21:40 to check the ultrasonics after adding a capacitor across the sensors' VCC/GND. The resume point is the "RESUME HERE" note at the top of Phase E's live items in `08-master-checklist.md`. Everything below is committed (`6b30be0`, `aaf85d6`).
+
+**Pre-flight, all verified from real output:** Playwright MCP schemas load; `ui-audit.sh` baseline identical to brief §10; host up since 2026-09-18 04:32, all five ports bound, all five tunnels 200 from outside, and both deployed Next bundles carry the current API hostname — nothing needed restoring. Q3 answered: **no box** behind the step strip.
+
+**What was learned that the code does not say:**
+- **The image's lockup is the deck's lockup re-spaced, not scaled.** The wordmark is 1:1 (492 × 92 in both) but the leaf sits ~41 px nearer the "E". Copying the deck's spacing would have failed the overlay; the leaf was fitted by overlap instead.
+- **The brief's sheet crest was 51 px off** (1110 written, 1163 measured). The sheet edge is the same curve in both images to 1–2 px, now a polynomial in `brand/mascot/placement.json`, shared by the mascot cut and the page's own sheet.
+- **The segmentation model's alpha is not trustworthy at line art or inside the body.** It returned 250–254 across the body (everything slightly see-through) and 0.89 on a fingertip outline pixel whose true coverage is 0.51 — which left a light rim on dark grounds. Both were caught by looking at 2× crops, not by `check-image-edges.py`, which passed the flawed versions. The fix (colour-based edge alpha from the nearest foreground and background) is in `brand/tools/mascot_cutouts.py`'s docstring.
+- **A trace of a "closed" silhouette can still come back with holes** (vtracer did, on the on-dark bolt backing); the outer contour is used instead.
+- **Font identity was measured, not guessed**, and the width ratio at matched height was the decisive number; the handwriting matched nothing (21 fonts), so it was traced. Results in brief §2.4.
+- **A green check can be printed by the fallback branch.** A `git add` that hit a gitignored path exited 1, which skipped the secret sweep, and `|| echo "SWEEP: clean"` announced a sweep that never ran. Re-run for real on the commit: clean. Don't write sweeps as `cmd && sweep || echo clean`.
+
+---
+
 ## 2026-09-19 — Context-degradation check, the UI audit, and two images that now define the brand
 
 **Why this entry exists: the user is about to `/clear`, and the next session is UI-only under mandatory rules.** Everything they said about the UI is in `docs/planning/16-ui-overhaul-brief.md`. Read that, not this, for the rules. This entry records what was found and why.

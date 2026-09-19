@@ -338,6 +338,23 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 > palettes exist in none of the four surfaces. **The live items for the redo are these:**
 
 - [x] **Brand assets — done 2026-09-19, in `brand/` (README there).** Logo: one clean SVG, no raster, no mask — the deck's wordmark outlines at 1:1 plus a vtracer trace of the mark (IoU 0.993 vs source), re-spaced to the image (leaf fitted by overlap; rendered over the image's own logo, ink IoU 0.968), in light and on-dark variants (on-dark fills the bolt so it is not a black gap), plus mark-only files for favicon/launcher. Mascots: isnet-anime segmentation, clipped at the measured sheet edge, background-colour and halo cleanup, opaque core; the repo script reproduces the reviewed files pixel for pixel. **Checks run:** `check-image-edges.py` passes on all eight files (mascots `--allow bottom`); 2× crops on light and dark of hair, fingers, bottle, neck gaps, waist cut and bolt. Three defects were found by looking and fixed before commit: a hill ghost beside the suit mascot's fingertip, a light rim on line-art edges (model alpha 0.89 where 0.51 was right), and two holes in the on-dark bolt backing. Page-level check (step 3) happens per page.
+> **RESUME HERE (UI session paused 2026-09-19 ~21:40 by the user, to check the
+> ultrasonics).** Done and committed: brand assets (`6b30be0`), the start page's
+> traced art and the Tabler icon dependency (`aaf85d6`); fonts settled by
+> measurement (brief §2.4); step-strip and sheet geometry measured (brief §2.6);
+> routing decided (brief §2.7). **Next, in order:** (1) kiosk token layer in
+> `client/kiosk_web/styles/globals.css` from brief §2.1/§2.6, and fonts in
+> `config/fonts.ts` (Barlow Condensed 800, Outfit 500/600, keep IBM Plex Sans
+> and Mono); (2) build `/start` as a fixed 1080×1920 stage composing `brand/`
+> files at their recorded coordinates, sheet drawn from `sheetEdgePoly`, steps
+> rebuilt with NO box (user, Q3); `lib/mascot.ts` roll (crypto, 1/100,
+> `?mascot=male` force), mascot ambient motion only DOWNWARD so the waist cut
+> never rises above the sheet; technician route to `/diag` via long-press on
+> the logo (the old visible "System Check" button has no place in the image);
+> (3) Playwright at 1080×1920, overlay both layouts on their images, ±16 px.
+> **Not yet reviewed by eye:** `brand/kiosk/callout-easter-egg.svg` (its IoU
+> of 1.000 is circular — same threshold made and tested it).
+
 - [ ] **Easter egg** — the male mascot at 1-in-100, one cryptographically random roll per appearance, plus a force switch for screenshots, on every surface (brief §3.4)
 - [ ] **Kiosk token layer** moved to the image's palette; the kiosk's `ui-audit` rows at 0 (brief §2.1, §4)
 - [ ] **Kiosk `/start` = the image**, overlaid at 1080×1920, regions within ±16 px; step strip rebuilt natively, without the pasted rectangle (brief §2)
