@@ -15,7 +15,8 @@ paints the ground itself.
 Both start-page images share this background (only the logo and mascot move),
 so one trace serves both.
 
-Output: brand/kiosk/start-background.svg, viewBox 0 0 1080 1920.
+Output: brand/kiosk/start-background.svg, viewBox 0 0 1080 1400 (nothing
+of the decoration lies below the sheet edge) - place it at the frame's top-left.
 Run from the repo root:  python brand/tools/trace_start_background.py
 """
 import json

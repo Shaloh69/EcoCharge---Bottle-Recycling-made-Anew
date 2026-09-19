@@ -1,0 +1,60 @@
+{
+  "source": "docs/design-reference/brand/video/idle-welcome-source.mp4",
+  "size": [
+    1080,
+    1920
+  ],
+  "fps": 24,
+  "frames": 251,
+  "duration": 10.458,
+  "loop": "source frames 0-207 forward, 5 RIFE frames to 38, 38-1 reversed; the last frame is source frame 1, so it wraps to 0 seamlessly",
+  "rightEdgeFlush": {
+    "why": "her fingertips leave the source frame on the right; pin the video's right edge to the screen edge",
+    "outputFrames": [
+      [
+        0,
+        31
+      ],
+      [
+        220,
+        250
+      ]
+    ]
+  },
+  "speech": [
+    {
+      "text": "Welcome to EcoCharge! I am Buer, your guide.",
+      "start": 0.0,
+      "end": 2.96
+    },
+    {
+      "text": "Recycle empty bottles here.",
+      "start": 3.44,
+      "end": 4.88
+    },
+    {
+      "text": "Scan and deposit your bottle.",
+      "start": 5.3,
+      "end": 6.78
+    },
+    {
+      "text": "Help reduce plastic waste.",
+      "start": 7.08,
+      "end": 8.64
+    },
+    {
+      "text": "Shall we begin?",
+      "start": 9.24,
+      "end": 10.14
+    }
+  ],
+  "audio": {
+    "loudness": "-16 LUFS integrated, -1.5 dBTP"
+  },
+  "files": {
+    "alpha": "idle-welcome.webm",
+    "fallbackOnCream": "idle-welcome.mp4",
+    "poster": "idle-welcome-poster.webp"
+  },
+  "credit": "Animation and voice are AI-generated (the source carried Google's visible AI mark, removed at the user's request) - credit on the about page."
+}

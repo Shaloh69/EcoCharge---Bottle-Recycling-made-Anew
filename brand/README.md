@@ -43,6 +43,40 @@ head-and-shoulders into a circle. Never let the bottom edge float.
 How they were cut, and why each step exists: the docstring of
 `tools/mascot_cutouts.py`. Rebuild: `python brand/tools/mascot_cutouts.py`.
 
+## Video — `video/` (brief §3.5 V1)
+
+| File | Use |
+|---|---|
+| `idle-welcome.webm` | The idle video: Buer, full-body, keyed out, 1080×1920, 24 fps, 10.46 s, VP9 **with alpha** + Opus. The kiosk's Edge plays this, on the cream design. |
+| `idle-welcome.mp4` | Fallback: the same frames composited on the kiosk cream `#FCF9F3`, H.264 + AAC. |
+| `idle-welcome-poster.webp` | Frame 0 with alpha, for the `<video poster>`. |
+| `idle-welcome.json` | Size, frame count, the loop's construction, speech timings, and **`rightEdgeFlush`**. |
+
+Built 2026-09-20 from `docs/design-reference/brand/video/idle-welcome-source.mp4`
+with all four fixes the user chose: trimmed before her bottle vanishes and
+looped seamlessly (forward 0–207, a 5-frame RIFE bridge, 38–1 reversed, so it
+wraps to frame 0), keyed off black, upscaled with an anime model, and the
+corner AI mark un-blended out. "Shall we begin?" is kept, moved onto the
+reversed frames where her mouth moves. Every step and why: the docstring of
+`tools/idle_video.py`. Rebuild: `python brand/tools/idle_video.py`.
+
+**Place it with its right edge on the screen's right edge.** Her fingertips
+leave the source frame on the right in output frames 0–31 and 220–250;
+nothing can recover them, so — like the mascots' waist cut — the page hides
+that edge behind the screen edge. Everything else has clearance (soles ≥ 7 px,
+hair ≥ 6 px).
+
+**Credit:** the animation and voice are AI-generated, and the AI mark was
+removed at the user's request, so the about page says so.
+
+Checks run 2026-09-20: `check-image-edges.py` on every 6th frame plus the last
+— 31 strict frames and 12 fingertip frames (right edge allowed) — 0 failed;
+loop seam 0.36 against a median frame step of 1.53; alpha verified by decoding
+the WebM back (`alpha_mode 1`, alpha 0–255); audio −16.2 LUFS / −1.8 dBTP;
+frames viewed on cream and dark, with 2× crops of hair, heel and frills.
+Known and accepted: in the 5-frame bridge (≈ 0.2 s) her lower hand is briefly
+translucent as it swings — an interpolation ghost that reads as motion blur.
+
 ## Checks — every time any file here changes (brief §3.2)
 
 1. `python ops/check-image-edges.py brand/mascot --allow bottom` (and the
