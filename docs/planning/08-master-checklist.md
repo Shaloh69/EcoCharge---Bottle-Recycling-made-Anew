@@ -363,6 +363,9 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 > **Not yet reviewed by eye:** `brand/kiosk/callout-easter-egg.svg` (its IoU
 > of 1.000 is circular — same threshold made and tested it).
 
+- [ ] **SECURITY, DO FIRST — kiosk sessions never end (brief §11b K2).** Verified 2026-09-19: `endSession` has no caller and the only `token.clear()` is in the 401 handler, so a person who walks away leaves their session and credits to the next person. Every end path (Done, receipts, idle, failure auto-return) must end the session, clear the token and land on `/start`; verify with two accounts end to end.
+- [ ] **Kiosk failure screens return to main by themselves (brief §11b K1, K4)** — rejected bottle, bin full/not detected/timeout, scanner unavailable, sensor fault, API error: mascot + one sentence + one action + a visible countdown back to `/start`. Today `/session/result` and `/session/bin-full` wait for a tap forever; the user saw a sensor-fault screen stay put during testing.
+- [ ] **Kiosk event matrix (brief §11b K3)** — `docs/design-reference/KIOSK-EVENTS.md`: every server event, reject reason, FSM state and sensor fault × every kiosk page, each with a designed state, exercised by a force switch or seeded event and screenshotted.
 - [ ] **Easter egg** — the male mascot at 1-in-100, one cryptographically random roll per appearance, plus a force switch for screenshots, on every surface (brief §3.4)
 - [ ] **Kiosk token layer** moved to the image's palette; the kiosk's `ui-audit` rows at 0 (brief §2.1, §4)
 - [ ] **Kiosk `/start` = the image**, overlaid at 1080×1920, regions within ±16 px; step strip rebuilt natively, without the pasted rectangle (brief §2)

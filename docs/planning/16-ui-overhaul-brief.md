@@ -441,6 +441,64 @@ fall back to the distance only when the field is missing.
 
 ---
 
+## 11b. Kiosk flow rules — MANDATORY (user, 2026-09-19, late evening)
+
+The user's words: *"add that in the kiosk to have checks for all, like Failed Bin
+is to go back to the main screen also; also check how one session leaves so that
+another user can scan the QR again to link their account to the kiosk; handle and
+check all events and design accordingly. Right now a test error said sensors not
+reading normally but the screen did not revert back to main."*
+
+**Verified in the code the same evening (read, not assumed):**
+- **Nothing ends a session.** `kioskApi.endSession` exists (`lib/api.ts:136`) and
+  has **no caller**. The only `token.clear()` in the app is in the 401 handler
+  (`lib/api.ts:44–51`). The idle timer only navigates (`KioskRoot.tsx:76`), and the
+  receipts clear `lastDeposit`/`chargingSession` but not the token. **So a person
+  who walks away leaves their session — and their credits — to whoever touches
+  the screen next, until the token expires on the server.** A security finding:
+  it is fixed FIRST, before any other page work (CLAUDE.md: security findings are
+  fixed immediately, never filed as backlog).
+- **Failure screens are dead ends.** `/session/result` (rejected bottle) and
+  `/session/bin-full` move on only when someone taps (`result/page.tsx:85,98`,
+  `bin-full/page.tsx:113,130`); neither returns to the main screen by itself.
+- The "sensors not reading normally" screen the user saw is not a literal string
+  in the code; the nearest copy is `BinBatteryGauge.tsx:25` ("Bin sensor not
+  responding") and the reject reasons in `lib/rejection.ts`. Reproduce it before
+  fixing it — find which screen it was, not which string is closest.
+
+**The rules:**
+- **K1 — No dead ends.** Every outcome screen — bottle rejected (each reject
+  reason), bin full / bin not detected / bin timeout, scanner unavailable, a
+  sensor or hardware fault, a network or API error — shows the mascot, one warm
+  sentence (B7), one clear action, and a **visible countdown**, then returns to
+  the main screen (`/start`) **by itself**. A tap may leave sooner; nothing may
+  wait forever.
+- **K2 — A session ends completely, every time.** Every path that finishes one
+  person's use — "Done", both receipts, the idle timeout, the auto-return from a
+  failure — calls `endSession`, clears the token (`token.clear()`) and any
+  per-session storage, and lands on `/start`. The next person then scans a
+  **freshly minted** QR at `/auth`; the previous pairing code is never shown
+  again. Verify it end to end: link account A, walk away (let idle fire), and
+  confirm the screen shows `/start`, `sessionStorage` has no token, the API
+  refuses A's old token for kiosk calls or the session reads ended, and a new QR
+  links account B cleanly.
+- **K3 — Handle and check every event, and design each outcome.** Before the
+  kiosk pages after `/start` are redone, write an **event matrix** in
+  `docs/design-reference/KIOSK-EVENTS.md`: every server event the kiosk can
+  receive (`ports`, `bottleInBin`, `telemetry`, `nudgeDone`, `bin_full`,
+  `offline`, `refresh`, `EARN`, `SPEND`, `unsupportedLoad`), every reject reason
+  (`bin_not_detected`, `bin_timeout`, `low_confidence`, `nothing_detected`,
+  `scanner_unavailable`), every FSM state, and every per-sensor fault (`ok`,
+  `no_echo_start`, `stuck_high`, `high_before_trig`, and the new `out_of_range`
+  from A 5.8.0) — against every kiosk page: what the person sees, and where the
+  screen goes next. Each row gets a designed screen state (not a generic error)
+  and is **exercised** — by a force switch in the URL or a seeded event, never by
+  reading the code alone — with a screenshot in `docs/design-screenshots/revamp/kiosk/`.
+- **K4 — A hardware fault mid-flow reverts to main.** The case the user saw: a
+  sensor fault during a session must not leave the screen where it was. Show the
+  fault state (K1), end the session (K2) unless it holds unspent credits the
+  person is still using, and return to `/start`.
+
 ## 12. Open questions — answered 2026-09-19
 
 - **Q1 — `applicationId` and signing: decided** (user: "you decide").
