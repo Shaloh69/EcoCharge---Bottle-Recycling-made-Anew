@@ -14,6 +14,8 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 **Nobody noticed for two days because nothing reported restarts as a problem.** The bridge logs each `boot` event at INFO, and telemetry kept arriving between crashes, so `serial=up` and a live dashboard looked healthy. A boot counter or restart-rate alarm in the bridge would have caught it the first evening — worth adding in the debugging phase.
 
+**Then the user asked the question the supply theory had skipped: "are TRIG and ECHO not 5 V?"** TRIG is 3.3 V straight from the ESP32, with no level shifter anywhere in the repo. Many HC-SR04 clones need ~0.7 × VCC ≈ 3.36 V at 4.8 V to see a high, so the pulse sits on their threshold. A sensor that misses the trigger never starts a measurement, which is `no_echo_start` exactly, and per-chip thresholds would explain the per-sensor success rates better than a shared rail does. It also inverts one planned step: turning the PSU up to 5.0 V would make triggering worse. Test with a level shifter on one TRIG line; bench detail is in the ULTRASONICS entry of the checklist. **What the gap in reasoning was:** every earlier theory treated "powered, connected, intermittent" as a supply question and never asked what voltage the trigger itself arrives at, because a meter cannot see a 10 µs pulse and so nobody had ever measured it.
+
 **Two small traps from the capture itself:** PowerShell 5.1's `>` redirect turned `esp_capture.py`'s output into a line of `?` (use a script that writes its own file, as `rawcap.py` did); and the kiosk PC's firmware tree is `C:\Users\EcoCharge\Documents\EcoCharge\esp\ecocharge`, deeper than a `-Depth 8` search reaches.
 
 ---
