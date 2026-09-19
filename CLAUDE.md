@@ -326,6 +326,15 @@ files, then whatever specific phase or doc the current task actually touches.
   **Never reuse a limiter from another endpoint here**: the first attempt put
   the 5-per-15-min guest limiter on the poll, which would have broken pairing
   for every real person while reviewing as correct.
+- **A kiosk token dies with its kiosk session — keep it that way** (2026-09-19,
+  brief 16 §11b K2). `/qr-status` signs a *kiosk* token (`ksid` = session id,
+  `isAdmin:false` always, 30 min), and `requireAuth` refuses it once that
+  session is ended. A new `/qr-link` ends every other open session on that
+  kiosk. Before this, the screen held an ordinary user token, so ending a visit
+  left a working token (and an admin's rights, if an admin paired) on a public
+  machine. Never sign a kiosk token as a plain user token, and never end a
+  visit by clearing storage alone: go through `leaveToStart()` in
+  `kiosk_web/lib/api.ts`. Refresh tokens are also refused as bearer tokens now.
 - **Android App Links cannot work while the hostname rotates.** They need a
   fixed domain serving `assetlinks.json` with the app's signing fingerprint,
   and every Cloudflare quick-tunnel restart changes the hostname. `/pair`

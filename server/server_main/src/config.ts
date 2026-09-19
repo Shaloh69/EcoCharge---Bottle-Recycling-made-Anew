@@ -12,6 +12,11 @@ const schema = z.object({
   JWT_SECRET: z.string().min(1).default("dev-jwt-secret"),
   JWT_EXPIRES_IN: z.string().default("4h"),
   JWT_REFRESH_EXPIRES_IN: z.string().default("30d"),
+  // Tokens handed to the kiosk SCREEN by /api/kiosk/qr-status. Short on
+  // purpose: the screen is a shared public machine, so this is the backstop
+  // for when every other way of ending the visit fails (the real end is the
+  // kiosk session closing - see middleware/auth.ts).
+  KIOSK_TOKEN_EXPIRES_IN: z.string().default("30m"),
   DEVICE_API_KEY: z.string().default("esp32-device-secret"),
   // Comma-separated list of allowed CORS origins, e.g.:
   // https://ecocharge-kiosk.onrender.com,https://ecocharge-admin.onrender.com

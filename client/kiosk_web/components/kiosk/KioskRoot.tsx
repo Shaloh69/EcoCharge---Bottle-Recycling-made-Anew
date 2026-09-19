@@ -1,15 +1,31 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 
 import { IdleScreen } from "./IdleScreen";
 
+import { HOME, endKioskSession, leaveToStart, token } from "@/lib/api";
 import { IdleSuspendProvider, useIdleSuspendState } from "@/lib/idle-suspend";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 
 const HOME_IDLE_MS = 30_000;
 const AWAY_IDLE_MS = 120_000;
+/**
+ * The longest a page may hold the idle timer off (scanning, waiting for the
+ * bin). A real scan or bin wait is seconds; a page stuck in its suspended
+ * state - a sensor that never answers - would otherwise hold the screen
+ * forever, which is the dead end the user saw on 2026-09-19 (brief §11b K1).
+ */
+const MAX_SUSPEND_MS = 180_000;
+
+/** Screens with nobody's visit on them. `/start` is home since 2026-09-19. */
+const isHome = (p: string) => p === "/" || p === "/start";
+/** Screens that make sense only inside a visit. */
+const needsVisit = (p: string) =>
+  p === "/session" || p.startsWith("/session/") || p === "/auth/linked";
+/** Screens a visit must never survive onto (a stray Back, a restored tab). */
+const endsVisit = (p: string) => isHome(p) || p === "/auth";
 const IDLE_EVENTS = [
   "touchstart",
   "click",
@@ -30,7 +46,6 @@ export function KioskRoot({ children }: { children: React.ReactNode }) {
 
 function KioskRootInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const suspended = useIdleSuspendState();
   const { reset: resetLanguage } = useI18n();
   const resetLanguageRef = useRef(resetLanguage);
@@ -38,22 +53,48 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
   const [showIdle, setShowIdle] = useState(false);
 
   // Refs so timer callbacks always see current values without stale closures
-  const isHomeRef = useRef(pathname === "/");
-  const routerRef = useRef(router);
+  const isHomeRef = useRef(isHome(pathname));
   const idleRef = useRef(false); // mirrors showIdle — prevents event-handler re-registration
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suspendCapRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suspendedRef = useRef(suspended);
 
   useEffect(() => {
-    isHomeRef.current = pathname === "/";
+    isHomeRef.current = isHome(pathname);
   }, [pathname]);
+
+  // Brief §11b K2: a visit exists only on the screens that belong to one.
+  // Reaching a visit screen without a token (Back after the end) goes home;
+  // reaching a home screen WITH one (Back from inside a visit, a restored
+  // tab) ends that visit on the spot.
   useEffect(() => {
-    routerRef.current = router;
-  }, [router]);
+    const held = token.get() !== null;
+
+    if (needsVisit(pathname) && !held) {
+      window.location.replace(HOME);
+    } else if (endsVisit(pathname) && held) {
+      void endKioskSession();
+    }
+  }, [pathname]);
 
   const clearTimer = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
   };
+
+  // The idle timeout. At home it only shows the attract screen. Anywhere
+  // else it ends the visit: the person has walked away, and the next person
+  // must not inherit their session (brief §11b K2).
+  const goIdle = useCallback(() => {
+    idleRef.current = true;
+    // A shared public machine: the next person must not inherit the last
+    // person's language. Back to English every time the kiosk goes idle.
+    resetLanguageRef.current();
+    if (isHomeRef.current) {
+      setShowIdle(true);
+    } else {
+      void leaveToStart();
+    }
+  }, []);
 
   // Schedule the next idle trigger based on the current page. A no-op while
   // suspended (SCANNING, bin-confirmation) — the effect below re-arms this
@@ -67,16 +108,9 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
 
     timerRef.current = setTimeout(() => {
       if (suspendedRef.current) return; // safety net if suspension raced the timeout
-      idleRef.current = true;
-      setShowIdle(true);
-      // A shared public machine: the next person must not inherit the last
-      // person's language. Back to English every time the kiosk goes idle.
-      resetLanguageRef.current();
-      if (!isHomeRef.current) {
-        routerRef.current.push("/");
-      }
+      goIdle();
     }, ms);
-  }, []);
+  }, [goIdle]);
 
   // User activity → reset timer (skip while idle screen is visible).
   const resetIdle = useCallback(() => {
@@ -87,14 +121,24 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
   // Suspension changes → clear the timer immediately while suspended, and
   // re-arm it the moment suspension lifts (unless the idle screen is
   // already showing, in which case activity/dismiss handles it as usual).
+  //
+  // Suspension is capped: past MAX_SUSPEND_MS the page is treated as stuck
+  // and the idle action runs anyway, so no page can hold a visit open forever.
   useEffect(() => {
     suspendedRef.current = suspended;
+    if (suspendCapRef.current) clearTimeout(suspendCapRef.current);
     if (suspended) {
       clearTimer();
+      suspendCapRef.current = setTimeout(() => {
+        console.warn(
+          `[kiosk] idle suspended for ${MAX_SUSPEND_MS / 1000}s — treating the page as stuck`,
+        );
+        goIdle();
+      }, MAX_SUSPEND_MS);
     } else if (!idleRef.current) {
       startTimer();
     }
-  }, [suspended, startTimer]);
+  }, [suspended, startTimer, goIdle]);
 
   // Wire up global activity listeners once on mount.
   useEffect(() => {
@@ -106,6 +150,7 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
     return () => {
       IDLE_EVENTS.forEach((e) => window.removeEventListener(e, resetIdle));
       clearTimer();
+      if (suspendCapRef.current) clearTimeout(suspendCapRef.current);
     };
   }, []);
 

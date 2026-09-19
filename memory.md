@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-19 (23:50) — UI redo session 2: the session-end hole was on the server too, and it is closed
+
+**K2 is fixed, deployed and verified live with two accounts** (full evidence on the Phase E item). Pre-flight was clean: Playwright schemas load, the audit matches brief §10, the host has been up since 2026-09-18 04:32 with all five tunnels 200.
+
+**What the code did not say until it was read:**
+- **Clearing the token on the screen would not have been enough.** The kiosk received an ordinary 4 h user token, the same kind the phone gets, including the user's `isAdmin`. Ending the session only stamped `endedAt`, and nothing checked it. So a cleared screen would still have left a working token behind: anyone who copied it could keep spending the last person's credits, and **an admin who paired at the kiosk would have handed the public screen an admin token.** The fix binds the token to its session (`ksid`) and has `requireAuth` check that the session is still open. That costs one primary-key lookup per kiosk request, and nothing else pays it.
+- **The strongest guarantee does not depend on the kiosk browser at all.** A new `/qr-link` ends every other open session on that kiosk, because one screen serves one person. Verified: linking kiosk 1 while B's session was open killed B's token, and B's screen noticed through its long-poll and went home by itself two seconds later. The only safe assumption about a public browser is that it may crash, lose the network, or restore its tab with the last person's `sessionStorage` intact.
+- **Refresh tokens were access tokens.** They are signed with the same secret and `requireAuth` never looked at `type`, so the 30-day refresh token from every login worked as a bearer token for 30 days. No client ever sent one, so rejecting them broke nothing. Fixed and verified live.
+- **Three screens showed made-up figures.** The credit receipt printed "+ 5 min" and "10 min" whatever had happened; the charge receipt fell back to "10 min"; `/auth` said "Refreshes in 2:00" over a code the server expired at 3:00 and never refreshed. All three now show the real figure or "—".
+- **A likely cause of the dead end the user saw:** a page stuck in its idle-suspended state (scanning or bin wait) switched off the idle timer indefinitely. Suspension is now capped at 180 s. That makes every page time out eventually, but it is not K1: the designed countdown screens still come with each page's redo, and the user's specific "sensors not reading normally" screen has not been reproduced yet.
+- **Vitest 4 trap:** calling `mockReset()` on a spy, then giving it a rejecting implementation, fails the *test* with the raw rejection even when the code under test handles it (the trace showed `next(err)` called once). Produce the rejection outside the spy.
+
+**Left in the live DB:** test accounts `k2-test-a-20260919@ecocharge.test` (id 7) and `k2-test-b-…` (id 8), zero credits, sessions 23–27 all ended. Not deleted: that is a destructive write on the live DB and needs the user's word.
+
+---
+
 ## 2026-09-19 (22:40) — Both faults found: a ground wire crashed ESP32-A, and a one-line sleep blinded the ultrasonics
 
 **Both were fixed and verified the same evening, and neither was what weeks of notes said.**

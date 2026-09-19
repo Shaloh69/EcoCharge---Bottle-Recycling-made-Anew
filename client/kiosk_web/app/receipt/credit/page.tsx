@@ -1,17 +1,34 @@
 "use client";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { motion } from "framer-motion";
 
 import { KioskHeader } from "@/components/kiosk/KioskHeader";
 import { MascotAvatar } from "@/components/kiosk/MascotDisplay";
+import { useVisitEnd } from "@/hooks/useVisitEnd";
+import { leaveToStart, user } from "@/lib/api";
 
 const item = {
   initial: { opacity: 0, y: 16 },
   animate: { opacity: 1, y: 0 },
 };
 
+const creditsLabel = (n: number | null) =>
+  n === null ? "—" : `${n} credit${n === 1 ? "" : "s"}`;
+
 export default function CreditReceiptPage() {
-  const router = useRouter();
+  // Read before the visit ends, which is the moment this screen shows. Until
+  // 2026-09-19 this page printed a hard-coded "+ 5 min" and "10 min" whatever
+  // had actually happened.
+  const [earned, setEarned] = useState<number | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
+  const left = useVisitEnd(async () => {
+    const last = JSON.parse(sessionStorage.getItem("lastDeposit") ?? "null");
+
+    if (typeof last?.credits_awarded === "number") {
+      setEarned(last.credits_awarded);
+    }
+    setBalance((await user.credits()).credit_balance);
+  });
 
   return (
     <div className="flex flex-col flex-1">
@@ -55,7 +72,9 @@ export default function CreditReceiptPage() {
               <p className="text-gray-400 text-xs uppercase tracking-widest mb-2">
                 Credits Earned
               </p>
-              <p className="text-green-700 text-4xl font-extrabold">+ 5 min</p>
+              <p className="text-green-700 text-4xl font-extrabold">
+                {earned === null ? "—" : `+ ${creditsLabel(earned)}`}
+              </p>
             </div>
 
             <div
@@ -65,7 +84,9 @@ export default function CreditReceiptPage() {
               <p className="text-gray-400 text-xs uppercase tracking-widest mb-2">
                 Total Balance
               </p>
-              <p className="text-gray-800 text-3xl font-extrabold">10 min</p>
+              <p className="text-gray-800 text-3xl font-extrabold">
+                {creditsLabel(balance)}
+              </p>
             </div>
           </div>
 
@@ -88,16 +109,21 @@ export default function CreditReceiptPage() {
           variants={item}
         >
           Credits saved to your account. Use them anytime to charge your phone.
+          You&apos;re signed out of this kiosk.
         </motion.p>
 
         <motion.button
           className="glass-btn-primary w-full py-6 rounded-2xl text-2xl font-extrabold transition-all active:scale-95"
           transition={{ duration: 0.3 }}
           variants={item}
-          onClick={() => router.push("/")}
+          onClick={() => void leaveToStart()}
         >
           Thank You 🎉
         </motion.button>
+
+        <p aria-live="polite" className="text-base opacity-80">
+          Back to the start screen in {left} s
+        </p>
       </motion.div>
     </div>
   );

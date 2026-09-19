@@ -5,11 +5,8 @@ export const token = {
   get: () =>
     typeof window !== "undefined" ? sessionStorage.getItem("token") : null,
   set: (t: string) => sessionStorage.setItem("token", t),
-  clear: () => {
-    sessionStorage.removeItem("token");
-    sessionStorage.removeItem("session");
-    sessionStorage.removeItem("user");
-  },
+  // No `clear` on purpose: clearing the token alone left the session open on
+  // the server. End a visit with endKioskSession() / leaveToStart() below.
 };
 export const session = {
   get: () =>
@@ -25,6 +22,73 @@ export const userStore = {
   },
   set: (u: object) => sessionStorage.setItem("user", JSON.stringify(u)),
 };
+
+// ── ending a visit (brief 16 §11b K2) ────────────────────────────────────────
+/** Where every finished visit lands, and what the next person sees. */
+export const HOME = "/start";
+
+/**
+ * End one person's use of the kiosk, completely.
+ *
+ * Added 2026-09-19. Nothing used to end a session: `endSession` had no
+ * caller and the only `token.clear()` was in the 401 handler, so someone who
+ * walked away left their session and credits to whoever touched the screen
+ * next. Every end path - Done, both receipts, the idle timeout, a 401 - now
+ * comes through here.
+ *
+ * The screen forgets FIRST, whatever the network does: `sessionStorage` on
+ * this app holds only per-visit data (token, session, user, lastDeposit,
+ * chargingSession), so it is cleared whole rather than key by key, which also
+ * covers any key added later. Anything that must outlive a visit belongs in
+ * localStorage. Then the server is told, which also kills the token there
+ * (kiosk tokens are bound to their session, middleware/auth.ts). If that call
+ * fails, the token still dies when the next person links or after 30 minutes.
+ */
+export async function endKioskSession(
+  { serverEnded = false }: { serverEnded?: boolean } = {},
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const tok = token.get();
+  const sid = session.get();
+
+  sessionStorage.clear();
+  // After a 401 the server has already ended it; telling it again only
+  // earns a second 401.
+  if (!tok || !sid || serverEnded) return;
+
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 3000);
+
+  try {
+    await fetch(`${API}/api/kiosk/sessions/${sid}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${tok}` },
+      signal: ctl.signal,
+    });
+  } catch {
+    // Offline or slow: the server-side backstops above still end it.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let leaving = false;
+
+/**
+ * End the visit and land on the start screen.
+ *
+ * A full page load, not a router push: it drops every piece of in-memory
+ * state the last person's pages held (names, balances), which a client-side
+ * navigation would keep alive in the JS heap.
+ */
+export async function leaveToStart(
+  opts: { serverEnded?: boolean } = {},
+): Promise<void> {
+  if (typeof window === "undefined" || leaving) return;
+  leaving = true;
+  await endKioskSession(opts);
+  window.location.replace(HOME);
+}
 
 // ── base fetch ───────────────────────────────────────────────────────────────
 async function req<T>(url: string, opts: RequestInit = {}): Promise<T> {
@@ -42,13 +106,13 @@ async function req<T>(url: string, opts: RequestInit = {}): Promise<T> {
     const body = await res.json().catch(() => ({}));
     const message = (body as { error?: string }).error ?? `HTTP ${res.status}`;
 
-    // Token expired — clear session and redirect to auth so user re-links
-    if (res.status === 401 && typeof window !== "undefined") {
-      console.warn(
-        `[api] 401 on ${url} — token expired or invalid, redirecting to /auth`,
-      );
-      token.clear();
-      window.location.href = "/auth";
+    // The session is over on the server (ended, taken over by a new link, or
+    // expired), so it is over on the screen too. Only when a token was sent:
+    // a 401 on a request that carried none means this page ran without a
+    // session, and reloading /start for that would loop.
+    if (res.status === 401 && tok && typeof window !== "undefined") {
+      console.warn(`[api] 401 on ${url} — session over, returning to ${HOME}`);
+      void leaveToStart({ serverEnded: true });
     }
 
     throw new Error(message);
@@ -93,6 +157,8 @@ export interface Tariff {
 export interface PairingCode {
   session_token: string;
   expires_at: string;
+  /** Seconds the code has left. Optional: older API builds do not send it. */
+  expires_in?: number;
   /** https link to the website's /pair page; empty if the server has no website URL. */
   qr_url: string;
 }
@@ -426,6 +492,15 @@ export function openKioskSSE(
           },
         );
 
+        // Same rule as req(): a token the server refuses means the visit is
+        // over, and this loop is often the only request a person standing
+        // still is making.
+        if (res.status === 401 && tok) {
+          stopped = true;
+          void leaveToStart({ serverEnded: true });
+
+          return;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const body = (await res.json()) as {
           seq: number;

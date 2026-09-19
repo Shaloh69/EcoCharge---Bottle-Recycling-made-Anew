@@ -1,10 +1,12 @@
 "use client";
-import { Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 
 import { KioskHeader } from "@/components/kiosk/KioskHeader";
 import { MascotAvatar } from "@/components/kiosk/MascotDisplay";
+import { useVisitEnd } from "@/hooks/useVisitEnd";
+import { leaveToStart } from "@/lib/api";
 
 const item = {
   initial: { opacity: 0, y: 16 },
@@ -12,22 +14,18 @@ const item = {
 };
 
 function ChargeReceiptContent() {
-  const router = useRouter();
   const params = useSearchParams();
   const station = params.get("station") ?? "1";
-  const cs =
-    typeof window !== "undefined"
-      ? JSON.parse(sessionStorage.getItem("chargingSession") ?? "{}")
-      : {};
-  const minutes = cs.duration_seconds
-    ? Math.round(cs.duration_seconds / 60)
-    : 10;
+  // Read before the visit ends (the moment this screen shows). It used to
+  // fall back to a made-up 10 minutes when the figure was missing.
+  const [minutes, setMinutes] = useState<number | null>(null);
+  const left = useVisitEnd(() => {
+    const cs = JSON.parse(sessionStorage.getItem("chargingSession") ?? "{}");
 
-  const handleDone = () => {
-    sessionStorage.removeItem("lastDeposit");
-    sessionStorage.removeItem("chargingSession");
-    router.push("/");
-  };
+    if (typeof cs.duration_seconds === "number") {
+      setMinutes(Math.round(cs.duration_seconds / 60));
+    }
+  });
 
   return (
     <div className="flex flex-col flex-1 text-black">
@@ -77,7 +75,7 @@ function ChargeReceiptContent() {
                 Time Allocated
               </p>
               <p className="text-green-700 text-4xl font-extrabold">
-                {minutes} min
+                {minutes === null ? "—" : `${minutes} min`}
               </p>
             </div>
           </div>
@@ -101,16 +99,21 @@ function ChargeReceiptContent() {
           variants={item}
         >
           Your device is now charging. Remove it when done or when time expires.
+          You&apos;re signed out of this kiosk.
         </motion.p>
 
         <motion.button
           className="glass-btn-primary w-full py-6 rounded-2xl text-2xl font-extrabold transition-all active:scale-95"
           transition={{ duration: 0.3 }}
           variants={item}
-          onClick={handleDone}
+          onClick={() => void leaveToStart()}
         >
           Thank You 🎉
         </motion.button>
+
+        <p aria-live="polite" className="text-base opacity-80">
+          Back to the start screen in {left} s
+        </p>
       </motion.div>
     </div>
   );

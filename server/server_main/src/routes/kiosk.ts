@@ -205,10 +205,13 @@ router.delete(
         return;
       }
 
-      const updated = await prisma.kioskSession.update({
-        where: { id },
-        data: { endedAt: new Date() },
-      });
+      // Idempotent: ending an ended session keeps its original end time.
+      const updated = session.endedAt
+        ? session
+        : await prisma.kioskSession.update({
+            where: { id },
+            data: { endedAt: new Date() },
+          });
       log.kiosk(`Session #${id} ended`);
 
       res.json({
@@ -481,6 +484,9 @@ router.post(
       res.json({
         session_token: code,
         expires_at: new Date(expiresAt).toISOString(),
+        // Relative as well, so the screen can count down and fetch a fresh
+        // code in time without trusting its own clock against the server's.
+        expires_in: Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)),
         // An https link, so a phone WITHOUT the app opens the website's
         // download page instead of failing on an unhandled custom scheme.
         qr_url: pairingUrl(config.WEBSITE_URL, config.APP_DOWNLOAD_URL, kioskId, code),
@@ -538,11 +544,34 @@ router.post(
 
       if (!claimed.ok) {
         // Someone else got there first, or it expired between the two calls.
+        // Close the session made for this attempt so it cannot linger open.
+        await prisma.kioskSession.update({
+          where: { id: session.id },
+          data: { endedAt: new Date() },
+        });
         log.kioskWarn(`QR-LINK failed — ${claimed.reason}`);
         res.status(409).json({ error: claimed.reason });
         return;
       }
       log.kiosk(`QR-LINK — session #${session.id} created and code claimed`);
+
+      // One screen, one person. A new link means whoever used this kiosk
+      // before has gone, so end their session now: their token dies with it
+      // (middleware/auth.ts), even if the screen never managed to end it
+      // itself - a crash, a lost network, a browser that restored its tab.
+      const stale = await prisma.kioskSession.updateMany({
+        where: {
+          kioskId: body.kiosk_id,
+          endedAt: null,
+          id: { not: session.id },
+        },
+        data: { endedAt: new Date() },
+      });
+      if (stale.count > 0) {
+        log.kiosk(
+          `QR-LINK — ended ${stale.count} earlier open session(s) on kiosk #${body.kiosk_id}`,
+        );
+      }
 
       res.json({
         session_id: session.id,
@@ -597,10 +626,14 @@ router.get(
         `QR-STATUS — linked! user #${user.id} (${user.email}) session #${entry.sessionId}`,
       );
 
+      // A KIOSK token, not the phone's kind (2026-09-19, brief 16 §11b K2):
+      // bound to this kiosk session by `ksid`, so it stops working the moment
+      // the session ends; never admin, because the screen is public even when
+      // an admin pairs; and short-lived as a last backstop.
       const access_token = jwt.sign(
-        { sub: user.id.toString(), isAdmin: user.isAdmin },
+        { sub: user.id.toString(), isAdmin: false, ksid: entry.sessionId },
         config.JWT_SECRET,
-        { expiresIn: config.JWT_EXPIRES_IN } as jwt.SignOptions,
+        { expiresIn: config.KIOSK_TOKEN_EXPIRES_IN } as jwt.SignOptions,
       );
 
       res.json({

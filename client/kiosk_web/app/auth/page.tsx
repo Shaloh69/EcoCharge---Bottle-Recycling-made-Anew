@@ -55,6 +55,7 @@ export default function AuthPage() {
   const [qrValue, setQrValue] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [pairError, setPairError] = useState<string | null>(null);
+  const [mintKey, setMintKey] = useState(0);
 
   /**
    * The pairing code is issued by the SERVER, not invented here.
@@ -67,6 +68,11 @@ export default function AuthPage() {
    * Still fetched in an effect rather than during render, which is what fixed
    * the old hydration mismatch: the server render has no code, the client
    * fills it in after mount.
+   *
+   * Re-run by `mintKey` when the code runs out. Until 2026-09-19 the
+   * "Refreshes in" countdown just looped back to 2:00 on the same code, which
+   * the server had expired after 3 minutes, so the screen could show a QR
+   * that no phone could use (brief §11b K2: always a freshly minted code).
    */
   useEffect(() => {
     let cancelled = false;
@@ -77,6 +83,12 @@ export default function AuthPage() {
 
         if (cancelled) return;
         setSessionToken(data.session_token);
+        // Count down the server's own figure, not our clock against its
+        // expires_at, and swap a second or two early: a phone that scans in
+        // the last instant then fails loudly on the old code instead of
+        // pairing a code this screen has stopped listening for. An older API
+        // sends no expires_in; 120 s stays inside its 180 s lifetime.
+        setTimeLeft(Math.max(10, (data.expires_in ?? 122) - 2));
         // If the server could not build a link (neither WEBSITE_URL nor
         // APP_DOWNLOAD_URL set), fall back to the JSON payload older app
         // builds already understand - NOT the bare code, which carries no
@@ -94,9 +106,19 @@ export default function AuthPage() {
           setPairError(
             "Couldn't reach the kiosk service. Please try again in a moment.",
           );
+          // Try again on the next countdown rather than never.
+          setTimeLeft(15);
         }
       }
     })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mintKey]);
+
+  useEffect(() => {
+    let cancelled = false;
 
     // The download link comes from the API so it follows the website wherever
     // it is published, rather than being baked into this build.
@@ -151,14 +173,17 @@ export default function AuthPage() {
     return () => clearInterval(poll);
   }, [sessionToken, router]);
 
-  // Countdown
+  // Countdown to the code's expiry; at zero, mint a fresh one.
   useEffect(() => {
     const timer = setInterval(() => {
-      setTimeLeft((t) => (t <= 1 ? 120 : t - 1));
+      setTimeLeft((t) => Math.max(0, t - 1));
     }, 1000);
 
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (timeLeft === 0) setMintKey((k) => k + 1);
+  }, [timeLeft]);
 
   const formatTime = (s: number) =>
     `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

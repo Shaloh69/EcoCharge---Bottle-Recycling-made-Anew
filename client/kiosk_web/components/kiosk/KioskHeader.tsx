@@ -1,6 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { useAiHealth } from "@/hooks/useAiHealth";
+import { leaveToStart, userStore } from "@/lib/api";
 
 const AI_DOT_COLOR: Record<string, string> = {
   checking: "#9CA3AF",
@@ -25,6 +28,14 @@ export function KioskHeader({
   onDark?: boolean;
 }) {
   const aiStatus = useAiHealth();
+  // Read after mount: sessionStorage does not exist in the server render.
+  const [initial, setInitial] = useState("·");
+
+  useEffect(() => {
+    const name: string | undefined = userStore.get()?.name;
+
+    if (name?.trim()) setInitial(name.trim()[0].toUpperCase());
+  }, []);
   const textColor = onDark ? "#FFFFFF" : "#14231B";
   const mutedColor = onDark ? "rgba(255,255,255,0.65)" : "#7C9587";
 
@@ -100,18 +111,22 @@ export function KioskHeader({
           </span>
         </div>
 
+        {/* The visit's "Done" (brief §11b K2). This was a hard-coded "A"
+            avatar that looked tappable and did nothing, so a person who had
+            finished had no way to end their session except walking away. */}
         {showAccount && (
-          <div
+          <button
+            aria-label="Done - sign out of this kiosk"
             style={{
-              width: 36,
-              height: 36,
-              borderRadius: "50%",
+              height: 44,
+              padding: "0 16px 0 4px",
+              borderRadius: 999,
               display: "flex",
               alignItems: "center",
-              justifyContent: "center",
+              gap: 10,
               color: onDark ? "#FFFFFF" : "#15803D",
               fontWeight: 700,
-              fontSize: 13,
+              fontSize: 16,
               cursor: "pointer",
               background: onDark ? "rgba(255,255,255,0.20)" : "#DCFCE7",
               border: onDark
@@ -119,9 +134,25 @@ export function KioskHeader({
                 : "1.5px solid #BBF7D0",
               flexShrink: 0,
             }}
+            type="button"
+            onClick={() => void leaveToStart()}
           >
-            A
-          </div>
+            <span
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: "50%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                border: "1.5px solid currentColor",
+                fontSize: 14,
+              }}
+            >
+              {initial}
+            </span>
+            Done
+          </button>
         )}
       </div>
     </div>
