@@ -49,6 +49,10 @@ typedef enum {
     ULTRASONIC_NO_ECHO_START,
     ULTRASONIC_STUCK_HIGH,
     ULTRASONIC_HIGH_BEFORE_TRIG,
+    // Added A 5.8.0: the sensor answered, but with its own no-echo pulse -
+    // nothing within ~5 m. A working sensor aimed at open space, not a fault
+    // in the wiring. Appended last so the earlier values keep their numbers.
+    ULTRASONIC_OUT_OF_RANGE,
 } ultrasonic_fault_t;
 
 typedef struct {

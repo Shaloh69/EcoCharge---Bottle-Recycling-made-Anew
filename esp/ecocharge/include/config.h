@@ -42,7 +42,7 @@
 // System Identity
 // ----------------------------------------------------------------------------
 #define LOG_TAG             "ECOCHARGE"
-#define FIRMWARE_VERSION    "5.7.0"
+#define FIRMWARE_VERSION    "5.8.0"
 
 // ----------------------------------------------------------------------------
 // Conveyor Motor — L298N H-Bridge Driver
@@ -145,6 +145,13 @@
 
 #define ULTRASONIC_TRIG_PULSE_US        10       // 10 µs trigger pulse
 #define ULTRASONIC_TIMEOUT_US           30000    // 30 ms = ~5 m max range
+// A 5.8.0. How long to busy-wait for ECHO to rise after TRIG. HC-SR04s raise it
+// ~0.5 ms after the trigger; 10 ms leaves room for slow clones and still gives
+// up quickly on a sensor that is not answering at all ("no_echo_start").
+#define ULTRASONIC_RISE_TIMEOUT_US      10000
+// A 5.8.0. A line still high this long after rising is shorted, not a sensor
+// reporting "nothing in range" (those end within ~38-200 ms).
+#define ULTRASONIC_STUCK_US             250000
 #define ULTRASONIC_MAX_DISTANCE_CM      400.0f
 
 #define ULTRASONIC_ENTRANCE_THRESHOLD_CM  15.0f  // bottle detected if closer than 15 cm

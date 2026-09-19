@@ -78,25 +78,45 @@ static float _measure_cm(int trig_gpio, int echo_gpio, ultrasonic_fault_t *why)
     gpio_set_level(trig_gpio, 0);
 
     // --- Wait for ECHO to go HIGH (start of return pulse) ---
-    // Sleep-poll in 1 ms ticks so the WiFi stack gets CPU time during the
-    // dead-zone before the echo arrives.  Pure taskYIELD() would spin-loop
-    // 30 000 times with no actual block when nothing higher-priority is ready.
+    // BUSY-poll. Never sleep here. Until A 5.8.0 this loop called
+    // vTaskDelay(1) between checks, commented as "yield 1 ms" - but
+    // CONFIG_FREERTOS_HZ is 100, so one tick is 10 ms. ECHO rises ~0.5 ms
+    // after TRIG and lasts ~0.9 ms at the entrance's 15 cm, a few ms in the
+    // bins, so the whole pulse usually came and went while the task slept:
+    // "no_echo_start" from a working sensor. When the wake-up happened to land
+    // mid-pulse, the loop below timed only the REMAINDER - the scattered
+    // 0.2-2.5 cm entrance readings and 59-397 cm bin readings of 2026-09-18/19.
+    // Weeks of supply, divider and capacitor work chased this. The sleep was
+    // there so "the WiFi stack gets CPU time"; ESP32-A has had no WiFi since
+    // rev 5.0.0. The rise wait is bounded by ULTRASONIC_RISE_TIMEOUT_US and
+    // this task runs at a low priority, so higher-priority tasks still preempt.
     int64_t start_wait = esp_timer_get_time();
     while (gpio_get_level(echo_gpio) == 0) {
-        if ((esp_timer_get_time() - start_wait) > ULTRASONIC_TIMEOUT_US) {
+        if ((esp_timer_get_time() - start_wait) > ULTRASONIC_RISE_TIMEOUT_US) {
             US_DONE(ULTRASONIC_NO_ECHO_START);
             return ULTRASONIC_MAX_DISTANCE_CM;
         }
-        vTaskDelay(1);  // yield 1 ms — safe; echo hasn't started yet
     }
 
     // --- Measure ECHO HIGH duration ---
-    // Cannot sleep here: a 10 cm echo pulse is only ~580 µs — shorter than
-    // one FreeRTOS tick.  Tight busy-wait is intentional for accuracy.
+    // Tight busy-wait for accuracy, up to the ~5 m range limit.
     int64_t pulse_start = esp_timer_get_time();
     while (gpio_get_level(echo_gpio) == 1) {
         if ((esp_timer_get_time() - pulse_start) > ULTRASONIC_TIMEOUT_US) {
-            US_DONE(ULTRASONIC_STUCK_HIGH);
+            // Past the range limit. A WORKING sensor with nothing in front of
+            // it holds ECHO high for its own no-echo timeout (38 ms on genuine
+            // HC-SR04s, up to ~200 ms on clones) - now that the edge is caught
+            // this is common, and calling it "stuck_high" would send someone
+            // looking for a short that is not there. Precision no longer
+            // matters, so wait for the line to fall with sleeps.
+            while (gpio_get_level(echo_gpio) == 1) {
+                if ((esp_timer_get_time() - pulse_start) > ULTRASONIC_STUCK_US) {
+                    US_DONE(ULTRASONIC_STUCK_HIGH);
+                    return ULTRASONIC_MAX_DISTANCE_CM;
+                }
+                vTaskDelay(1);
+            }
+            US_DONE(ULTRASONIC_OUT_OF_RANGE);
             return ULTRASONIC_MAX_DISTANCE_CM;
         }
     }
@@ -189,6 +209,7 @@ const char *ultrasonic_fault_str(ultrasonic_fault_t f)
         case ULTRASONIC_NO_ECHO_START:    return "no_echo_start";
         case ULTRASONIC_STUCK_HIGH:       return "stuck_high";
         case ULTRASONIC_HIGH_BEFORE_TRIG: return "high_before_trig";
+        case ULTRASONIC_OUT_OF_RANGE:     return "out_of_range";
         default:                          return "unknown";
     }
 }
