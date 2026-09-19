@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-19 (22:40) — Both faults found: a ground wire crashed ESP32-A, and a one-line sleep blinded the ultrasonics
+
+**Both were fixed and verified the same evening, and neither was what weeks of notes said.**
+
+**The crash loop was ESP32-A's own GND wire.** Bare on USB it ran 8 minutes clean; with everything wired it panicked every 10–20 s; with everything wired *except* A's GND wire (B's kept) it has run clean since, with the A↔B link up. One ATX PSU feeds the kiosk PC and every peripheral, so A's USB ground already is the PSU ground; the extra wire made a second path, and peripheral return current flowed through the board. Removing ALL grounds while also moving the link wires produced a third state — a start-up checksum loop (`csum err` with a different value every boot) — which looked like a GPIO 12 strap problem but cleared once the wiring was back as above. Change one thing at a time; three simultaneous wiring changes cost twenty minutes.
+
+**The ultrasonics were a firmware bug the whole time.** `_measure_cm()` slept `vTaskDelay(1)` between checks for ECHO rising, commented "1 ms"; `CONFIG_FREERTOS_HZ=100` makes it 10 ms, and the echo pulse is ~0.9–4 ms. So the pulse came and went during the sleep (`no_echo_start`), or the task woke mid-pulse and timed the tail (the "scattered" short readings, and bin-bottom's 66% because its pulses were longest). A 5.8.0 busy-polls the rise and adds `out_of_range`; flashed 22:37, all three `ok` on every read since. **What finally found it was reading the measurement loop line by line on a stable board**, after the user's plain question about TRIG/ECHO voltages sent me back into the code. Every earlier theory — marginal rail, capacitor, ECHO divider, 3.3 V trigger threshold — was built on the intermittent data this bug produced, and each one fitted it well enough to seem right. **When hardware looks "intermittent" and every hardware fix fails, read the timing code before the next meter reading.**
+
+**The user's capacitor, the ATX-PSU detail and the "one bin" question were all real inputs;** the capacitor did steady the rail, it just was not the fault. Open follow-ups (entrance ~3.5 cm holding the FSM in `scanning`; bin-top scatter) are in the checklist's ULTRASONICS entry.
+
+---
+
 ## 2026-09-19 (21:30) — The ultrasonic check found ESP32-A crash-looping, and has been for two days
 
 **The user added a capacitor across the sensors' VCC/GND (steady 4.8 V now, no dips) and asked whether code elsewhere interferes with the ultrasonics.** The bridge log answered first: `boot` events every ~11 s, 873 in the log window back to 2026-09-17 18:16, and "Panic handler entered multiple times". A raw 35 s capture (bridge paused and restored, `serial=up` re-verified) gave three panics with backtraces; decoded against the 5.7.0 ELF copied from the kiosk PC, every crash PC is a hot kernel function inside the verified image, and the flash at that PC reads `ffffffff`. **So the flash intermittently stops answering — electrical or a failing module, not app logic, and not the capacitor (it predates it).** Full detail and the bench order: the new first sub-item of the ULTRASONICS entry in `08-master-checklist.md`.

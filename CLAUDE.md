@@ -149,7 +149,23 @@ files, then whatever specific phase or doc the current task actually touches.
      (2026-09-13). **All four current sensors work**: they were never broken,
      just unable to see small loads — a soldering iron reads correctly. The ultrasonics are now WIRED and still
      return the 400 cm no-echo value — see the dedicated rule below.
-- **The ultrasonics are POWERED, CONNECTED and INTERMITTENT — not dead, and
+- **RESOLVED 2026-09-19 22:37 — THE ULTRASONIC FAULT WAS FIRMWARE, fixed in
+  A 5.8.0 and verified live: all three sensors return `fault=ok` on every read.**
+  `_measure_cm()` waited for ECHO to rise with `vTaskDelay(1)`, commented
+  "1 ms" — but `CONFIG_FREERTOS_HZ=100`, so each sleep was up to 10 ms while
+  the echo pulse is ~0.9–4 ms: the task slept through it (`no_echo_start`) or
+  woke mid-pulse and timed only the remainder (the scattered short readings).
+  **Every supply, capacitor, divider and TRIG-level theory in the rules below
+  was chasing this bug; treat them as history, not as open leads.** Lesson:
+  never sleep inside a timing measurement, and never trust a comment's tick
+  length — read `CONFIG_FREERTOS_HZ`. **Still open (bench/calibration, not a
+  fault):** the entrance reads a steady ~3.5 cm, so the FSM treats it as a
+  bottle and keeps the belt nudging — find what is 3.5 cm in front of it or
+  calibrate the threshold from the empty-belt distance; bin-top scatters
+  78–171 cm while the belt moves — recheck with the belt stopped. **ESP32-A's
+  stable wiring:** its own GND wire removed, ESP32-B's kept (7+ minutes, zero
+  restarts, link up); with A's GND wire attached it crash-looped for two days.
+- **HISTORY — The ultrasonics are POWERED, CONNECTED and INTERMITTENT — not dead, and
   not a wiring fault.** Narrowed 2026-09-17 with A 5.5.0's per-sensor fault
   reasons, in three steps that each overturned the previous theory: (1) all
   three report `no_echo_start`, so ECHO never rises — that rules out a stuck or
