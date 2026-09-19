@@ -151,10 +151,13 @@ files, then whatever specific phase or doc the current task actually touches.
   an HC-SR04 on a sagging or 3.3 V rail holds ECHO low but often fails to emit.
   **Measure VCC AT THE SENSOR while it is running**, and check whether all three
   share one rail. Do not go back to checking continuity: that question is
-  answered. **Measured 2026-09-19: 4.7 V at one sensor** (DC meter, so the
-  real dips during each ping go lower). TRIG/ECHO reading ~0 V on a DC meter is
-  expected either way and proves nothing. Next: VCC at the other two sensors and
-  at ESP32-A's 5V pin; decoupling caps; a dedicated 5 V feed if that fails.
+  answered. **Measured 2026-09-19: 4.7 V at all three sensors**, which are fed
+  from the PSU's 5 V output, not the ESP32 (DC meter, so the real dips during
+  each ping go lower). TRIG/ECHO reading ~0 V on a DC meter is expected either
+  way and proves nothing. Equal voltage cannot explain bin-bottom's 66% against
+  the others' ~2%, so something per-sensor differs too. Next: the PSU's own
+  output terminals (5.0 there = loss in the wiring; 4.7 = PSU set low, V.ADJ pot
+  beside the 220 V terminals), then decoupling caps, then a module swap.
 - **UPDATE 2026-09-18: ALL THREE sensors now intermittently return real
   echoes — this is the strongest evidence yet for the marginal-supply theory,
   not against it.** Quantified from ~3,200 live samples during user bench
