@@ -354,9 +354,16 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 > kiosk page after `/start`; (2) then the kiosk pages one at a time, built to
 > K1/K4 — the idle cycle (V2) is one of them and uses `brand/video/` (pin the
 > video flush right, `rightEdgeFlush` in its json); V3/V4 audio with them.
-> **Working notes for the next session:** in Playwright use
-> `http://127.0.0.1:3113`, not `localhost` (the MCP browser profile has a saved
-> 33% zoom for localhost:3113 — DPR reads 0.333 and every screenshot is wrong);
+> **Working notes for the next session:** the Playwright MCP browser saves a
+> ZOOM PER HOST, and during this session localhost (33%), 127.0.0.1 (67%) and
+> desktop-gklhcri (75%) all ended up zoomed — every screenshot then looks like a
+> layout collapse. Guard every capture: assert `innerWidth === 1080` and
+> `devicePixelRatio === 1` first. To clear it, close the browser and delete the
+> hosts from `partition.per_host_zoom_levels` in
+> `%LOCALAPPDATA%\ms-playwright-mcp\mcp-chrome-91aa3ab\Default\Preferences`
+> (done 2026-09-20 ~03:10; a `.bak-20260920` copy sits beside it). Page state
+> seeded with `page.addInitScript` persists for that page across every later
+> navigation (it re-seeded a cleared visit once) — close the browser after using it;
 > run the kiosk dev server with `NODE_OPTIONS=--dns-result-order=ipv4first` or
 > next/font times out and every font silently falls back; measure a page against
 > its reference with `docs/design-screenshots/revamp/kiosk/start/overlay_measure.py`
