@@ -11,6 +11,7 @@ mandate says that this brief does not contradict still applies.
 except restoring a service that is down, because a page cannot be
 screenshot-verified against a dead instance (the brownout rule still stands).
 
+**The ready-to-paste starting prompt is `17-ui-session-start-prompt.md`.**
 **Start every UI session by reading this file, then `ops/ui-audit.sh`'s output,
 then the page you are about to rebuild.** Do not re-derive anything below from
 chat history; it was measured, not remembered.

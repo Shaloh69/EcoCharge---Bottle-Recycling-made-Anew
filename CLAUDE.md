@@ -11,6 +11,12 @@ over Tailscale for flashing/serial work on the physical hardware.
 
 ## Read these, in order, at the start of every session
 
+> **A UI session — and the session after 2026-09-19 is one — skips this list.**
+> Start from `docs/planning/17-ui-session-start-prompt.md`: the UI brief first,
+> then only the 2026-09-19 entries of `memory.md` and only Phase E of the
+> checklist. Items 1-4 total ~470 KB, nearly all hardware history, and read in
+> full they would fill the context before the design work begins.
+
 1. **`memory.md`** (repo root) — the running engineering log, newest-first.
    More current than any planning doc.
 2. **`docs/planning/08-master-checklist.md`** — the single source of truth
@@ -20,9 +26,10 @@ over Tailscale for flashing/serial work on the physical hardware.
    a real pilot, ordered P0 first.
 4. **`docs/planning/00-start-here.md`** — standing session rules, open
    `[!]` decisions, settled items not to re-litigate.
-5. **Any session that touches UI: `docs/planning/16-ui-overhaul-brief.md` FIRST.**
-   It is mandatory (user, 2026-09-19) and wins over `02-design-mandate.md`
-   where they disagree. **The session after 2026-09-19 is UI-only.**
+5. **Any session that touches UI: `docs/planning/16-ui-overhaul-brief.md`,
+   read BEFORE items 1-4** (see the note above). It is mandatory (user,
+   2026-09-19) and wins over `02-design-mandate.md` where they disagree.
+   **The session after 2026-09-19 is UI-only.**
 
 **Don't re-read the whole `docs/planning/00-16` series every session.** Those
 files, then whatever specific phase or doc the current task actually touches.
