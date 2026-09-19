@@ -346,7 +346,23 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 > palettes exist in none of the four surfaces. **The live items for the redo are these:**
 
 - [x] **Brand assets — done 2026-09-19, in `brand/` (README there).** Logo: one clean SVG, no raster, no mask — the deck's wordmark outlines at 1:1 plus a vtracer trace of the mark (IoU 0.993 vs source), re-spaced to the image (leaf fitted by overlap; rendered over the image's own logo, ink IoU 0.968), in light and on-dark variants (on-dark fills the bolt so it is not a black gap), plus mark-only files for favicon/launcher. Mascots: isnet-anime segmentation, clipped at the measured sheet edge, background-colour and halo cleanup, opaque core; the repo script reproduces the reviewed files pixel for pixel. **Checks run:** `check-image-edges.py` passes on all eight files (mascots `--allow bottom`); 2× crops on light and dark of hair, fingers, bottle, neck gaps, waist cut and bolt. Three defects were found by looking and fixed before commit: a hill ghost beside the suit mascot's fingertip, a light rim on line-art edges (model alpha 0.89 where 0.51 was right), and two holes in the on-dark bolt backing. Page-level check (step 3) happens per page.
-> **RESUME HERE (UI session paused 2026-09-19 ~21:40 by the user, to check the
+> **RESUME HERE — UPDATED 2026-09-19 23:55 (UI session 2 ended at a clean
+> boundary for `/clear`).** K2 (session end) is **done**, `201d48c`, see its
+> item below. **Next is V1, the idle video**, with the tooling already checked:
+> ffmpeg is NOT on PATH — use the imageio-ffmpeg binary
+> `C:\Users\Shaloh\AppData\Local\Programs\Python\Python313\Lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v7.1.exe`
+> (has libvpx-vp9 for alpha WebM, libx264, libopus, delogo, colorkey/lumakey,
+> xfade). Source: 720×1280, 24 fps, 10.01 s, AAC 48 kHz. **No anime upscaler is
+> installed**: `realesrgan-ncnn-vulkan` (realesr-animevideov3 model, BSD-3,
+> GitHub releases) runs on the RTX 3050 4 GB via Vulkan; record its URL and
+> licence in REFERENCES.md. python has cv2, numpy, PIL, rembg, onnxruntime,
+> torch. **Paths:** sources stay in `docs/design-reference/brand/video/`;
+> outputs go to repo-root `brand/video/`, script to repo-root `brand/tools/`
+> (where `mascot_cutouts.py` already is). After V1, continue with the list
+> below from (1). K1 (designed failure countdowns) is still open; the 180 s
+> idle-suspension cap only guarantees nothing waits forever.
+>
+> **Earlier RESUME note (UI session paused 2026-09-19 ~21:40 by the user, to check the
 > ultrasonics).** Done and committed: brand assets (`6b30be0`), the start page's
 > traced art and the Tabler icon dependency (`aaf85d6`); fonts settled by
 > measurement (brief §2.4); step-strip and sheet geometry measured (brief §2.6);
