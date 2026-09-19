@@ -148,13 +148,13 @@ replaces it.
 
 | ID | Condition | Pages | Today | Designed | Exercised by | Shot |
 |---|---|---|---|---|---|---|
-| F1 | API unreachable / 5xx | Any page that calls the API | Mixed: deposit shows "Something went wrong" with **no action and no countdown** (phase `error`) — leaves only after the 120 s away-timer; others show an inline error or nothing | **Fault outcome** "I can't reach the EcoCharge server right now." Action "Try again", 10 s → `/start` | Seeded network error | |
+| F1 | API unreachable / 5xx | Any page that calls the API | Mixed: deposit shows "Something went wrong" with **no action and no countdown** (phase `error`) — leaves only after the 120 s away-timer; others show an inline error or nothing | **Fault outcome** "I can't reach the EcoCharge server right now." Action "Try again", 10 s → `/start` | Seeded network error | `/auth`: `auth/auth-F1-server-unreachable.png` (the card retries on its own 15 s countdown — the visit has not started, so there is nothing to end) |
 | F2 | 401 on any call or the long-poll (session ended elsewhere, token expired) | Every visit page | `leaveToStart()` immediately (K2, verified) | Same, plus one line on `/start` for 4 s: "Your visit ended." | Real: end the session via a second `/qr-link` | |
 | F3 | **No telemetry frame for ≥ 15 s** (ESP32-A, the bridge or the kiosk PC is down) | `/session`, `/session/deposit` | **Not detected**: `sensors.receivedAt` exists but nothing compares it to now | Hub: deposit disabled "The machine is resting". Deposit: **fault outcome** (K4), 10 s → `/start` | `?sim=F3` (a stream that stops) | |
 | F4 | Camera unavailable (`getUserMedia` fails) | `/session/deposit` | Phase `error` (as F1) | Fault outcome "The scanner camera isn't available." 10 s → `/start` | Deny the camera in Playwright | |
 | F5 | Idle timeout: 30 s at home → attract; 120 s away → visit ends | All | Done (K2) | Same; the attract becomes the idle cycle (V2) | Real | |
 | F6 | Idle-suspension cap: a page suspended > 180 s | `/session/deposit` | Visit ends (K2) | Unchanged — the safety net under D6/F3 | Real (wait) | |
-| F7 | Pairing code expires on `/auth` | `/auth` | A fresh code is minted at zero (K2) | Same | Real | |
+| F7 | Pairing code expires on `/auth` | `/auth` | A fresh code is minted at zero (K2) | Same, with a countdown ring | Real | `auth/auth-ours-default.png` (ring + "New code in m:ss") |
 | F8 | Charging start refused (port taken 409, not enough credits) | `/session/charging` | Inline error text | Warn outcome with the reason, action "Pick another port", 15 s → `/session` | Seeded 409 | |
 | F9 | Unspent-credit visit after a fault | any | — | Covered by K4's copy: credits stay on the account | — | |
 

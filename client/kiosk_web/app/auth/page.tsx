@@ -1,79 +1,75 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import QRCode from "react-qr-code";
-import { ArrowLeft, Info, Smartphone } from "lucide-react";
+import {
+  IconAlertTriangle,
+  IconChevronLeft,
+  IconRefresh,
+} from "@tabler/icons-react";
 
-import { KioskHeader } from "@/components/kiosk/KioskHeader";
-import { WaveDivider } from "@/components/kiosk/WaveDivider";
-import { kioskApi, session, token, userStore } from "@/lib/api";
+import { KioskStage } from "@/components/kiosk/KioskStage";
+import { SheetBackdrop } from "@/components/kiosk/SheetBackdrop";
+import { kioskApi, session, token, userStore, type Tariff } from "@/lib/api";
+import placement from "@/lib/brand/mascot-placement.json";
+import { useMascot } from "@/lib/mascot";
 
 const KIOSK_ID = process.env.NEXT_PUBLIC_KIOSK_ID ?? "1";
 const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 
-const item = {
-  initial: { opacity: 0, y: 16 },
-  animate: { opacity: 1, y: 0 },
-};
-
 /**
- * Kiosk auth — full redo, 2026-08-11.
+ * Kiosk /auth - scan with the app to start a visit. Redone 2026-09-20 in the
+ * start image's language (brief 16 §5): references are deck page 26 ("Scan QR
+ * to register", Back top-right) and deck page 25 (the mascot greeting the
+ * person above the choice); the old start page's "what a bottle earns"
+ * explainer moves here, as brief §2.7 decided.
  *
- * Rebuilt after a screenshot at the real 1080x1920 showed the previous layout
- * breaking badly once the shell stopped being capped at 600px: the header's
- * solid band and its wave divider had a white gap between them (two separate
- * green bars), a stray mascot avatar orb sat over the header, and the whole
- * screen used its top 45% with a dead band below.
+ * Behaviour carried over unchanged from the previous page, each piece of which
+ * was a bug once:
+ *  - the pairing code is minted by the SERVER (128 CSPRNG bits), fetched in an
+ *    effect (a render-time code was a hydration mismatch);
+ *  - the countdown runs down the server's own `expires_in`, and at zero a
+ *    FRESH code is minted (it used to loop "2:00" over an expired code);
+ *  - the QR is an https URL, so a phone without the app lands on the
+ *    website's download page (guest mode is gone, 2026-09-18);
+ *  - the download link comes from /api/app-config, not from this build.
  *
- * Guest mode was REMOVED here on 2026-09-18 (user decision), and with it the
- * SS4.4 guest-credit disclosure this screen used to carry - there is no longer
- * a path that quietly discards someone's credits, so there is nothing to
- * disclose. Starting a session now means pairing a phone, and the screen also
- * has to answer the obvious next question: what if I do not have the app?
+ * Events on this page (docs/design-reference/KIOSK-EVENTS.md): F1 - the pairing
+ * call fails -> the code card turns into a retry state with its own countdown;
+ * F7 - the code expires -> a fresh one; F5 - 120 s untouched -> /start (K2).
  */
+
+const CREST = 830; // where this page's sheet tops out at x = 540
+/**
+ * Mascot boxes from `python brand/tools/place_mascot.py` at crest 830: the
+ * smallest `top` at which the waist cut reaches below this page's sheet band.
+ * A scaled cut-out no longer follows a raised sheet's curve, and at first both
+ * cut edges showed above it. Buer: hand 31 px clear. The suit's fingertips
+ * touch the sheet line even in the source, so he can only stand at the far
+ * left (clearance -0.5 px there): the easter egg mirrors the page, as the
+ * easter-egg start image does.
+ */
+const LAYOUT = {
+  buer: { scale: 0.6, left: 434, top: 335, textSide: "left" },
+  easterEgg: { scale: 0.6, left: 20, top: 269, textSide: "right" },
+} as const;
+
 export default function AuthPage() {
   const router = useRouter();
-  const [timeLeft, setTimeLeft] = useState(120);
+  const mascot = useMascot();
+  const reduce = useReducedMotion();
 
-  /**
-   * Real hydration bug, root-caused and fixed 2026-08-11 — this is the console
-   * error that had been sitting open on the master checklist as "needs an
-   * architectural fix in a future pass".
-   *
-   * The session token used to be generated in a `useState` initialiser from
-   * `Date.now()` + `Math.random()`. That runs once during the server render and
-   * again during the client render, producing two different tokens — and since
-   * the token is encoded into the QR, React compared two genuinely different
-   * SVG path strings and reported a hydration mismatch on every load.
-   *
-   * Generating it in an effect makes it unambiguously client-only: the server
-   * renders the placeholder branch, the client fills it in after mount. No
-   * mismatch, and the QR still refreshes exactly as before.
-   */
+  const [timeLeft, setTimeLeft] = useState(120);
+  const [lifetime, setLifetime] = useState(120);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [qrValue, setQrValue] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
-  const [pairError, setPairError] = useState<string | null>(null);
+  const [pairError, setPairError] = useState(false);
   const [mintKey, setMintKey] = useState(0);
+  const [tariff, setTariff] = useState<Tariff | null>(null);
 
-  /**
-   * The pairing code is issued by the SERVER, not invented here.
-   *
-   * It used to be `Date.now()` + `Math.random()`. Whoever holds that code can
-   * collect an access token from /qr-status, so it gates a login - and
-   * Math.random is not a cryptographic generator. The server now mints 128
-   * bits from a CSPRNG (services/pairingService.ts).
-   *
-   * Still fetched in an effect rather than during render, which is what fixed
-   * the old hydration mismatch: the server render has no code, the client
-   * fills it in after mount.
-   *
-   * Re-run by `mintKey` when the code runs out. Until 2026-09-19 the
-   * "Refreshes in" countdown just looped back to 2:00 on the same code, which
-   * the server had expired after 3 minutes, so the screen could show a QR
-   * that no phone could use (brief §11b K2: always a freshly minted code).
-   */
+  // Mint a pairing code (server-side), and again whenever mintKey moves.
   useEffect(() => {
     let cancelled = false;
 
@@ -83,16 +79,16 @@ export default function AuthPage() {
 
         if (cancelled) return;
         setSessionToken(data.session_token);
-        // Count down the server's own figure, not our clock against its
-        // expires_at, and swap a second or two early: a phone that scans in
-        // the last instant then fails loudly on the old code instead of
-        // pairing a code this screen has stopped listening for. An older API
-        // sends no expires_in; 120 s stays inside its 180 s lifetime.
-        setTimeLeft(Math.max(10, (data.expires_in ?? 122) - 2));
-        // If the server could not build a link (neither WEBSITE_URL nor
-        // APP_DOWNLOAD_URL set), fall back to the JSON payload older app
-        // builds already understand - NOT the bare code, which carries no
-        // kiosk id and would leave the app guessing which kiosk it is at.
+        // Swap a second or two early: a phone that scans in the last instant
+        // then fails loudly on the old code instead of pairing one this screen
+        // has stopped listening for. An older API sends no expires_in.
+        const life = Math.max(10, (data.expires_in ?? 122) - 2);
+
+        setLifetime(life);
+        setTimeLeft(life);
+        // No link from the server (neither WEBSITE_URL nor APP_DOWNLOAD_URL
+        // set): fall back to the JSON older app builds understand - never the
+        // bare code, which carries no kiosk id.
         setQrValue(
           data.qr_url ||
             JSON.stringify({
@@ -100,13 +96,14 @@ export default function AuthPage() {
               kioskId: KIOSK_ID,
             }),
         );
-        setPairError(null);
+        setPairError(false);
       } catch {
         if (!cancelled) {
-          setPairError(
-            "Couldn't reach the kiosk service. Please try again in a moment.",
-          );
-          // Try again on the next countdown rather than never.
+          setPairError(true);
+          setSessionToken(null);
+          setQrValue(null);
+          // Try again on a short countdown rather than never (F1).
+          setLifetime(15);
           setTimeLeft(15);
         }
       }
@@ -117,11 +114,10 @@ export default function AuthPage() {
     };
   }, [mintKey]);
 
+  // The download link and the tariff: nice to have, never blocking.
   useEffect(() => {
     let cancelled = false;
 
-    // The download link comes from the API so it follows the website wherever
-    // it is published, rather than being baked into this build.
     void (async () => {
       try {
         const res = await fetch(`${API}/api/app-config`);
@@ -131,7 +127,16 @@ export default function AuthPage() {
 
         if (!cancelled && cfg.download_url) setDownloadUrl(cfg.download_url);
       } catch {
-        // A missing download link is not worth blocking the pairing screen.
+        /* a missing download link is not worth blocking pairing */
+      }
+    })();
+    void (async () => {
+      try {
+        const t = await kioskApi.tariff();
+
+        if (!cancelled) setTariff(t);
+      } catch {
+        /* the page explains the deal in words without the numbers */
       }
     })();
 
@@ -140,7 +145,7 @@ export default function AuthPage() {
     };
   }, []);
 
-  // Poll for QR scan completion (only once a token actually exists)
+  // Poll for the phone's scan (only once a code exists).
   useEffect(() => {
     if (!sessionToken) return;
     const poll = setInterval(async () => {
@@ -166,18 +171,19 @@ export default function AuthPage() {
           }
         }
       } catch {
-        // polling — ignore errors
+        /* polling - the next tick tries again */
       }
     }, 2000);
 
     return () => clearInterval(poll);
   }, [sessionToken, router]);
 
-  // Countdown to the code's expiry; at zero, mint a fresh one.
+  // Countdown; at zero, a fresh code.
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((t) => Math.max(0, t - 1));
-    }, 1000);
+    const timer = setInterval(
+      () => setTimeLeft((t) => Math.max(0, t - 1)),
+      1000,
+    );
 
     return () => clearInterval(timer);
   }, []);
@@ -185,221 +191,392 @@ export default function AuthPage() {
     if (timeLeft === 0) setMintKey((k) => k + 1);
   }, [timeLeft]);
 
-  const formatTime = (s: number) =>
-    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  // More than three tiers: tighter chips, so an admin edit cannot break the card.
+  const dense = (tariff?.tiers.length ?? 0) > 3;
+  const clock = `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, "0")}`;
+  const t = (d: number) => ({ duration: reduce ? 0 : d });
+  const rise = { hidden: { opacity: 0, y: 16 }, shown: { opacity: 1, y: 0 } };
+
+  const m = mascot ?? "buer";
+  const box = m === "buer" ? placement.default : placement.easterEgg;
+  const lay = LAYOUT[m];
+  const mw = box.w * lay.scale;
+  const mh = box.h * lay.scale;
 
   return (
-    <div className="flex flex-col flex-1" style={{ background: "#F6FBF7" }}>
-      {/* ── Green header band, wave attached directly to it ──────────────── */}
-      <div style={{ background: "#0F7A3D", flexShrink: 0 }}>
-        <KioskHeader onDark />
-        <div className="px-12 pb-8 pt-2">
-          <motion.h1
-            animate={{ opacity: 1, y: 0 }}
-            initial={{ opacity: 0, y: -10 }}
-            className="font-extrabold"
-            style={{
-              color: "#FFFFFF",
-              fontSize: 62,
-              lineHeight: 1.05,
-              letterSpacing: "-0.025em",
-            }}
-          >
-            How would you like
-            <br />
-            to continue?
-          </motion.h1>
-        </div>
-        {/* No gap: the divider is part of this band, not a sibling below it. */}
-        <div style={{ marginBottom: -1 }}>
-          <WaveDivider color="#F6FBF7" />
-        </div>
-      </div>
-
+    <KioskStage className="bg-ec-ground">
       <motion.div
-        animate="animate"
-        className="flex-1 flex flex-col px-12 pt-2 pb-10"
-        initial="initial"
-        style={{ gap: 26 }}
-        transition={{ staggerChildren: 0.09 }}
+        animate={mascot ? "shown" : "hidden"}
+        className="absolute inset-0 text-ec-ink"
+        initial="hidden"
+        transition={{ staggerChildren: reduce ? 0 : 0.02 }}
       >
-        {/* ── Option 1: link the app (primary) ─────────────────────────── */}
-        <motion.div
-          className="flex flex-col items-center"
-          style={{
-            background: "#FFFFFF",
-            border: "3px solid #16A34A",
-            borderRadius: 32,
-            padding: "34px 28px",
-            gap: 18,
-          }}
-          transition={{ duration: 0.35, type: "spring", bounce: 0.22 }}
-          variants={item}
-        >
-          <div className="flex items-center" style={{ gap: 12 }}>
-            <Smartphone color="#0F7A3D" size={30} strokeWidth={2.5} />
-            <p
-              className="font-extrabold"
-              style={{
-                color: "#14231B",
-                fontSize: 36,
-                letterSpacing: "-0.02em",
+        <SheetBackdrop
+          between={
+            <motion.div
+              className="pointer-events-none absolute"
+              style={{ left: lay.left, top: lay.top, width: mw, height: mh }}
+              transition={t(0.2)}
+              variants={{
+                hidden: { opacity: 0, y: 40 },
+                shown: { opacity: 1, y: 0 },
               }}
             >
-              Scan with the app
-            </p>
-          </div>
-          <p style={{ color: "#4A6B58", fontSize: 22, textAlign: "center" }}>
-            Credits go straight to your own account.
-          </p>
-
-          <div
-            className="flex items-center justify-center"
-            style={{
-              background: "#FFFFFF",
-              padding: 16,
-              borderRadius: 20,
-              border: "1px solid #E5EFE8",
-              width: 332,
-              height: 332,
-            }}
-          >
-            {qrValue ? (
-              <QRCode size={300} value={qrValue} />
-            ) : (
-              // Same footprint as the real QR so nothing jumps on mount.
-              <div
-                aria-label="Preparing code"
-                role="status"
-                style={{
-                  width: 300,
-                  height: 300,
-                  borderRadius: 12,
-                  background: "#F1F7F3",
-                }}
-              />
-            )}
-          </div>
-
-          {pairError ? (
-            <p
-              className="text-center font-semibold"
-              style={{ color: "#DC2626", fontSize: 20, maxWidth: 420 }}
-            >
-              {pairError}
-            </p>
-          ) : null}
-
-          <p style={{ color: "#4A6B58", fontSize: 20 }}>
-            Refreshes in{" "}
-            <span
-              className="font-bold"
-              style={{ color: "#0F7A3D", fontVariantNumeric: "tabular-nums" }}
-            >
-              {formatTime(timeLeft)}
-            </span>
-          </p>
-        </motion.div>
-
-        {/* ── No app yet? ────────────────────────────────────────────────
-            Guest mode was removed 2026-09-18. It is not enough to delete it:
-            someone standing here without the app would simply be stuck, so
-            this is the other half of that decision - a way to get the app,
-            on screen, at the moment they need it.
-
-            The pairing QR above is an https link to the website, so a phone
-            with no app that scans it lands on the download page anyway. This
-            block is for the person who reads before they scan. */}
-        <motion.div
-          style={{
-            background: "#FFFFFF",
-            border: "2px solid #E5EFE8",
-            borderRadius: 32,
-            padding: "28px 28px 30px",
-          }}
-          transition={{ duration: 0.3 }}
-          variants={item}
-        >
-          <p
-            className="font-extrabold"
-            style={{ color: "#14231B", fontSize: 32, letterSpacing: "-0.02em" }}
-          >
-            No app yet?
-          </p>
-          <p
-            style={{
-              color: "#4A6B58",
-              fontSize: 21,
-              lineHeight: 1.45,
-              marginTop: 10,
-            }}
-          >
-            Scan this to download it, then come back and scan the code above.
-          </p>
-
-          <div className="flex items-center" style={{ gap: 22, marginTop: 18 }}>
-            <div
-              style={{
-                background: "#FFFFFF",
-                border: "2px solid #E5EFE8",
-                borderRadius: 20,
-                padding: 12,
-                flexShrink: 0,
-              }}
-            >
-              {downloadUrl ? (
-                <QRCode size={132} value={downloadUrl} />
-              ) : (
-                <div
-                  className="flex items-center justify-center"
-                  style={{
-                    width: 132,
-                    height: 132,
-                    color: "#8AA394",
-                    fontSize: 15,
-                  }}
-                >
-                  loading…
-                </div>
+              {mascot && (
+                <img
+                  alt={
+                    mascot === "buer"
+                      ? "Buer, the EcoCharge mascot, holding a bottle"
+                      : "The EcoCharge mascot, a man in a suit, holding out his hand"
+                  }
+                  className="mascot-bob block h-full w-full"
+                  src={`/brand/${m === "buer" ? "mascot-default.webp" : "mascot-easter-egg.webp"}`}
+                />
               )}
-            </div>
-            <div className="flex" style={{ gap: 12 }}>
-              <Info
-                color="#0F7A3D"
-                size={24}
-                strokeWidth={2.5}
-                style={{ flexShrink: 0, marginTop: 2 }}
-              />
-              <p style={{ color: "#3D5A49", fontSize: 19, lineHeight: 1.45 }}>
-                Your credits stay on your account, so bottles you deposit today
-                are still yours next time.
-              </p>
-            </div>
-          </div>
-        </motion.div>
+            </motion.div>
+          }
+          crest={CREST}
+        />
 
-        {/* Back is always reachable — kiosk convention, and this is the only
-            way out of the flow without waiting for the idle timeout. */}
+        {/* Header: logo left, Back right (deck page 26) */}
+        <motion.img
+          alt="EcoCharge"
+          className="absolute select-none"
+          draggable={false}
+          src="/brand/ecocharge-logo.svg"
+          style={{ left: 60, top: 44, width: 300, height: 88 }}
+          transition={t(0.18)}
+          variants={rise}
+        />
         <motion.button
-          className="flex items-center justify-center transition-transform active:scale-[0.98]"
+          className="absolute flex items-center rounded-full border-2 border-ec-line bg-ec-panel font-label text-ec-ink outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97]"
           style={{
-            marginTop: "auto",
-            gap: 12,
-            height: 76,
-            borderRadius: 38,
-            border: "2px solid #D6E7DC",
-            color: "#4A6B58",
-            fontSize: 24,
-            fontWeight: 600,
+            right: 60,
+            top: 54,
+            height: 72,
+            paddingLeft: 18,
+            paddingRight: 30,
+            gap: 6,
+            fontSize: 28,
+            fontWeight: 500,
           }}
-          transition={{ duration: 0.3 }}
-          variants={item}
-          onClick={() => router.push("/")}
+          transition={t(0.18)}
+          type="button"
+          variants={rise}
+          onClick={() => router.push("/start")}
         >
-          <ArrowLeft size={26} strokeWidth={2.5} />
+          <IconChevronLeft aria-hidden size={34} stroke={2.2} />
           Back
         </motion.button>
+
+        <main>
+          {/* Title block, on the ground beside the mascot */}
+          <motion.h1
+            className={`absolute m-0 font-welcome text-ec-heading ${lay.textSide === "right" ? "text-right" : ""}`}
+            style={{
+              ...(lay.textSide === "right" ? { right: 72 } : { left: 72 }),
+              top: 196,
+              fontSize: 124,
+              fontWeight: 800,
+              lineHeight: 0.95,
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            Scan{" "}
+            <br />
+            to start
+          </motion.h1>
+          <motion.p
+            className={`absolute m-0 font-sans text-ec-ink ${lay.textSide === "right" ? "text-right" : ""}`}
+            style={{
+              ...(lay.textSide === "right" ? { right: 76 } : { left: 76 }),
+              top: 452,
+              width: 400,
+              fontSize: 32,
+              lineHeight: "42px",
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            Link your EcoCharge app, and every bottle you recycle goes to your
+            own account.
+          </motion.p>
+
+          {/* The code: framed by the same scan brackets as the Scan step */}
+          <motion.section
+            aria-label="Pairing code"
+            className="absolute"
+            style={{ left: 290, top: 880, width: 500, height: 500 }}
+            transition={t(0.2)}
+            variants={{
+              hidden: { opacity: 0, scale: 0.96 },
+              shown: { opacity: 1, scale: 1 },
+            }}
+          >
+            <svg
+              aria-hidden
+              className="pointer-events-none absolute"
+              fill="none"
+              strokeLinecap="round"
+              strokeWidth={7}
+              style={{ inset: -22 }}
+              viewBox="0 0 544 544"
+            >
+              {[
+                "M4 60V4h56",
+                "M484 4h56v56",
+                "M540 484v56h-56",
+                "M60 540H4v-56",
+              ].map((d) => (
+                <path key={d} className="stroke-ec-scan-frame" d={d} />
+              ))}
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center rounded-[36px] bg-ec-panel inset-ring-4 inset-ring-ec-step-ring">
+              {qrValue ? (
+                <div className="text-ec-text">
+                  <QRCode
+                    bgColor="transparent"
+                    fgColor="currentColor"
+                    size={420}
+                    title="Scan with the EcoCharge app"
+                    value={qrValue}
+                  />
+                </div>
+              ) : pairError ? (
+                <div
+                  className="flex flex-col items-center px-10 text-center"
+                  role="alert"
+                  style={{ gap: 18 }}
+                >
+                  <IconAlertTriangle
+                    aria-hidden
+                    className="text-ec-warn"
+                    size={72}
+                    stroke={2.2}
+                  />
+                  <p
+                    className="m-0 font-label text-ec-text"
+                    style={{ fontSize: 34, fontWeight: 600, lineHeight: 1.2 }}
+                  >
+                    I can&apos;t reach the EcoCharge server right now.
+                  </p>
+                  <p
+                    className="m-0 font-sans text-ec-muted"
+                    style={{ fontSize: 26 }}
+                  >
+                    Trying again in {clock}
+                  </p>
+                  <button
+                    className="flex items-center rounded-full bg-ec-cta font-label text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed"
+                    style={{
+                      height: 76,
+                      padding: "0 34px",
+                      gap: 12,
+                      fontSize: 28,
+                      fontWeight: 500,
+                    }}
+                    type="button"
+                    onClick={() => setMintKey((k) => k + 1)}
+                  >
+                    <IconRefresh aria-hidden size={30} stroke={2.2} />
+                    Try again now
+                  </button>
+                </div>
+              ) : (
+                <div
+                  aria-label="Preparing your code"
+                  className="skeleton-pulse rounded-3xl bg-ec-step"
+                  role="status"
+                  style={{ width: 420, height: 420 }}
+                />
+              )}
+            </div>
+          </motion.section>
+
+          {/* Countdown to a fresh code */}
+          {!pairError && (
+            <motion.div
+              className="absolute flex items-center justify-center font-sans text-ec-muted"
+              style={{ left: 0, width: 1080, top: 1418, gap: 14, fontSize: 28 }}
+              transition={t(0.18)}
+              variants={rise}
+            >
+              <svg aria-hidden height={40} viewBox="0 0 40 40" width={40}>
+                <circle
+                  className="stroke-ec-step"
+                  cx={20}
+                  cy={20}
+                  fill="none"
+                  r={16}
+                  strokeWidth={5}
+                />
+                <circle
+                  className="stroke-ec-cta transition-[stroke-dashoffset] duration-1000 ease-linear"
+                  cx={20}
+                  cy={20}
+                  fill="none"
+                  r={16}
+                  strokeDasharray={100.5}
+                  strokeDashoffset={100.5 * (1 - timeLeft / lifetime)}
+                  strokeLinecap="round"
+                  strokeWidth={5}
+                  transform="rotate(-90 20 20)"
+                />
+              </svg>
+              <span>
+                New code in{" "}
+                <span
+                  className="font-label text-ec-heading tabular-nums"
+                  style={{ fontWeight: 600 }}
+                >
+                  {clock}
+                </span>
+              </span>
+            </motion.div>
+          )}
+
+          {/* The app's three steps, in the start page's step language */}
+          <motion.ol
+            aria-label="How to scan"
+            className="absolute m-0 list-none p-0"
+            style={{ left: 60, width: 960, top: 1510 }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            {["Open EcoCharge", "Tap Scan Kiosk", "Point it at this code"].map(
+              (label, i) => (
+                <li
+                  key={label}
+                  className="absolute flex flex-col items-center text-center"
+                  style={{ left: i * 320, width: 320, gap: 12 }}
+                >
+                  <span
+                    className="flex items-center justify-center rounded-full bg-ec-badge font-label text-ec-on-cta"
+                    style={{
+                      width: 56,
+                      height: 56,
+                      fontSize: 30,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {i + 1}
+                  </span>
+                  <span
+                    className="font-label text-ec-label"
+                    style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.15 }}
+                  >
+                    {label}
+                  </span>
+                </li>
+              ),
+            )}
+          </motion.ol>
+
+          {/* What a bottle earns (larger) and No app yet (smaller): B6, not twin cards */}
+          <motion.section
+            aria-label="What a bottle earns"
+            className="absolute rounded-[32px] bg-ec-step"
+            style={{
+              // Anchored at the bottom and allowed to grow upward: the tiers are
+              // admin-editable at runtime, and a fixed height let a fourth tier
+              // push the footnote off the card (design review, 2026-09-20).
+              left: 60,
+              bottom: 50,
+              width: 596,
+              minHeight: 210,
+              padding: "18px 28px",
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <p
+              className="m-0 font-label text-ec-label"
+              style={{ fontSize: 26, fontWeight: 600 }}
+            >
+              What a bottle earns
+            </p>
+            <div className="flex" style={{ gap: 12, marginTop: 10 }}>
+              {(tariff?.tiers ?? []).map((tier) => (
+                <div
+                  key={tier.label}
+                  className="flex flex-1 flex-col items-center rounded-2xl bg-ec-panel"
+                  style={{ padding: "10px 6px" }}
+                >
+                  <span
+                    className="whitespace-nowrap font-label text-ec-heading tabular-nums"
+                    style={{ fontSize: dense ? 24 : 30, fontWeight: 600, lineHeight: 1.1 }}
+                  >
+                    {tier.credits} {tier.credits === 1 ? "credit" : "credits"}
+                  </span>
+                  <span
+                    className="whitespace-nowrap font-sans text-ec-muted"
+                    style={{ fontSize: dense ? 15 : 18, marginTop: 2 }}
+                  >
+                    {tier.max_ml
+                      ? `up to ${tier.max_ml} ml`
+                      : "anything bigger"}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p
+              className="m-0 font-sans text-ec-ink"
+              style={{ fontSize: 22, marginTop: 10 }}
+            >
+              {tariff
+                ? `1 credit = ${tariff.minutes_per_credit} minutes of phone charging`
+                : "Bigger bottles earn more charging time."}
+            </p>
+          </motion.section>
+
+          <motion.section
+            aria-label="No app yet"
+            className="absolute flex items-center rounded-[32px] border-2 border-ec-line bg-ec-panel"
+            style={{
+              left: 676,
+              bottom: 50,
+              width: 344,
+              height: 210,
+              padding: "0 20px",
+              gap: 16,
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <div
+              className="shrink-0 text-ec-text"
+              style={{ width: 132, height: 132 }}
+            >
+              {downloadUrl ? (
+                <QRCode
+                  bgColor="transparent"
+                  fgColor="currentColor"
+                  size={132}
+                  title="Download the EcoCharge app"
+                  value={downloadUrl}
+                />
+              ) : (
+                <div className="skeleton-pulse h-full w-full rounded-xl bg-ec-step" />
+              )}
+            </div>
+            <div>
+              <p
+                className="m-0 font-label text-ec-text"
+                style={{ fontSize: 26, fontWeight: 600 }}
+              >
+                No app yet?
+              </p>
+              <p
+                className="m-0 font-sans text-ec-muted"
+                style={{ fontSize: 20, lineHeight: 1.35, marginTop: 6 }}
+              >
+                Scan to download, then scan the big code.
+              </p>
+            </div>
+          </motion.section>
+        </main>
       </motion.div>
-    </div>
+    </KioskStage>
   );
 }

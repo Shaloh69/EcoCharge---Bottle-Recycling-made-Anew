@@ -500,6 +500,21 @@ body {
 }
 .cta-tap { animation: cta-tap 2.6s ease-in-out infinite; }
 
+/* Loading placeholders: a slow breathe, never a spinner. */
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.55; }
+}
+.skeleton-pulse { animation: skeleton-pulse 1.6s ease-in-out infinite; }
+
+/* A countdown ring that empties once over its own animation-duration (set
+   inline to the real countdown). Paired with a live number, never alone. */
+@keyframes countdown-sweep {
+  from { stroke-dashoffset: 0; }
+  to   { stroke-dashoffset: var(--sweep-length, 138.2); }
+}
+.countdown-sweep { animation: countdown-sweep linear forwards; }
+
 /* Real requirement, not previously implemented anywhere in this file: every
    animated-background/idle-transition rule in this project's design mandate
    is contingent on "prefers-reduced-motion freezes it to a static first
