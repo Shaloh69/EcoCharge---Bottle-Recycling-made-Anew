@@ -166,9 +166,32 @@ files, then whatever specific phase or doc the current task actually touches.
   from the PSU's 5 V output, not the ESP32 (DC meter, so the real dips during
   each ping go lower). TRIG/ECHO reading ~0 V on a DC meter is expected either
   way and proves nothing. Equal voltage cannot explain bin-bottom's 66% against
-  the others' ~2%, so something per-sensor differs too. Next: the PSU's own
-  output terminals (5.0 there = loss in the wiring; 4.7 = PSU set low, V.ADJ pot
-  beside the 220 V terminals), then decoupling caps, then a module swap.
+  the others' ~2%, so something per-sensor differs too. **CORRECTED 2026-09-19:
+  the PSU is the kiosk PC's own ATX supply** (user), feeding the PC and the
+  sensors (5 V = red wires, COM = black). ATX supplies have **no V.ADJ pot** —
+  the earlier "turn up the V.ADJ pot" advice was written for a bench switcher
+  and does not apply; never open an ATX PSU. 4.7 V is at or just under the ATX
+  5 V tolerance (4.75–5.25 V), so compare the PSU's own connector against the
+  sensor end to see how much is lost in the tap wiring. **Do not try to raise
+  it anyway until the TRIG-level test is done** — see the next two rules.
+- **ESP32-A's crash loop was caused by something wired to its pins, not the
+  board (2026-09-19): bare on USB it ran 8 minutes with zero restarts; wired,
+  it restarted every 10–20 s for two days.** One ATX PSU feeds the PC and all
+  peripherals, so the ESP32's USB ground IS the PSU's ground. A separate GND
+  wire from the ESP32 to the peripherals makes a second path, and peripheral
+  return current then flows through the ESP32 board and its USB cable. The fix
+  being tested: **ESP32-A grounded ONLY through its USB cable**; every sensor
+  and motor-driver ground on its own wire to an ATX black wire; the ECHO
+  dividers' bottom resistors to ESP32-A's GND pin (the only thing on it).
+  Conditions: never also feed ESP32-A from the ATX 5 V while USB is plugged in,
+  and never unplug its USB while the peripherals are powered. **ESP32-B is
+  stable — leave its wiring alone**: its eight analog sensors read relative to
+  its own GND, and a changed ground path would shift every reading.
+- **TRIG is 3.3 V from the ESP32 with no level shifter** (2026-09-19). Many
+  HC-SR04 clones need ~0.7 × VCC (3.36 V at 4.8 V) to see a high, so the
+  trigger sits on their threshold — the leading explanation for
+  `no_echo_start`. Test with a 5 V level shifter on one TRIG line before
+  changing the supply voltage.
 - **UPDATE 2026-09-18: ALL THREE sensors now intermittently return real
   echoes — this is the strongest evidence yet for the marginal-supply theory,
   not against it.** Quantified from ~3,200 live samples during user bench
