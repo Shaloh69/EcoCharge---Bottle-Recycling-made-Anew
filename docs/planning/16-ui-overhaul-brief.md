@@ -98,12 +98,12 @@ text — so adopting the image's palette also fixes a real accessibility gap.
 
 Identified by eye as *styles*; the family must be proven, not guessed. For each
 text role, render every candidate at the mock's size and compare against the
-crop (overlap/IoU). Pick the best; **if none is close, the wordmark is traced
-from the image as part of the logo** (the user allowed "take it out of the image").
+crop (overlap/IoU). Pick the best; if none is close, trace that text from the image (the user allowed "take it out of the image").
+The deck's own text is exported as unnamed Type 3 fonts, so it cannot name these fonts either — only the wordmark's shapes survive.
 
 | Role | Style seen | Candidates (Google Fonts, free) |
 |---|---|---|
-| Wordmark "EcoCharge" | heavy, rounded geometric | Baloo 2 ExtraBold (already in the repo), Fredoka, Nunito Black, Poppins ExtraBold — or trace it |
+| Wordmark "EcoCharge" | heavy geometric, single-storey *a* | **Settled — no font needed.** The deck stores it as vector glyph outlines, identical to the image's letterforms: use `logo-lockup-from-deck.svg` (§3.1) |
 | "Welcome!" | heavy, condensed, squared-round | Exo 2 Black, Saira Condensed ExtraBold, Titillium Web Black, Barlow Condensed ExtraBold |
 | Tagline, body, footer | humanist sans | Fira Sans, Noto Sans, Source Sans 3, IBM Plex Sans (already in the repo) |
 | CTA label, step labels | clean geometric sans | Nunito, Quicksand, Poppins, DM Sans |
@@ -127,12 +127,33 @@ Prefer the family already in the surface's dependencies. One family per surface,
 
 ### 3.1 Logo
 
-The leaf-with-lightning-bolt mark plus the "EcoCharge" wordmark, from the
-image. **Vectorise it once to SVG** (trace the mark; wordmark from the matched
-font or traced) and derive everything from that one SVG: kiosk, admin header
-and login, website header and favicon, app splash and **launcher icon**
-(adaptive icon: leaf on a cream or green ground). Never a raster cut from the
-screenshot — at icon sizes it is blurry.
+**Source: `EcoCharge.pdf` at the repo root** (user, 2026-09-19; gitignored, 41 MB).
+Extracted and checked 2026-09-19 into `docs/design-reference/brand/`:
+- **`logo-mark.png`** — the leaf-and-bolt mark, **500×500 with real
+  transparency** (the deck's image xref 12 plus its soft mask, xref 10; the same
+  image is reused on all 80 pages).
+- **`logo-lockup-from-deck.svg`** — mark plus wordmark as the deck places them
+  (page 51), **wordmark as vector paths**. The deck exports its text as unnamed
+  Type 3 fonts, so the font's name is lost, but the letter shapes are exact.
+
+**It is the same logo as in the start-page image**, verified side by side:
+identical wordmark letterforms, same leaf-and-bolt design. **Only the colours
+differ** — the deck has a yellow-green leaf and a sage wordmark, the image an
+olive leaf `#4C712D` and a deep-green wordmark `#087830`. **Shapes come from
+the deck, colours from the image** (R9: exact colour scheming).
+
+Three things to know before using it:
+1. **The bolt is a transparent cut-out, not white.** On cream it reads as a
+   white bolt; on the dark admin it becomes a black gap. Dark surfaces need a
+   variant with a filled (cream or white) bolt.
+2. `check-image-edges.py` warns of a pale halo (12% of edge pixels are
+   near-white). Located: anti-aliasing inside the thin bolt cut, not the outer
+   edge, and **not visible at 5× on a dark ground**. Tracing to vector removes it.
+3. **Next step: trace the 500-px mark to SVG** (vtracer or potrace), recolour
+   mark and wordmark to the image's greens, and derive everything from that one
+   SVG — kiosk, admin header and login, website header and favicon, app splash
+   and the **launcher icon** (adaptive icon: the leaf on a cream or green ground).
+   Never a raster cut from a screenshot; at icon sizes it is blurry.
 
 ### 3.2 Cut-outs and the "no cut edges" rule (R10)
 
@@ -156,7 +177,7 @@ screenshot — at icon sizes it is blurry.
 - Nothing else is cut. The maid's hand stops short of the right edge. The suit
   mascot's jacket stops ≈ 10 px short of the left edge (a heuristic flagged it;
   a 4× crop showed it is not cut — look, don't trust a heuristic).
-- There is **one pose per mascot.** No reject/sad or celebrating pose exists (Q4).
+- There is **one pose per mascot**, and these two images are the only source (user, 2026-09-19: "the mascots only show in the images I showed"). No other pose, layered file or higher-resolution original exists.
 
 ### 3.3 Where the mascots go ("if you can fit a mascot put it in")
 
@@ -293,11 +314,18 @@ stock icon** (MD5 match); and **release builds are signed with the debug key**.
 - Launcher icon from the logo (§3.1).
 - Dart package `flutter_app` → `ecocharge`, all `package:flutter_app/` imports
   updated; prove it with `flutter analyze` and `flutter test`.
-- **`applicationId` and signing — decision needed (Q1).** Changing either makes
-  Android treat the APK as a *different app*: existing installs will not update
-  in place, and people must uninstall the old one. Do both in the same release so
-  users take that hit once. The new keystore stays out of git and is backed up —
-  lose it and no future update can install over the app.
+- **`applicationId` → `io.github.shaloh69.ecocharge`** (decided 2026-09-19 — the
+  user said "you decide"). Reverse-DNS of a namespace the project actually
+  controls: the GitHub account `Shaloh69` (the repo's remote) owns
+  `shaloh69.github.io`. `com.example.*` is Android's placeholder, which the Play
+  Store refuses; `com.ecocharge.*` would claim a domain nobody on the team owns.
+- **A real release keystore, in the same release.** Generate it during the
+  rename, keep it OUT of git (e.g. `%USERPROFILE%\.android-keys\ecocharge-release.jks`,
+  passwords in a gitignored `android/key.properties`), and back it up to a second
+  place. Lose it and no future update can install over the app.
+- **Why both at once:** changing either one makes Android treat the APK as a
+  *different app* — existing installs will not update in place, and people must
+  uninstall the old one. One release means users take that hit once.
 - G9 applies: bump the version, rebuild after the bump, add a changelog entry,
   keep `APK_VERSION` equal. The rename breaks older installs, so raise
   `MIN_APP_VERSION` as well.
@@ -314,6 +342,8 @@ stock icon** (MD5 match); and **release builds are signed with the debug key**.
 - **Kiosk fonts** — whatever matches the image (§2.4), replacing Baloo 2 + IBM
   Plex on the kiosk where they differ.
 - **The mascot** — the deck's mascot is replaced by these two, on every surface.
+  **No attribution credit** (user, 2026-09-19: "these are not Genshin related"). The
+  mandate's Genshin Impact / HoYoverse credit applied only to the retired deck mascot.
 - **"Full scrap & remake"** was always the mandate's framing. The 2026-08 pass
   was incremental in practice (the audit in §10 shows it), and this brief reinstates the original framing.
 
@@ -356,15 +386,20 @@ fall back to the distance only when the field is missing.
 
 ---
 
-## 12. Open questions — ask at the start of the session, don't guess
+## 12. Open questions — answered 2026-09-19
 
-- **Q1** New `applicationId` (and accept that it installs as a new app), plus a
-  real release keystore — same release. (§8)
-- **Q2** Mascot attribution: the mandate credits the old deck mascot as inspired
-  by Genshin Impact / HoYoverse. Does a credit apply to these two?
-- **Q3** The pasted step-strip rectangle (§2.3) — the recommendation is to
-  rebuild without it. Confirm.
-- **Q4** Are there original, layered or higher-resolution sources for the
-  mascots and the logo, or more poses (celebrating, apologetic)? Background removal
-  from a flattened 1080-px composite needs hand cleanup around the hair.
-- **Q5** Admin: if the best template is not Mantine-based, may the console switch library?
+- **Q1 — `applicationId` and signing: decided** (user: "you decide").
+  `io.github.shaloh69.ecocharge` plus a real release keystore, in the same
+  release. Reasoning in §8.
+- **Q2 — Mascot attribution: none.** User: "these are not Genshin related."
+- **Q3 — The pasted step-strip box: explained, awaiting a yes.** The user asked
+  to be shown, not told: `docs/design-reference/brand/notes/step-strip-explained.png`
+  puts the strip at normal contrast above the same strip with contrast raised
+  and the box outlined (measured edges x 66–1019, y 1572–1807; the top edge is
+  only a 6-level colour step, which is how faint it is). **Default if unanswered:
+  rebuild the three steps natively, with no box.** It looks the same, only crisper.
+- **Q4 — Other sources: none for the mascots** (only these two images, one pose
+  each). **The logo's source is `EcoCharge.pdf`** at the root (§3.1).
+- **Q5 — Admin may switch component library: yes**, if the best template for a
+  page is not Mantine-based. Record the switch and its reason in
+  `docs/design-reference/REFERENCES.md`.

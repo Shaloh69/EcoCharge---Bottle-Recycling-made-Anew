@@ -18,6 +18,8 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 **A real display bug surfaced from the bench session:** every UI decides "no echo" from distance >= 399.5, but the firmware caps only failures at 400.0 — a genuine 483.2 cm echo with `fault=ok` was shown as "no echo". Logged for the redo (brief §11).
 
+**The user answered the brief's open questions the same evening** (full record in brief §12). `applicationId` was left to me: `io.github.shaloh69.ecocharge`, because the repo's GitHub account is the one namespace the project actually controls, with a real release keystore in the same release so users only have to reinstall once. The mascots are not Genshin-related, so no credit. They exist only in the two images, one pose each. The admin may change component library. **The logo's real source is `EcoCharge.pdf`**, and it was better than expected: the mark is a 500x500 image with genuine transparency, and the wordmark is stored as vector glyph outlines. The font's name is lost in the Figma export, but the letter shapes are exact, so no font-matching is needed. It is the same logo as in the image, only recoloured; **its bolt is a transparent hole**, which turns into a black gap on the dark admin. The pasted step-strip box was explained with a picture rather than words, because the user asked to be made to understand. Building that picture caught its own caption running off the edge, which was fixed before commit.
+
 **Kiosk PC: offline since ~19:12 local, with telemetry stopping at the same minute.** The user said they were setting up the kiosk, which fits. Observed, not diagnosed.
 
 ---

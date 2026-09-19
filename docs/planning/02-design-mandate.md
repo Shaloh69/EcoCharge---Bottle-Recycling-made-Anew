@@ -6,7 +6,9 @@
 > to that page), the brand greens come from that image (§2's `#16A34A` with white
 > text fails WCAG AA; the image's `#096834` passes at 6.90:1), the kiosk fonts
 > follow the image, and the deck's mascot is replaced by the two mascots in
-> `docs/design-reference/brand/`. Everything else here still applies.
+> `docs/design-reference/brand/`, which are **not Genshin-related and carry no
+> attribution** (user, 2026-09-19) — the Genshin Impact credit below applied only to the
+> retired deck mascot. Everything else here still applies.
 
 This is a directive, not a menu of suggestions. The existing UI across all three original client surfaces — Admin Console, Kiosk Web, Mobile App — is to be **completely scrapped and rebuilt**, not incrementally restyled. **A fourth surface, the public Website (`client/web`, §6), was added 2026-08-10 — it doesn't exist yet, so it's a from-scratch build, not a rebuild.** This document is the **mandate** — the specification every surface has to satisfy, including the token table in §2. **The design system as actually implemented is tracked separately, in `docs/planning/08-master-checklist.md` Phase E** (execution status, per-item evidence), with the screenshots backing it indexed in `docs/design-screenshots/README.md`. That split used to be a root-level `DESIGN.md`, retired 2026-08-12 once both of its jobs had genuinely moved (see `memory.md`). When Phase E and this document disagree, that means Phase E needs updating to match a decision made here — not the other way around; this file is where design decisions are made, Phase E is where their delivery is recorded.
 
