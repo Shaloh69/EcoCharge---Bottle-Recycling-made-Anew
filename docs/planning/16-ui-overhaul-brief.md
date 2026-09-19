@@ -83,7 +83,7 @@ text — so adopting the image's palette also fixes a real accessibility gap.
 | Mascot | x ≈ 50–1060, y ≈ 300 → sheet | **cut at the waist by the sheet, by design** (§3.2) |
 | Handwritten callout "Recycle bottles big impact!" | x 795–1030, y 450–640, rotated ≈ −8° | underline swoosh; three short "emphasis" strokes at x 715–765, y 370–470 |
 | Leaf sprigs (right) and green hill (left) | right x 880–1080 / y 1040–1260; left x 0–150 / y 1180–1400 | sit behind the sheet's edge |
-| Bottom sheet, curved top | crest y ≈ 1110 at the centre, ≈ 1168 at x = 300 / 700 | fill `#F9FEF7` |
+| Bottom sheet, curved top | **measured 2026-09-19 per column** (was "crest ≈ 1110", 51 px off): a ~20 px pale-green band `#E4F2D9` whose top is y ≈ 1163 flat from x 360–660, 1167 at x 300 / 1166 at 720, 1195 at 180 / 1200 at 900, ≈ 1330 at both edges. Same curve in both images to 1–2 px. Degree-6 fit in `brand/mascot/placement.json` | fill `#F9FEF7` below the band |
 | "Welcome!" | y 1220–1310, centred | heading ink, heavy condensed face |
 | Body "Turn your empty bottles into charging credits." | y 1340–1405, two lines | brand ink |
 | CTA pill "Touch to Proceed" | x 317–765, y 1447–1535, fully rounded | hand-tap icon at the left |
@@ -404,12 +404,12 @@ fall back to the distance only when the field is missing.
   `io.github.shaloh69.ecocharge` plus a real release keystore, in the same
   release. Reasoning in §8.
 - **Q2 — Mascot attribution: none.** User: "these are not Genshin related."
-- **Q3 — The pasted step-strip box: explained, awaiting a yes.** The user asked
-  to be shown, not told: `docs/design-reference/brand/notes/step-strip-explained.png`
-  puts the strip at normal contrast above the same strip with contrast raised
-  and the box outlined (measured edges x 66–1019, y 1572–1807; the top edge is
-  only a 6-level colour step, which is how faint it is). **Default if unanswered:
-  rebuild the three steps natively, with no box.** It looks the same, only crisper.
+- **Q3 — The pasted step-strip box: ANSWERED 2026-09-19 — no box.** Shown
+  `docs/design-reference/brand/notes/step-strip-explained.png` (the strip at
+  normal contrast above the same strip with contrast raised and the box
+  outlined; measured edges x 66–1019, y 1572–1807), the user chose "No box":
+  the three steps are rebuilt natively — same icons, colours and positions,
+  sharp, drawn straight on the sheet.
 - **Q4 — Other sources: none for the mascots** (only these two images, one pose
   each). **The logo's source is `EcoCharge.pdf`** at the root (§3.1).
 - **Q5 — Admin may switch component library: yes**, if the best template for a
