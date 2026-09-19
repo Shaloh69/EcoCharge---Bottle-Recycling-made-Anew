@@ -70,7 +70,7 @@ text — so adopting the image's palette also fixes a real accessibility gap.
 
 | Region | Where | Notes |
 |---|---|---|
-| Logo: leaf mark + "EcoCharge" wordmark | x 235–835, y 55–195, **centred** | Easter-egg variant is **right-aligned** (x ≈ 415–1050) so the logo clears his hair — both images specify their own layout; do not force one onto the other. |
+| Logo: leaf mark + "EcoCharge" wordmark | **measured** x 234–833, y 54–204, **centred** | Easter-egg variant is **right-aligned and higher** — measured logo x 413–1012, y 14–164, tagline y 160–194 ending x ≈ 1050 — so it clears his hair. Both images specify their own layout; do not force one onto the other. |
 | Tagline "Recycle.Charge. A Greener Tomorrow" | y 210–245 | brand ink |
 | Top-left organic blob | x 0–270, y 0–280 | two greens, soft curves |
 | Mascot | x ≈ 50–1060, y ≈ 300 → sheet | **cut at the waist by the sheet, by design** (§3.2) |
@@ -135,6 +135,11 @@ Extracted and checked 2026-09-19 into `docs/design-reference/brand/`:
 - **`logo-lockup-from-deck.svg`** — mark plus wordmark as the deck places them
   (page 51), **wordmark as vector paths**. The deck exports its text as unnamed
   Type 3 fonts, so the font's name is lost, but the letter shapes are exact.
+  **Use this file ONLY as the source of the wordmark's paths — never ship it.**
+  Rechecked 2026-09-19: the leaf inside it is the raster image shown through an
+  SVG `<mask>`, and a renderer that ignores masks (MuPDF did) draws it as a
+  **black square**. The shippable logo is one clean SVG: these wordmark paths +
+  the traced mark from `logo-mark.png`, no embedded image, no mask.
 
 **It is the same logo as in the start-page image**, verified side by side:
 identical wordmark letterforms, same leaf-and-bolt design. **Only the colours

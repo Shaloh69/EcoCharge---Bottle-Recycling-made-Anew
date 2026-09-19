@@ -2,8 +2,9 @@
 
 > **NEXT SESSION (after 2026-09-19) IS UI-ONLY.** Read
 > `docs/planning/16-ui-overhaul-brief.md` before anything else — the user made
-> every rule in it mandatory. Then `bash ops/ui-audit.sh` for the baseline, then
-> ask the brief's five open questions (§12) before building.
+> every rule in it mandatory. Then `bash ops/ui-audit.sh` for the baseline. The
+> brief's open questions were answered 2026-09-19 (§12); only Q3, the step-strip
+> box, still awaits the user's yes — the default is to rebuild it without the box.
 
 Paste this into Claude Code at the repo root to resume work on EcoCharge.
 
