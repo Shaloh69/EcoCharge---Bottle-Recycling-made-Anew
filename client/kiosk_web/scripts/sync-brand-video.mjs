@@ -20,6 +20,7 @@ const FILES = [
   "idle-welcome.mp4",
   "idle-welcome-poster.webp",
   "idle-welcome.json",
+  "idle-welcome.en.vtt",
 ];
 
 if (!existsSync(src)) {

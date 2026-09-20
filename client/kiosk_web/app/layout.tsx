@@ -5,6 +5,7 @@ import clsx from "clsx";
 
 import { Providers } from "./providers";
 
+import { KIOSK_GROUND } from "@/lib/brand/theme";
 import { KioskRoot } from "@/components/kiosk/KioskRoot";
 import {
   fontDisplay,
@@ -21,7 +22,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F6FBF7",
+  // The browser's own UI colour: a meta tag cannot read a CSS variable.
+  themeColor: KIOSK_GROUND,
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,

@@ -208,6 +208,16 @@ export function IdleScreen({ onDismiss }: { onDismiss: () => void }) {
                   type="video/webm"
                 />
                 <source src="/brand/video/idle-welcome.mp4" type="video/mp4" />
+                {/* The machine ships muted, so for most people these captions
+                    are the only way the welcome is spoken at all. Generated
+                    from the video's own speech timings. */}
+                <track
+                  default
+                  kind="captions"
+                  label="English"
+                  src="/brand/video/idle-welcome.en.vtt"
+                  srcLang="en"
+                />
               </video>
             </motion.div>
           ) : (

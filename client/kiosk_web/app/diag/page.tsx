@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import {
@@ -13,6 +13,7 @@ import {
 
 import { KioskStage } from "@/components/kiosk/KioskStage";
 import { SensorReadout } from "@/components/kiosk/SensorReadout";
+import { token } from "@/lib/api";
 import { useSound } from "@/lib/sound";
 
 /**
@@ -68,6 +69,12 @@ export default function DiagPage() {
     CHECKS.map((c) => ({ label: c.label, status: "idle", detail: "not run" })),
   );
   const [running, setRunning] = useState(false);
+  // Both telemetry endpoints are behind requireAuth, so a technician who
+  // opened this page without a visit can read no sensors at all. Read after
+  // mount: sessionStorage during render is a hydration mismatch.
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
+  useEffect(() => setSignedIn(Boolean(token.get())), []);
 
   const runChecks = useCallback(async () => {
     setRunning(true);
@@ -268,7 +275,36 @@ export default function DiagPage() {
             transition={t(0.18)}
             variants={rise}
           >
-            <SensorReadout kioskId={KIOSK_ID} />
+            {signedIn === null ? null : signedIn === false ? (
+              // Not a fault: say which it is. A wall of MISSING here would
+              // read as a dead machine, which is the exact confusion this
+              // panel exists to prevent. (Nothing renders until the token
+              // check resolves - mounting SensorReadout first fired a request
+              // that 401'd in the console.)
+              <section
+                aria-label="Live sensors"
+                className="rounded-[36px] bg-ec-panel inset-ring-4 inset-ring-ec-step-ring"
+                style={{ padding: "28px 36px" }}
+              >
+                <h2
+                  className="m-0 font-label text-ec-text"
+                  style={{ fontSize: 32, fontWeight: 600 }}
+                >
+                  Live sensors
+                </h2>
+                <p
+                  className="m-0 font-sans text-ec-ink"
+                  style={{ fontSize: 26, lineHeight: 1.4, marginTop: 10 }}
+                >
+                  Not readable from here: the telemetry endpoints need a
+                  visit&apos;s token, and this page was opened without one.
+                  Start a visit on the start screen and open this page again, or
+                  read the machine from the admin console.
+                </p>
+              </section>
+            ) : (
+              <SensorReadout kioskId={KIOSK_ID} />
+            )}
           </motion.div>
 
           {/* 3. Sound (V3). The clips are not built yet; the setting is, so a

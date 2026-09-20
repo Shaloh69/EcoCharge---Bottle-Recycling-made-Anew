@@ -1,0 +1,26 @@
+WEBVTT
+
+NOTE
+Generated from idle-welcome.json's speech timings (brand/tools/idle_video.py).
+The kiosk ships MUTED, so for most people these captions are the only way
+the welcome is spoken at all.
+
+1
+00:00:00.000 --> 00:00:02.960
+Welcome to EcoCharge! I am Buer, your guide.
+
+2
+00:00:03.440 --> 00:00:04.880
+Recycle empty bottles here.
+
+3
+00:00:05.300 --> 00:00:06.780
+Scan and deposit your bottle.
+
+4
+00:00:07.080 --> 00:00:08.640
+Help reduce plastic waste.
+
+5
+00:00:09.240 --> 00:00:10.140
+Shall we begin?

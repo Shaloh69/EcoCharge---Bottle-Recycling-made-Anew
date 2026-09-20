@@ -8,7 +8,8 @@ import { leaveToStart, userStore } from "@/lib/api";
  * The header on every page inside a visit (redo 2026-09-20): the logo, the
  * person's first name, and "Done" - which ends the visit completely (brief
  * §11b K2: leaveToStart ends the server session, clears storage, lands on
- * /start). It replaces KioskHeader page by page as each page is redone.
+ * /start). It replaced KioskHeader, which was retired with the last page
+ * of the kiosk redo (2026-09-20).
  *
  * The name is read after mount: sessionStorage does not exist in the server
  * render, and reading it during render is a hydration mismatch (/auth/linked
