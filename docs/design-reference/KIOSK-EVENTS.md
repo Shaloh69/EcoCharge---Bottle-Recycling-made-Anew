@@ -63,7 +63,7 @@ kiosk exactly four event types.
 | A2 | `ports.bottleAtEntrance = true` | `/session/deposit` (phase `waiting`) | Starts the scan loop | Deposit moves to "Scanning your bottle…" | `?sim=A2` | `session-deposit/deposit-scanning.png` (entrance frame starts the scan) |
 | A3 | `ports.scanTimedOut = true` / `fsmState: "rejecting"` | `/session/deposit` | Ignored: the page classifies its own scan loop (C1–C3) | Same — the kiosk's classification decides the reject reason; the firmware's timeout only returns the bottle | `?sim=A3` | |
 | A4 | `ports.binAlmostFull` / `binFull` | `/session` (banner), `/session/deposit` | Hub shows an almost-full banner | Hub: banner (warn). Deposit refused at the server → **B2** | `?sim=A4` | `session/hub-A4-almost-full.png` |
-| A5 | `ports.sensorLink = false` (ESP32-B unreachable — it cuts every relay) | `/session`, `/session/charging`, `/receipt/charge` | `/diag` shows DOWN; the hub does not react | Hub: "Charge now" disabled with the reason. Mid charging flow → **fault outcome** (K4), 10 s → `/start` | `?sim=A5` | |
+| A5 | `ports.sensorLink = false` (ESP32-B unreachable — it cuts every relay) | `/session`, `/session/charging`, `/receipt/charge` | `/diag` shows DOWN; the hub does not react | Hub: "Charge now" disabled with the reason. Mid charging flow → **fault outcome** (K4), 10 s → `/start` | `?sim=A5` | `session-charging/charging-K4-link-down.png` (fault outcome); `diag/diag-faults.png` (DOWN, with what it means) |
 | A6 | `ports.ultrasonicFault.entrance ≠ "ok"` | `/session/deposit` (waiting), `/session` | **Dropped:** the kiosk's `KioskSensors` type never reads `ultrasonicFault` — only `/diag` guesses from the distance | Deposit: **fault outcome** "The bottle slot isn't seeing anything right now…" (K4). Hub: "Add to credits" disabled with the reason | `?sim=A6-<code>` | `session/hub-A6-entrance-fault.png` (deposit disabled after 3 bad frames); `session-deposit/deposit-K4-A6-entrance-fault.png` (K4) |
 | A7 | `ports.ultrasonicFault.bin_top` / `bin_bot ≠ "ok"` | `/session/deposit`, `/session` | Dropped (as A6); the bin gauge says "Bin sensor not responding" from the bin status only | Before a bottle goes in: fault outcome (the bin cannot confirm, so no credit could be awarded). Hub: deposit disabled | `?sim=A7-<code>` | |
 | A8 | `bottleInBin {confirmed: true, credits_awarded}` | `/session/deposit` (phase `approved`) | 1.5 s "confirmed", then `/session/result?status=accepted`, which waits for a tap | **Success outcome** with the credits earned, action "Deposit another", 15 s → credit receipt | `?sim=A8` | `session-deposit/deposit-bin-confirmed.png` → `session-result/result-A8-accepted.png` (15 s → receipt) |
@@ -159,7 +159,7 @@ replaces it.
 | F5 | Idle timeout: 30 s at home → attract; 120 s away → visit ends | All | Done (K2) | Same; the attract becomes the idle cycle (V2) | Real | |
 | F6 | Idle-suspension cap: a page suspended > 180 s | `/session/deposit` | Visit ends (K2) | Unchanged — the safety net under D6/F3 | Real (wait) | |
 | F7 | Pairing code expires on `/auth` | `/auth` | A fresh code is minted at zero (K2) | Same, with a countdown ring | Real | `auth/auth-ours-default.png` (ring + "New code in m:ss") |
-| F8 | Charging start refused (port taken 409, not enough credits) | `/session/charging` | Inline error text | Warn outcome with the reason, action "Pick another port", 15 s → `/session` | Seeded 409 | |
+| F8 | Charging start refused (port taken 409, not enough credits) | `/session/charging` | **Done 2026-09-20** | Warn outcome with the reason, action "Pick another slot"/"Choose again", 15 s → `/session`; anything else is a fault outcome, 10 s → `/start` | Seeded 409 and 400 | `session-charging/charging-F8-port-taken.png`, `charging-F8-not-enough-credits.png`, `charging-F1-server.png` |
 | F9 | Unspent-credit visit after a fault | any | — | Covered by K4's copy: credits stay on the account | — | |
 
 ## Found while writing this (read in code, 2026-09-20)
@@ -173,7 +173,7 @@ replaces it.
    deposit page waiting for a bottle that can never be detected.
 3. **FIXED 2026-09-20** (one `OutcomeScreen` for all three). ~~Three dead ends violate K1 today:~~ `/session/result` (every outcome),
    `/session/bin-full`, and the deposit page's `error` phase.
-4. **`/session/charging`'s Back goes to `/session/result`**, not the hub
+4. **FIXED 2026-09-20 with the page's redo.** ~~`/session/charging`'s Back goes to `/session/result`~~, not the hub
    (`charging/page.tsx`, `StationConfirmBar onBack`) — fix when that page is
    redone.
 5. **Still open** (the receipt ends the visit, so it holds no event stream): **the charge receipt does not listen for `unsupportedLoad`** (A11) — a

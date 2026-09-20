@@ -20,6 +20,7 @@ import { usePorts } from "@/hooks/usePorts";
 import { kioskApi, user, userStore, type Tariff } from "@/lib/api";
 import placement from "@/lib/brand/mascot-placement.json";
 import { useMascot } from "@/lib/mascot";
+import { waitText } from "@/lib/wait";
 
 const KIOSK_ID = process.env.NEXT_PUBLIC_KIOSK_ID ?? "1";
 
@@ -107,16 +108,6 @@ export default function SessionPage() {
       return;
     }
     router.push("/session/charging");
-  };
-
-  const waitText = (seconds: number) => {
-    const m = Math.ceil(seconds / 60);
-
-    if (m <= 1) return "in about a minute";
-    if (m < 60) return `in about ${m} minutes`;
-    const h = Math.floor(m / 60);
-
-    return `in about ${h} hour${h > 1 ? "s" : ""}`;
   };
 
   const chargeBlocked: Blocker | null =

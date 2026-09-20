@@ -1,16 +1,60 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  IconArrowLeft,
+  IconMinus,
+  IconPlus,
+  IconPlugConnected,
+} from "@tabler/icons-react";
 
-import { KioskHeader } from "@/components/kiosk/KioskHeader";
-import { StationConfirmBar } from "@/components/kiosk/StationPicker";
+import { ChargeGlyph } from "@/components/kiosk/ChargeGlyph";
+import { KioskStage } from "@/components/kiosk/KioskStage";
+import { OutcomeScreen } from "@/components/kiosk/OutcomeScreen";
+import { SheetBackdrop } from "@/components/kiosk/SheetBackdrop";
 import { SlotRail } from "@/components/kiosk/SlotRail";
+import { VisitHeader } from "@/components/kiosk/VisitHeader";
+import { useAiHealth } from "@/hooks/useAiHealth";
+import { useMachineState } from "@/hooks/useMachineState";
 import { usePorts } from "@/hooks/usePorts";
-import { charging } from "@/lib/api";
+import { charging, kioskApi, leaveToStart, user, type Tariff } from "@/lib/api";
+import placement from "@/lib/brand/mascot-placement.json";
+import { useMascot } from "@/lib/mascot";
+import { waitText } from "@/lib/wait";
+
+/**
+ * /session/charging - pick a slot, pick how long, plug in. Redone 2026-09-20
+ * (brief 16 §5). Reference: deck p.16/28/36 - the station grid over a green
+ * "time credit" card, with a persistent Back / "You selected" / Confirm bar.
+ * The deck draws six stations; the hardware has four, so the rail wins
+ * (02-design-mandate.md §4.6).
+ *
+ * Three things the old page got wrong:
+ *  - **Back went to `/session/result`**, a screen the person may never have
+ *    seen (KIOSK-EVENTS.md, found 2026-09-20). It goes to the hub now.
+ *  - **It always spent exactly 1 credit**, with no way to buy longer, and the
+ *    only way to know what that bought was the receipt afterwards.
+ *  - **A refusal was inline red text** on a page that then sat there. Now
+ *    every refusal is a K1 outcome with a countdown (matrix F8).
+ *
+ * The chooser is clamped to what the server will actually honour:
+ * `calcDurationSeconds` caps a session at `max_charging_seconds`, so credits
+ * beyond the cap would be SPENT and buy nothing. `maxSpend` stops there and
+ * the card says why.
+ */
 
 const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1");
 
+const CREST = 600;
+/** Same placement as the hub (same crest and scale; place_mascot.py). */
+const LAYOUT = {
+  buer: { left: 560, top: 247, textSide: "left" },
+  easterEgg: { left: 20, top: 221, textSide: "right" },
+} as const;
+const SCALE = 0.44;
+
+/** What each slot physically is, printed on its tile. */
 const PORT_TYPES: Record<number, string> = {
   1: "USB-A",
   2: "USB-C",
@@ -18,164 +62,450 @@ const PORT_TYPES: Record<number, string> = {
   4: "USB-C",
 };
 
-const item = {
-  initial: { opacity: 0, y: 16 },
-  animate: { opacity: 1, y: 0 },
+type Refusal = {
+  tone: "warn" | "fault";
+  title: string;
+  sentence: string;
+  actionLabel: string;
+  /** Stay on the page and try again, or leave. */
+  stay: boolean;
 };
 
 export default function ChargingPage() {
   const router = useRouter();
-  const [selected, setSelected] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  // Same source of truth as the main page's rail (one REST fetch, then SSE),
-  // replacing this page's own bespoke charging.active() + SSE wiring.
+  const mascot = useMascot();
+  const reduce = useReducedMotion();
   const {
     ports,
     receivedAt,
-    error: portsError,
+    availablePorts,
+    soonestFreeSeconds,
     rejection,
+    sensors,
   } = usePorts(KIOSK_ID);
-  const live = !portsError;
+  const ai = useAiHealth();
+  const machine = useMachineState(sensors, ai);
 
-  const deposit =
-    typeof window !== "undefined"
-      ? JSON.parse(sessionStorage.getItem("lastDeposit") ?? "{}")
-      : {};
+  const [balance, setBalance] = useState<number | null>(null);
+  const [tariff, setTariff] = useState<Tariff | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [spend, setSpend] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
 
-  // If the slot the user picked gets taken while they're still deciding, drop
-  // the selection rather than letting them confirm a port that is now busy —
-  // the server would reject it with a 409, after the tap.
   useEffect(() => {
-    if (selected == null) return;
-    const stillFree = ports.some((p) => p.port === selected && p.available);
+    void (async () => {
+      const [c, t] = await Promise.allSettled([
+        user.credits(),
+        kioskApi.tariff(),
+      ]);
 
-    if (ports.length > 0 && !stillFree) setSelected(null);
+      if (c.status === "fulfilled") setBalance(c.value.credit_balance);
+      if (t.status === "fulfilled") setTariff(t.value);
+    })();
+  }, []);
+
+  // A slot taken while the person was still deciding: drop the choice rather
+  // than let them confirm a port the server would refuse with a 409.
+  useEffect(() => {
+    if (selected == null || ports.length === 0) return;
+    if (!ports.some((p) => p.port === selected && p.available))
+      setSelected(null);
   }, [ports, selected]);
 
-  const handleConfirm = async () => {
-    if (!selected) return;
-    setLoading(true);
-    setError("");
+  const perCredit = tariff?.minutes_per_credit ?? null;
+  const capMinutes = tariff
+    ? Math.floor(tariff.max_charging_seconds / 60)
+    : null;
+  // Credits past this point are spent and buy nothing (calcDurationSeconds).
+  const maxSpend = Math.max(
+    1,
+    Math.min(
+      balance ?? 1,
+      perCredit && capMinutes
+        ? Math.ceil(capMinutes / perCredit)
+        : (balance ?? 1),
+    ),
+  );
+  const minutes =
+    perCredit === null
+      ? null
+      : capMinutes === null
+        ? spend * perCredit
+        : Math.min(spend * perCredit, capMinutes);
+  const atCap =
+    minutes !== null && capMinutes !== null && minutes >= capMinutes;
+
+  useEffect(() => {
+    setSpend((s) => Math.min(Math.max(1, s), maxSpend));
+  }, [maxSpend]);
+
+  const confirm = useCallback(async () => {
+    if (!selected || busy) return;
+    setBusy(true);
     try {
-      const result = await charging.start(KIOSK_ID, selected, 1);
+      const result = await charging.start(KIOSK_ID, selected, spend);
 
       sessionStorage.setItem(
         "chargingSession",
         JSON.stringify(result.charging_session),
       );
       router.push(`/receipt/charge?station=${selected}`);
+
+      return;
     } catch (e) {
-      setError((e as Error).message ?? "Failed to start charging");
-      setLoading(false);
+      const msg = (e as Error)?.message ?? "";
+
+      // The two refusals the server actually sends (routes/charging.ts):
+      // 409 "port already in use", 400 "insufficient credits". Anything else
+      // is the machine's problem, so it reads as a fault and goes home.
+      if (msg.includes("in use")) {
+        setSelected(null);
+        setRefusal({
+          tone: "warn",
+          title: "Someone took that slot",
+          sentence:
+            "It was free a moment ago. Pick another one — your credits are untouched.",
+          actionLabel: "Pick another slot",
+          stay: true,
+        });
+      } else if (msg.includes("credits")) {
+        setRefusal({
+          tone: "warn",
+          title: "Not enough credits",
+          sentence:
+            "That is more than you have. Choose a shorter charge, or recycle another bottle.",
+          actionLabel: "Choose again",
+          stay: true,
+        });
+      } else {
+        setRefusal({
+          tone: "fault",
+          title: "I can't reach the server",
+          sentence:
+            "Nothing was charged and your credits are safe on your account.",
+          actionLabel: "Back to the start",
+          stay: false,
+        });
+      }
+      setBusy(false);
     }
-  };
+  }, [busy, router, selected, spend]);
+
+  // K4: the machine lost the ports mid-flow (A5 link down, F3 no telemetry).
+  // Confirming would queue a command nothing can act on.
+  const blocked = machine.charge;
+
+  if (blocked && blocked.tone === "fault") {
+    return (
+      <OutcomeScreen
+        action={{
+          label: "Back to the start",
+          onPress: () => void leaveToStart(),
+        }}
+        onTimeout={() => void leaveToStart()}
+        seconds={10}
+        sentence={blocked.text}
+        timeoutLabel="Back to the start in"
+        title="The slots are off right now"
+        tone="fault"
+      />
+    );
+  }
+
+  if (refusal) {
+    return (
+      <OutcomeScreen
+        action={{
+          label: refusal.actionLabel,
+          onPress: () =>
+            refusal.stay ? setRefusal(null) : void leaveToStart(),
+        }}
+        onTimeout={() =>
+          refusal.stay ? router.push("/session") : void leaveToStart()
+        }
+        seconds={refusal.stay ? 15 : 10}
+        sentence={refusal.sentence}
+        timeoutLabel={
+          refusal.stay ? "Back to your credits in" : "Back to the start in"
+        }
+        title={refusal.title}
+        tone={refusal.tone}
+      />
+    );
+  }
+
+  const m = mascot ?? "buer";
+  const lay = LAYOUT[m];
+  const box = m === "buer" ? placement.default : placement.easterEgg;
+  const textRight = lay.textSide === "right";
+  const t = (d: number) => ({ duration: reduce ? 0 : d });
+  const rise = { hidden: { opacity: 0, y: 16 }, shown: { opacity: 1, y: 0 } };
+  const step = (by: number) =>
+    setSpend((s) => Math.min(maxSpend, Math.max(1, s + by)));
 
   return (
-    <div className="flex flex-col flex-1">
-      <KioskHeader showAccount />
-
+    <KioskStage className="bg-ec-ground">
       <motion.div
-        animate="animate"
-        className="flex-1 flex flex-col items-center justify-center px-8 pt-7 gap-6 pb-4"
-        initial="initial"
-        transition={{ staggerChildren: 0.09 }}
+        animate={mascot ? "shown" : "hidden"}
+        className="absolute inset-0 text-ec-ink"
+        initial="hidden"
+        transition={{ staggerChildren: reduce ? 0 : 0.02 }}
       >
-        {/* Deposit summary card */}
-        <motion.div
-          className="rounded-3xl p-7 w-full text-center"
-          style={{
-            background: "#FFFFFF",
-            border: "1px solid #E5EFE8",
-            boxShadow: "0 4px 20px rgba(20,35,27,0.06)",
-          }}
-          transition={{ duration: 0.4, type: "spring", bounce: 0.25 }}
-          variants={item}
-        >
-          <p className="text-[#7C9587] text-sm mb-1">Bottle Detected</p>
-          <p className="text-[#14231B] text-2xl font-extrabold">
-            {deposit.brand ?? "Bottle"} · {deposit.volume_ml ?? "?"}ml
-          </p>
-          <p className="text-[#7C9587] text-sm mt-3">Credits Earned</p>
-          <p
-            className="text-4xl font-extrabold mt-1"
-            style={{ color: "#16A34A" }}
-          >
-            {deposit.credits_awarded ?? 1} credit
-            {(deposit.credits_awarded ?? 1) !== 1 ? "s" : ""}
-          </p>
-        </motion.div>
-
-        {/* Port selection header */}
-        <motion.div
-          className="flex items-center gap-3 self-start"
-          transition={{ duration: 0.3 }}
-          variants={item}
-        >
-          <h3 className="text-[#14231B] text-2xl font-bold">
-            Select Charging Outlet
-          </h3>
-          {live && (
-            <span
-              className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-full"
+        <SheetBackdrop
+          between={
+            <motion.div
+              className="pointer-events-none absolute"
               style={{
-                color: "#15803D",
-                background: "#DCFCE7",
-                border: "1px solid #BBF7D0",
+                left: lay.left,
+                top: lay.top,
+                width: box.w * SCALE,
+                height: box.h * SCALE,
+              }}
+              transition={t(0.2)}
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                shown: { opacity: 1, y: 0 },
               }}
             >
-              <span
-                className="w-2 h-2 rounded-full"
-                style={{
-                  background: "#16A34A",
-                  animation: "ripple 1.5s ease-out infinite",
-                }}
-              />
-              LIVE
-            </span>
-          )}
-        </motion.div>
+              {mascot && (
+                <img
+                  alt={
+                    m === "buer"
+                      ? "Buer, the EcoCharge mascot, holding out a hand"
+                      : "The EcoCharge mascot, a man in a suit"
+                  }
+                  className="mascot-bob block h-full w-full"
+                  src={`/brand/${m === "buer" ? "mascot-default.webp" : "mascot-easter-egg.webp"}`}
+                />
+              )}
+            </motion.div>
+          }
+          crest={CREST}
+        />
 
-        {/* Same slot component as the main page (SlotRail), inline variant —
-            so a user picking a port also sees how long each busy one has been
-            running and which frees up soonest, which the old StationGrid
-            could not show. */}
-        <motion.div
-          className="w-full"
-          transition={{ duration: 0.35, type: "spring", bounce: 0.2 }}
-          variants={item}
-        >
-          <SlotRail
-            portTypes={PORT_TYPES}
-            ports={ports}
-            receivedAt={receivedAt}
-            rejection={rejection}
-            selected={selected}
-            variant="inline"
-            onSelect={setSelected}
-          />
-        </motion.div>
+        <VisitHeader />
 
-        {error && (
-          <motion.p
-            animate={{ opacity: 1 }}
-            className="text-red-600 text-base text-center"
-            initial={{ opacity: 0 }}
+        <main className="pointer-events-none absolute inset-0">
+          <motion.div
+            className={`absolute ${textRight ? "text-right" : ""}`}
+            style={{
+              ...(textRight ? { right: 60 } : { left: 64 }),
+              top: 190,
+              width: 470,
+            }}
+            transition={t(0.18)}
+            variants={rise}
           >
-            {error}
-          </motion.p>
-        )}
-      </motion.div>
+            <h1
+              className="m-0 font-welcome text-ec-heading"
+              style={{ fontSize: 88, fontWeight: 800, lineHeight: 1 }}
+            >
+              Charge your phone
+            </h1>
+            <p
+              className="m-0 font-sans text-ec-ink"
+              style={{ fontSize: 30, lineHeight: 1.35, marginTop: 20 }}
+            >
+              Pick how long, then pick a free slot.
+            </p>
+            <p
+              className="m-0 font-label text-ec-label"
+              style={{ fontSize: 26, fontWeight: 500, marginTop: 26 }}
+            >
+              You have{" "}
+              <span className="font-mono text-ec-heading">
+                {balance === null ? "—" : balance}
+              </span>{" "}
+              {balance === 1 ? "credit" : "credits"}
+            </p>
+          </motion.div>
 
-      {/* Persistent bottom confirm bar, per SS4.6 */}
-      <StationConfirmBar
-        disabled={!selected || loading}
-        loading={loading}
-        selected={selected}
-        onBack={() => router.push("/session/result")}
-        onConfirm={handleConfirm}
-      />
-    </div>
+          {/* How long (deck's "time credit" card): the number a person is
+              actually buying is the minutes, so that is what is set large */}
+          <motion.section
+            aria-label="How long to charge"
+            className="absolute flex items-center justify-between rounded-[40px] bg-ec-cta text-ec-on-cta"
+            style={{
+              left: 60,
+              top: 700,
+              width: 960,
+              padding: "34px 44px",
+              gap: 28,
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <button
+              aria-label="Less time"
+              className="pointer-events-auto flex shrink-0 items-center justify-center rounded-full bg-ec-on-cta/15 outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-on-cta active:scale-95 disabled:opacity-40"
+              disabled={spend <= 1}
+              style={{ width: 104, height: 104 }}
+              type="button"
+              onClick={() => step(-1)}
+            >
+              <IconMinus size={56} stroke={2.6} />
+            </button>
+
+            <div className="min-w-0 text-center">
+              <p
+                className="m-0 font-welcome tabular-nums"
+                style={{ fontSize: 108, fontWeight: 800, lineHeight: 1 }}
+              >
+                {minutes === null ? "—" : `${minutes} min`}
+              </p>
+              <p
+                className="m-0 font-sans"
+                style={{ fontSize: 26, marginTop: 10 }}
+              >
+                {atCap
+                  ? `The longest one charge can run — ${spend} ${spend === 1 ? "credit" : "credits"}`
+                  : `${spend} ${spend === 1 ? "credit" : "credits"} of your balance`}
+              </p>
+            </div>
+
+            <button
+              aria-label="More time"
+              className="pointer-events-auto flex shrink-0 items-center justify-center rounded-full bg-ec-on-cta/15 outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-on-cta active:scale-95 disabled:opacity-40"
+              disabled={spend >= maxSpend}
+              style={{ width: 104, height: 104 }}
+              type="button"
+              onClick={() => step(1)}
+            >
+              <IconPlus size={56} stroke={2.6} />
+            </button>
+          </motion.section>
+
+          {/* The slots, live (SlotRail's inline variant: each tile also says
+              how long a busy one has been running and which frees up first) */}
+          <motion.section
+            aria-label="Charging slots"
+            className="pointer-events-auto absolute"
+            style={{ left: 60, top: 1010, width: 960 }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <SlotRail
+              portTypes={PORT_TYPES}
+              ports={ports}
+              receivedAt={receivedAt}
+              rejection={rejection}
+              selected={selected}
+              variant="inline"
+              onSelect={setSelected}
+            />
+          </motion.section>
+
+          {/* The two things people ask at the slots, before they ask them:
+              what may be plugged in (the load policy, enforced in
+              loadMeteringService) and whether charging survives the visit
+              ending — it does; the port runs on its own timer. */}
+          <motion.aside
+            className="absolute flex items-center rounded-[36px] bg-ec-panel inset-ring-4 inset-ring-ec-step-ring"
+            style={{
+              left: 60,
+              top: 1404,
+              width: 960,
+              padding: "26px 34px",
+              gap: 26,
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <span
+              aria-hidden
+              className="flex shrink-0 items-center justify-center rounded-full bg-ec-step text-ec-icon-charge"
+              style={{ width: 96, height: 96 }}
+            >
+              <IconPlugConnected size={54} stroke={2.2} />
+            </span>
+            <span
+              className="min-w-0 font-sans text-ec-ink"
+              style={{ fontSize: 26 }}
+            >
+              <span
+                className="block font-label text-ec-text"
+                style={{ fontSize: 30, fontWeight: 600 }}
+              >
+                Phones, power banks and laptops only
+              </span>
+              <span
+                className="block"
+                style={{ marginTop: 8, lineHeight: 1.35 }}
+              >
+                Your phone keeps charging after you tap Done — the slot runs on
+                its own timer.
+              </span>
+            </span>
+          </motion.aside>
+
+          {/* The deck's persistent bar, in our tokens */}
+          <motion.div
+            className="pointer-events-auto absolute flex items-center rounded-[44px] bg-ec-panel inset-ring-4 inset-ring-ec-step-ring"
+            style={{
+              left: 60,
+              top: 1690,
+              width: 960,
+              height: 152,
+              padding: "0 28px",
+              gap: 24,
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <button
+              className="flex shrink-0 items-center rounded-full font-label text-ec-muted outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:text-ec-text"
+              style={{ height: 96, padding: "0 26px", gap: 12, fontSize: 30 }}
+              type="button"
+              onClick={() => router.push("/session")}
+            >
+              <IconArrowLeft aria-hidden size={34} stroke={2.2} />
+              Back
+            </button>
+
+            <p
+              className="m-0 flex-1 text-center font-sans text-ec-ink"
+              style={{ fontSize: 28 }}
+            >
+              {selected ? (
+                <>
+                  Slot{" "}
+                  <span className="font-mono text-ec-heading">{selected}</span>{" "}
+                  for{" "}
+                  <span className="font-mono text-ec-heading">
+                    {minutes ?? "—"}
+                  </span>{" "}
+                  min
+                </>
+              ) : availablePorts.length === 0 ? (
+                `Every slot is busy — one frees up ${waitText(soonestFreeSeconds)}`
+              ) : (
+                "Tap a free slot above"
+              )}
+            </p>
+
+            <button
+              className="flex shrink-0 items-center justify-center rounded-full bg-ec-cta font-label text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed disabled:bg-ec-step disabled:text-ec-muted"
+              disabled={!selected || busy || balance === null}
+              style={{ height: 96, padding: "0 40px", gap: 14, fontSize: 32 }}
+              type="button"
+              onClick={() => void confirm()}
+            >
+              {busy ? (
+                <>
+                  <ChargeGlyph size={40} />
+                  Starting…
+                </>
+              ) : (
+                <>
+                  <IconPlugConnected aria-hidden size={40} stroke={2.2} />
+                  Start charging
+                </>
+              )}
+            </button>
+          </motion.div>
+        </main>
+      </motion.div>
+    </KioskStage>
   );
 }

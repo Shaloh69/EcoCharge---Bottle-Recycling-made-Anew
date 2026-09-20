@@ -1,8 +1,38 @@
 "use client";
-import { useState, useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconRefresh,
+  IconVolume,
+  IconVolumeOff,
+  IconX,
+} from "@tabler/icons-react";
 
+import { KioskStage } from "@/components/kiosk/KioskStage";
 import { SensorReadout } from "@/components/kiosk/SensorReadout";
+import { useSound } from "@/lib/sound";
+
+/**
+ * /diag - the technician's page, reached by a three-second press on the logo
+ * on /start (there is no visible way in: a person at the machine should never
+ * find this). Rebuilt on the kiosk tokens 2026-09-20 (brief 16 §5, §11).
+ *
+ * It answers the three questions someone with the lid open actually has, in
+ * that order:
+ *  1. Can this screen reach the two servers? (the checks, run on demand)
+ *  2. What is the machine sensing right now? (SensorReadout - and since
+ *     2026-09-20 it reads the per-sensor FAULT field, not a distance
+ *     threshold: a real 483 cm echo was reported as "no echo" on 2026-09-19)
+ *  3. Is the sound on? (brief §3.5 V3 - the setting lives here, and the
+ *     machine ships muted)
+ *
+ * No mascot and no warmth on purpose: this is the one kiosk screen whose
+ * reader is holding a screwdriver, and every pixel of decoration is a reading
+ * that did not fit.
+ */
 
 const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1", 10);
 
@@ -14,23 +44,28 @@ interface CheckResult {
   detail: string;
 }
 
-const CHECKS: { key: string; label: string; endpoint: string }[] = [
-  {
-    key: "backend",
-    label: "Backend API",
-    endpoint: "/api/health-backend",
-  },
-  {
-    key: "ai",
-    label: "AI Inference Server",
-    endpoint: "/api/health-ai",
-  },
-];
+const CHECKS: { key: string; label: string; endpoint: string; what: string }[] =
+  [
+    {
+      key: "backend",
+      label: "Backend API",
+      endpoint: "/api/health-backend",
+      what: "credits, sessions, the ports — nothing works without it",
+    },
+    {
+      key: "ai",
+      label: "AI scanner",
+      endpoint: "/api/health-ai",
+      what: "judges the bottle; deposits fail while it is down",
+    },
+  ];
 
 export default function DiagPage() {
   const router = useRouter();
+  const reduce = useReducedMotion();
+  const [sound, setSound] = useSound();
   const [results, setResults] = useState<CheckResult[]>(
-    CHECKS.map((c) => ({ label: c.label, status: "idle", detail: "—" })),
+    CHECKS.map((c) => ({ label: c.label, status: "idle", detail: "not run" })),
   );
   const [running, setRunning] = useState(false);
 
@@ -40,7 +75,7 @@ export default function DiagPage() {
       CHECKS.map((c) => ({
         label: c.label,
         status: "checking",
-        detail: "Testing…",
+        detail: "testing…",
       })),
     );
 
@@ -53,26 +88,26 @@ export default function DiagPage() {
           const ms = Date.now() - start;
           const data = await res.json();
 
+          // `online: false` is this route's own verdict on the server behind
+          // it — a 200 here does NOT mean the far end answered.
           if (data.online === false) {
             return {
               label: c.label,
               status: "fail" as Status,
-              detail: data.error ?? `Unreachable (${ms} ms)`,
+              detail: data.error ?? `unreachable (${ms} ms)`,
             };
           }
-
-          const extra = data.model ? ` · model: ${data.model}` : "";
 
           return {
             label: c.label,
             status: "ok" as Status,
-            detail: `Online (${ms} ms)${extra}`,
+            detail: `online, ${ms} ms${data.model ? ` · model ${data.model}` : ""}`,
           };
         } catch (e: unknown) {
           return {
             label: c.label,
             status: "fail" as Status,
-            detail: e instanceof Error ? e.message : "Network error",
+            detail: e instanceof Error ? e.message : "network error",
           };
         }
       }),
@@ -82,147 +117,244 @@ export default function DiagPage() {
     setRunning(false);
   }, []);
 
-  const allOk = results.every((r) => r.status === "ok");
-  const anyFail = results.some((r) => r.status === "fail");
-  const anyIdle = results.every((r) => r.status === "idle");
-
-  const statusIcon: Record<Status, string> = {
-    idle: "○",
-    checking: "◌",
-    ok: "✓",
-    fail: "✗",
-  };
-
-  const statusColor: Record<Status, string> = {
-    idle: "rgba(255,255,255,0.2)",
-    checking: "rgba(250,204,21,0.3)",
-    ok: "rgba(74,222,128,0.25)",
-    fail: "rgba(248,113,113,0.25)",
-  };
-
-  const statusBorder: Record<Status, string> = {
-    idle: "rgba(255,255,255,0.1)",
-    checking: "rgba(250,204,21,0.4)",
-    ok: "rgba(74,222,128,0.45)",
-    fail: "rgba(248,113,113,0.45)",
-  };
-
-  const statusText: Record<Status, string> = {
-    idle: "text-white/40",
-    checking: "text-yellow-300",
-    ok: "text-green-400",
-    fail: "text-red-400",
-  };
+  const t = (d: number) => ({ duration: reduce ? 0 : d });
+  const rise = { hidden: { opacity: 0, y: 16 }, shown: { opacity: 1, y: 0 } };
+  const volumePct = Math.round(sound.volume * 100);
 
   return (
-    <div className="flex flex-col flex-1 px-6 py-8 page-enter">
-      {/* Header */}
-      <div className="flex items-center gap-3 mb-8">
-        <button
-          className="text-white/40 text-sm active:text-white/70"
-          onClick={() => router.back()}
+    <KioskStage className="bg-ec-ground">
+      <motion.div
+        animate="shown"
+        className="absolute inset-0 text-ec-ink"
+        initial="hidden"
+        transition={{ staggerChildren: reduce ? 0 : 0.02 }}
+      >
+        <header
+          className="absolute flex items-center justify-between"
+          style={{ left: 60, right: 60, top: 48 }}
         >
-          ← Back
-        </button>
-        <div className="flex-1" />
-        <span className="text-white/25 text-[10px] tracking-widest uppercase">
-          System Diagnostics
-        </span>
-      </div>
-
-      {/* Title */}
-      <div className="mb-6">
-        <h1 className="text-white text-2xl font-extrabold">Connection Test</h1>
-        <p className="text-white/40 text-sm mt-1">
-          Verifies backend and AI server reachability.
-        </p>
-      </div>
-
-      {/* Check cards */}
-      <div className="flex flex-col gap-3 flex-1">
-        {results.map((r) => (
-          <div
-            key={r.label}
-            className="rounded-2xl px-5 py-4 flex items-center gap-4 transition-all duration-300"
-            style={{
-              background: statusColor[r.status],
-              border: `1.5px solid ${statusBorder[r.status]}`,
-              backdropFilter: "blur(16px)",
-            }}
-          >
-            <span
-              className={`text-xl font-bold tabular-nums ${statusText[r.status]} ${r.status === "checking" ? "animate-pulse" : ""}`}
+          <div>
+            <h1
+              className="m-0 font-welcome text-ec-heading"
+              style={{ fontSize: 64, fontWeight: 800, lineHeight: 1 }}
             >
-              {statusIcon[r.status]}
-            </span>
-            <div className="flex-1 min-w-0">
-              <p className="text-white font-bold text-sm">{r.label}</p>
-              <p className={`text-xs mt-0.5 truncate ${statusText[r.status]}`}>
-                {r.detail}
-              </p>
-            </div>
-          </div>
-        ))}
-
-        {/* Summary */}
-        {!anyIdle && !running && (
-          <div
-            className={`rounded-2xl px-5 py-4 text-center mt-2 ${
-              allOk ? "glass-green" : anyFail ? "" : "glass"
-            }`}
-            style={
-              anyFail
-                ? {
-                    background: "rgba(248,113,113,0.15)",
-                    border: "1.5px solid rgba(248,113,113,0.3)",
-                    backdropFilter: "blur(16px)",
-                  }
-                : {}
-            }
-          >
+              Kiosk diagnostics
+            </h1>
             <p
-              className={`font-extrabold text-base ${
-                allOk ? "text-green-300" : "text-red-300"
-              }`}
+              className="m-0 font-mono text-ec-muted"
+              style={{ fontSize: 22, marginTop: 8 }}
             >
-              {allOk ? "All systems online ✓" : "One or more checks failed"}
+              kiosk #{KIOSK_ID} · technician screen
             </p>
-            {anyFail && (
-              <p className="text-white/40 text-xs mt-1">
-                Check your network or server configuration.
-              </p>
-            )}
           </div>
-        )}
-      </div>
+          <button
+            className="flex items-center rounded-full bg-ec-panel font-label text-ec-text outline-none inset-ring-4 inset-ring-ec-step-ring transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97]"
+            style={{ height: 88, padding: "0 32px", gap: 12, fontSize: 30 }}
+            type="button"
+            onClick={() => router.push("/start")}
+          >
+            <IconArrowLeft aria-hidden size={34} stroke={2.2} />
+            Back to the start
+          </button>
+        </header>
 
-      {/* Live hardware readings.
-          The checks above prove the SERVICES are reachable; they say nothing
-          about whether the kiosk can actually see a bottle or a bin. Those are
-          different failures with different fixes, so they get their own panel
-          rather than another green tick. */}
-      <div className="pt-4">
-        <SensorReadout kioskId={KIOSK_ID} />
-      </div>
+        {/* The stage clips at 1920, and this page grows with every reading
+            added to it - so it scrolls rather than hiding the last panel
+            (the Sound section fell off the bottom on the first build). */}
+        <main
+          className="absolute overflow-y-auto overscroll-contain"
+          style={{ left: 60, right: 60, top: 190, bottom: 40 }}
+        >
+          {/* 1. The two servers */}
+          <motion.section
+            aria-label="Service checks"
+            className="rounded-[36px] bg-ec-panel inset-ring-4 inset-ring-ec-step-ring"
+            style={{ padding: "28px 36px" }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <div className="flex items-center justify-between">
+              <h2
+                className="m-0 font-label text-ec-text"
+                style={{ fontSize: 32, fontWeight: 600 }}
+              >
+                Services
+              </h2>
+              <button
+                className="flex items-center rounded-full bg-ec-cta font-label text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed disabled:bg-ec-step disabled:text-ec-muted"
+                disabled={running}
+                style={{ height: 80, padding: "0 30px", gap: 12, fontSize: 28 }}
+                type="button"
+                onClick={() => void runChecks()}
+              >
+                <IconRefresh
+                  aria-hidden
+                  className={running && !reduce ? "animate-spin" : undefined}
+                  size={32}
+                  stroke={2.2}
+                />
+                {running ? "Testing…" : "Run the checks"}
+              </button>
+            </div>
 
-      {/* Run button */}
-      <div className="pt-6 pb-2 flex flex-col gap-3">
-        <button
-          className={`glass-btn-primary w-full py-5 rounded-3xl font-extrabold text-lg transition-all active:scale-95 ${
-            running ? "opacity-50 cursor-not-allowed" : ""
-          }`}
-          disabled={running}
-          onClick={runChecks}
-        >
-          {running ? "Testing…" : anyIdle ? "Run Connection Test" : "Run Again"}
-        </button>
-        <button
-          className="glass-btn-secondary w-full py-4 rounded-3xl font-bold text-base transition-all active:scale-95"
-          onClick={() => router.push("/")}
-        >
-          Back to Home
-        </button>
-      </div>
-    </div>
+            <ul className="m-0 list-none p-0" style={{ marginTop: 14 }}>
+              {results.map((r, i) => (
+                <li
+                  key={r.label}
+                  className="flex items-center border-b-2 border-dashed border-ec-line last:border-b-0"
+                  style={{ gap: 22, padding: "16px 0" }}
+                >
+                  <span
+                    aria-hidden
+                    className={`flex shrink-0 items-center justify-center rounded-full ${
+                      r.status === "ok"
+                        ? "bg-ec-cta text-ec-on-cta"
+                        : r.status === "fail"
+                          ? "bg-ec-danger text-ec-on-cta"
+                          : "bg-ec-step text-ec-muted"
+                    }`}
+                    style={{ width: 64, height: 64 }}
+                  >
+                    {r.status === "ok" ? (
+                      <IconCheck size={38} stroke={3} />
+                    ) : r.status === "fail" ? (
+                      <IconX size={38} stroke={3} />
+                    ) : (
+                      <IconRefresh
+                        className={
+                          r.status === "checking" && !reduce
+                            ? "animate-spin"
+                            : undefined
+                        }
+                        size={34}
+                        stroke={2.2}
+                      />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className="block font-label text-ec-text"
+                      style={{ fontSize: 30, fontWeight: 600 }}
+                    >
+                      {r.label}
+                    </span>
+                    <span
+                      className="block font-sans text-ec-muted"
+                      style={{ fontSize: 22, marginTop: 2 }}
+                    >
+                      {CHECKS[i].what}
+                    </span>
+                  </span>
+                  <span
+                    className={`shrink-0 text-right font-mono ${
+                      r.status === "ok"
+                        ? "text-ec-cta"
+                        : r.status === "fail"
+                          ? "text-ec-danger"
+                          : "text-ec-muted"
+                    }`}
+                    style={{ fontSize: 24, maxWidth: 420 }}
+                  >
+                    {r.detail}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </motion.section>
+
+          {/* 2. What the machine senses (its own panel, always live) */}
+          <motion.div
+            style={{ marginTop: 26 }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <SensorReadout kioskId={KIOSK_ID} />
+          </motion.div>
+
+          {/* 3. Sound (V3). The clips are not built yet; the setting is, so a
+              machine can be silenced the moment they land. */}
+          <motion.section
+            aria-label="Sound"
+            className="rounded-[36px] bg-ec-panel inset-ring-4 inset-ring-ec-step-ring"
+            style={{ marginTop: 26, padding: "28px 36px" }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <div className="flex items-center" style={{ gap: 26 }}>
+              <span
+                aria-hidden
+                className={`flex shrink-0 items-center justify-center rounded-full ${
+                  sound.muted
+                    ? "bg-ec-step text-ec-muted"
+                    : "bg-ec-cta text-ec-on-cta"
+                }`}
+                style={{ width: 88, height: 88 }}
+              >
+                {sound.muted ? (
+                  <IconVolumeOff size={48} stroke={2.2} />
+                ) : (
+                  <IconVolume size={48} stroke={2.2} />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2
+                  className="m-0 font-label text-ec-text"
+                  style={{ fontSize: 32, fontWeight: 600 }}
+                >
+                  Sound
+                </h2>
+                <p
+                  className="m-0 font-sans text-ec-muted"
+                  style={{ fontSize: 22, marginTop: 4 }}
+                >
+                  The machine ships muted. This setting stays on this kiosk.
+                </p>
+              </div>
+              <button
+                aria-pressed={!sound.muted}
+                className="flex shrink-0 items-center justify-center rounded-full bg-ec-cta font-label text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed"
+                style={{ height: 80, padding: "0 32px", fontSize: 28 }}
+                type="button"
+                onClick={() => setSound({ ...sound, muted: !sound.muted })}
+              >
+                {sound.muted ? "Turn sound on" : "Mute"}
+              </button>
+            </div>
+
+            <div
+              className="flex items-center"
+              style={{ gap: 22, marginTop: 20 }}
+            >
+              <label
+                className="shrink-0 font-sans text-ec-muted"
+                htmlFor="diag-volume"
+                style={{ fontSize: 24 }}
+              >
+                Volume
+              </label>
+              <input
+                className="h-4 flex-1 cursor-pointer appearance-none rounded-full bg-ec-step accent-ec-cta outline-none focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading disabled:opacity-40"
+                disabled={sound.muted}
+                id="diag-volume"
+                max={100}
+                min={0}
+                step={5}
+                type="range"
+                value={volumePct}
+                onChange={(e) =>
+                  setSound({ ...sound, volume: Number(e.target.value) / 100 })
+                }
+              />
+              <span
+                className="w-24 shrink-0 text-right font-mono text-ec-heading"
+                style={{ fontSize: 26, fontWeight: 600 }}
+              >
+                {sound.muted ? "muted" : `${volumePct}%`}
+              </span>
+            </div>
+          </motion.section>
+        </main>
+      </motion.div>
+    </KioskStage>
   );
 }
