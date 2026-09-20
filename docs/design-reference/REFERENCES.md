@@ -17,6 +17,12 @@ EngiRent reference (`design-sparx/mantine-analytics-dashboard`,
 | Surface | Page | Template | Live demo | Licence | Commit | Taken |
 |---|---|---|---|---|---|---|
 | Kiosk | `/start` | the user's image, `brand/kiosk-start-default-mascot.png` (brief §2) — no template | — | own | — | layout, colours, fonts, icons (measured) |
+| Kiosk | `/auth` | deck p.26 (QR, Back top-right) + p.25 (mascot greeting) | — | own (deck) | — | layout; the QR sits in the Scan step's bracket frame |
+| Kiosk | `/auth/linked` | deck p.17/29/37 (the personal card) + p.18 (success halo) | — | own (deck) | — | layout, the card, the badge |
+| Kiosk | `/session` | deck p.15/27/35 (category tiles), p.31/41 (credit readout), p.16/28/36 (station grid) | — | own (deck) | — | layout; the grid became the four-slot rail (the hardware has four) |
+| Kiosk | `/session/deposit` | deck p.27 (bin-monitoring card) **plus** `yudielcurbelo/react-qr-scanner` — **the deck has no scan screen** (brief §5: the deck, plus a template where it has nothing) | yudielcurbelo.github.io/react-qr-scanner | MIT | `8c7ef45`, 2026-06-03 | **Taken:** the dashed scan region inside the finder brackets (says where to hold the bottle) and a state badge inside the view — theirs reads camera-off, ours "Camera live" only once frames really play, so a dead kiosk camera shows on the screen itself. **Not taken:** torch, zoom and device pickers (one fixed camera, no one to tap them); their red-on-dark finder (our tokens). Shots: `session-deposit/template-react-qr-scanner-*.png` |
+| Kiosk | `/session/result`, `/session/bin-full` | deck p.18 (the success halo badge, re-toned for warn and fault) | — | own (deck) | — | the badge on the sheet crest; the rest is K1's shape (mascot, one sentence, one action, countdown) |
+| Kiosk | `/receipt/credit`, `/receipt/charge` | deck p.18/30/32/38 (check badge, illustrated paper receipt, "Thank You") | — | own (deck) | — | the paper receipt with a torn edge, the check badge, the thank-you |
 
 ## Fonts
 

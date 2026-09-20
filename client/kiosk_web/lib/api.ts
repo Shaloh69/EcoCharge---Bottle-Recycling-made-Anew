@@ -44,9 +44,9 @@ export const HOME = "/start";
  * (kiosk tokens are bound to their session, middleware/auth.ts). If that call
  * fails, the token still dies when the next person links or after 30 minutes.
  */
-export async function endKioskSession(
-  { serverEnded = false }: { serverEnded?: boolean } = {},
-): Promise<void> {
+export async function endKioskSession({
+  serverEnded = false,
+}: { serverEnded?: boolean } = {}): Promise<void> {
   if (typeof window === "undefined") return;
   const tok = token.get();
   const sid = session.get();
@@ -276,6 +276,9 @@ export const user = {
 };
 
 // ── AI detect ────────────────────────────────────────────────────────────────
+/** Above /api/detect's own 12 s limit, so its clearer error wins when it can. */
+export const DETECT_TIMEOUT_MS = 15_000;
+
 export async function detectBottle(
   imageBlob: Blob,
   sessionId?: string,
@@ -285,9 +288,13 @@ export async function detectBottle(
   form.append("image", imageBlob, "capture.jpg");
 
   const url = sessionId ? `/api/detect?session_id=${sessionId}` : "/api/detect";
+  // The route gives up on the AI server at 12 s; this covers the kiosk's own
+  // server hanging, which would otherwise hold "don't remove your bottle" up
+  // until the 180 s idle cap sent the screen home with no word said.
   const res = await fetch(url, {
     method: "POST",
     body: form,
+    signal: AbortSignal.timeout(DETECT_TIMEOUT_MS),
   });
 
   if (!res.ok) throw new Error(`AI error ${res.status}`);
@@ -406,7 +413,17 @@ export interface KioskSSEEvent {
   binAlmostFull?: boolean;
   binFull?: boolean;
   ultrasonic?: UltrasonicReading | null;
+  /** Per-sensor fault codes from ESP32-A (ultrasonic.c): ok, no_echo_start,
+   *  stuck_high, high_before_trig, out_of_range. Sent since the server added
+   *  it; read by the kiosk only since 2026-09-20 (KIOSK-EVENTS.md A6/A7). */
+  ultrasonicFault?: UltrasonicFault | null;
   sensorLink?: boolean | null;
+}
+
+export interface UltrasonicFault {
+  entrance?: string;
+  bin_top?: string;
+  bin_bot?: string;
 }
 
 /** Why a bin level is missing, so the UI can say which, not just "—". */
@@ -433,6 +450,12 @@ export interface KioskSensors {
   binAlmostFull: boolean;
   binFull: boolean;
   ultrasonic: UltrasonicReading | null;
+  /**
+   * Why each ultrasonic has (or has no) reading. Before 2026-09-20 the kiosk
+   * dropped this field, so a faulted sensor looked exactly like a missing one
+   * and pages guessed "no echo" from a 400 cm distance (brief §11).
+   */
+  ultrasonicFault: UltrasonicFault | null;
   /** ESP32-A's UART link to ESP32-B. Null until a frame says. */
   sensorLink: boolean | null;
   fsmState: string | null;
@@ -448,11 +471,38 @@ export const NO_SENSORS: KioskSensors = {
   binAlmostFull: false,
   binFull: false,
   ultrasonic: null,
+  ultrasonicFault: null,
   sensorLink: null,
   fsmState: null,
   bottleAtEntrance: false,
   receivedAt: 0,
 };
+
+/**
+ * The machine's sensors from one live event, or null when the event carried
+ * none (a bottleInBin or unsupportedLoad event must not blank them back to
+ * unknown). Shared by usePorts and the deposit page, which listens for its
+ * own events, so both judge the machine the same way (hooks/useMachineState).
+ */
+export function sensorsFromEvent(event: KioskSSEEvent): KioskSensors | null {
+  if (event.binStatus === undefined && event.ultrasonic === undefined) {
+    return null;
+  }
+
+  return {
+    binLevel: event.binLevel ?? null,
+    binStatus: event.binStatus ?? "no_reading",
+    binDistanceCm: event.binDistanceCm ?? null,
+    binAlmostFull: event.binAlmostFull ?? false,
+    binFull: event.binFull ?? false,
+    ultrasonic: event.ultrasonic ?? null,
+    ultrasonicFault: event.ultrasonicFault ?? null,
+    sensorLink: event.sensorLink ?? null,
+    fsmState: event.fsmState ?? null,
+    bottleAtEntrance: event.bottleAtEntrance ?? false,
+    receivedAt: Date.now(),
+  };
+}
 
 // ── Live kiosk events (long-poll) ────────────────────────────────────────────
 /**

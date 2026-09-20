@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -36,6 +37,12 @@ export function IdleSuspendProvider({
 
   const setSuspended = useCallback((id: string, value: boolean) => {
     setReasons((prev) => {
+      // Unchanged membership returns the SAME Set, so React bails out. It used
+      // to build a new Set every call, which (with the effect below keyed on
+      // the whole context value) was an infinite update loop on every deposit
+      // - "Maximum update depth exceeded" from mount on, since 2026-08-10.
+      // Found 2026-09-20 by a harness that correlated the error with the page.
+      if (value === prev.has(id)) return prev;
       const next = new Set(prev);
 
       if (value) next.add(id);
@@ -45,10 +52,13 @@ export function IdleSuspendProvider({
     });
   }, []);
 
+  const value = useMemo(
+    () => ({ suspended: reasons.size > 0, setSuspended }),
+    [reasons, setSuspended],
+  );
+
   return (
-    <IdleSuspendContext.Provider
-      value={{ suspended: reasons.size > 0, setSuspended }}
-    >
+    <IdleSuspendContext.Provider value={value}>
       {children}
     </IdleSuspendContext.Provider>
   );
@@ -73,13 +83,15 @@ export function useIdleSuspendState() {
  * away mid-scan can't leave idle permanently suspended.
  */
 export function useSuspendIdle(active: boolean, id = "default") {
-  const ctx = useContext(IdleSuspendContext);
+  // Only the stable setter, never the context value: the value changes every
+  // time `suspended` does, and keying on it re-ran this effect in a loop.
+  const setSuspended = useContext(IdleSuspendContext)?.setSuspended;
   const idRef = useRef(id);
 
   useEffect(() => {
-    if (!ctx) return;
-    ctx.setSuspended(idRef.current, active);
+    if (!setSuspended) return;
+    setSuspended(idRef.current, active);
 
-    return () => ctx.setSuspended(idRef.current, false);
-  }, [ctx, active]);
+    return () => setSuspended(idRef.current, false);
+  }, [setSuspended, active]);
 }

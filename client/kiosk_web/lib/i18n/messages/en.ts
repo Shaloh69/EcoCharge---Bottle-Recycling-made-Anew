@@ -80,53 +80,45 @@ const en = {
   // right: the person reading it has just been told "no", and a scanner fault
   // must never read as their fault.
   reject: {
+    // One warm sentence each (brief 16 B7, K1; KIOSK-EVENTS.md section C).
+    // The machine's problems are never the person's: scannerUnavailable says so.
     scannerUnavailable: {
-      title: "Scanner unavailable",
-      body:
-        "The bottle scanner isn't responding right now, so nothing was checked. " +
-        "Your bottle is being returned — this isn't a problem with your bottle. " +
-        "Please try again in a moment.",
-      action: "Try Again",
+      title: "The scanner is taking a break",
+      body: "It isn't your bottle — nothing was checked, and it's coming back to you.",
+      action: "Try again",
     },
     lowConfidence: {
-      title: "Bottle not confirmed",
-      bodyUnknown:
-        "We could see a bottle, but not clearly enough to accept it. ",
-      bodyPct: "We could see a bottle, but only {pct}% sure (needs {needs}%). ",
-      advice:
-        "Make sure it's a plastic PET bottle, turn the label toward the camera, and try again.",
-      action: "Try Again",
+      title: "Let's try that again",
+      bodyUnknown: "I could see a bottle, but not clearly enough. ",
+      bodyPct:
+        "I could see a bottle, but I'm only {pct}% sure (I need {needs}%). ",
+      advice: "Turn the label toward the camera and try again.",
+      action: "Try again",
     },
     nothingDetected: {
-      title: "No bottle detected",
-      body:
-        "The camera couldn't find a bottle. Place one plastic bottle on the conveyor " +
-        "with the label facing the camera, then try again.",
-      action: "Try Again",
+      title: "I couldn't see a bottle",
+      body: "Place one plastic bottle in the slot, with the label facing the camera.",
+      action: "Try again",
     },
     binNotDetected: {
-      title: "Bottle didn't reach the bin",
-      body:
-        "Your bottle was accepted, but the bin sensor didn't register it, so no credits " +
-        "were awarded. If the bottle is stuck, please ask for assistance.",
-      action: "Deposit Another",
+      title: "The bin didn't count it",
+      body: "Your bottle was accepted, but the bin sensor missed it, so no credits were added.",
+      action: "Recycle another",
     },
     binTimeout: {
-      title: "Bin didn't confirm in time",
-      body:
-        "Your bottle was accepted, but the bin didn't confirm it in time, so no credits " +
-        "were awarded. If the bottle is stuck, please ask for assistance.",
-      action: "Deposit Another",
+      title: "The bin took too long",
+      body: "Your bottle was accepted, but the bin didn't answer in time, so no credits were added.",
+      action: "Recycle another",
     },
     generic: {
-      title: "Bottle Rejected",
-      body: "Bottle does not meet requirements. Please try again.",
-      action: "Try Again",
+      title: "Let's try that again",
+      body: "That bottle couldn't be accepted this time.",
+      action: "Try again",
     },
   },
 
   result: {
-    acceptedTitle: "Bottle Accepted!",
+    acceptedTitle: "Bottle accepted!",
     acceptedBody: "Credits earned! Mode: {mode}",
     continue: "Continue →",
   },

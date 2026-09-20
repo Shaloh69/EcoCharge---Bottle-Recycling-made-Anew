@@ -2,22 +2,26 @@
 import type { PortStatus, UnsupportedLoadNotice } from "@/lib/api";
 
 import { useEffect, useState } from "react";
-import { Plug, Zap } from "lucide-react";
+import { IconAlertTriangle, IconBolt, IconPlug } from "@tabler/icons-react";
 
 /**
- * The persistent four-socket rail — `02-design-mandate.md` §4.7.2.
+ * The four charging slots - `02-design-mandate.md` §4.7.2, redone 2026-09-20
+ * in the start image's palette (brief 16 §2.1): the image has no amber, so the
+ * two states read in its greens - a FREE slot is the pale step green with a
+ * plug; a slot IN USE is solid green with a bolt that pulses while it charges.
+ * In use is a good state (the machine is working), so it is never a warning
+ * colour. Four slots, not the deck's six: the hardware has four ports.
  *
- * Anchored at the bottom of the main page and always visible, rather than being
- * a separate picker screen you navigate to. Four slots, not the deck's six:
- * the hardware has four ports and `getPortStatus` loops 1..4 (§4.6 banner).
+ * Two contexts, one component: `rail` on the session hub (read-only), and
+ * `inline` in the charging flow's port picker (selectable).
  *
- * Colour follows the surface's existing rule (§4): eco-green is "available /
- * go", volt-amber is anything about charging or power — so an occupied slot
- * reads amber because it is actively delivering power, not because it is a
- * problem. Occupied is a *good* state here; it means the machine is being used.
+ * Live numbers tick forward from the SERVER's own elapsed/remaining, offset by
+ * locally measured time, never recomputed from `started_at` against this
+ * clock: the kiosk PC's clock and the server's need not agree, and a skewed
+ * clock would show a wrong, even negative, duration. They are telemetry, so
+ * IBM Plex Mono (brief B2).
  */
 
-/** Live-ticking clock so elapsed/remaining move between SSE pushes. */
 function useSecondsTick() {
   const [, force] = useState(0);
 
@@ -28,7 +32,7 @@ function useSecondsTick() {
   }, []);
 }
 
-function formatDuration(totalSeconds: number): string {
+export function formatDuration(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
@@ -44,18 +48,9 @@ export interface SlotRailProps {
   ports: PortStatus[];
   /** Wall-clock ms when `ports` was received, so timers tick without drifting. */
   receivedAt: number;
-  /** Omit to render read-only (the default for the main page). */
+  /** Omit to render read-only (the default for the hub). */
   onSelect?: (port: number) => void;
   selected?: number | null;
-  /**
-   * `rail` — bottom-anchored on the main page (top border, upward shadow).
-   * `inline` — a plain panel, for the charging flow's port picker.
-   *
-   * One component, two contexts, rather than a second near-identical grid:
-   * the charging picker previously had its own `StationGrid` which could not
-   * show how long an occupied port had been running, so a user choosing a slot
-   * could not see which one was about to free up.
-   */
   variant?: "rail" | "inline";
   /** Optional per-port connector label (e.g. "USB-C"), shown when picking. */
   portTypes?: Record<number, string>;
@@ -73,223 +68,234 @@ export function SlotRail({
   rejection = null,
 }: SlotRailProps) {
   useSecondsTick();
-
-  // Tick forward from the server's own number rather than recomputing from
-  // `started_at` against the browser clock: the kiosk PC's clock and the
-  // server's need not agree, and a skewed clock would show a wrong — possibly
-  // negative — duration. Offsetting the server's value by locally-measured
-  // elapsed time is immune to that.
   const driftSeconds = (Date.now() - receivedAt) / 1000;
+  const free = ports.filter((p) => p.available).length;
+  // The API always returns four ports; none means no data has arrived yet
+  // (a failed first fetch left the hub rail EMPTY - "0 of 0 free" - found in
+  // design review 2026-09-20). The four slots stay on screen regardless.
+  const unknown = ports.length === 0;
 
   return (
-    <div
-      className="w-full"
-      style={{
-        background: "#FFFFFF",
-        ...(variant === "rail"
-          ? {
-              borderTop: "1px solid #E5EFE8",
-              boxShadow: "0 -4px 24px rgba(20,35,27,0.07)",
-            }
-          : {
-              border: "1px solid #E5EFE8",
-              borderRadius: 24,
-              boxShadow: "0 4px 20px rgba(20,35,27,0.06)",
-            }),
-        padding: "20px 24px 24px",
-      }}
-    >
+    <section aria-label="Charging slots" className="w-full">
       <div
         className="flex items-baseline justify-between"
-        style={{ marginBottom: 14 }}
+        style={{ marginBottom: 16 }}
       >
-        <span
-          className="uppercase font-semibold"
-          style={{ color: "#4A6B58", fontSize: 20, letterSpacing: "0.14em" }}
+        <h2
+          className="m-0 font-label text-ec-label"
+          style={{ fontSize: 30, fontWeight: 600 }}
         >
-          Charging Slots
-        </span>
-        <span style={{ color: "#4A6B58", fontSize: 20 }}>
-          {ports.filter((p) => p.available).length} of {ports.length} free
+          Charging slots
+        </h2>
+        <span className="font-sans text-ec-muted" style={{ fontSize: 24 }}>
+          <span
+            className="font-mono text-ec-heading"
+            style={{ fontWeight: 600 }}
+          >
+            {unknown ? "—" : free}
+          </span>{" "}
+          of {unknown ? 4 : ports.length} free
         </span>
       </div>
 
       {rejection && (
-        // role="alert": announced immediately, because the slot the user just
-        // plugged into has gone idle and this is the only explanation.
+        // role="alert": the slot the person just plugged into has gone quiet,
+        // and this is the only explanation they will get (matrix row A11).
         <div
+          className="flex items-start rounded-3xl bg-ec-warn-surface font-sans text-ec-warn-ink"
           role="alert"
           style={{
-            background: "#FEF2F2",
-            border: "1px solid #FCA5A5",
-            borderRadius: 16,
-            color: "#991B1B",
-            fontSize: 20,
+            gap: 14,
+            padding: "18px 22px",
+            marginBottom: 16,
+            fontSize: 22,
             lineHeight: 1.35,
-            marginBottom: 14,
-            padding: "14px 18px",
           }}
         >
-          <strong>Slot {rejection.port} was switched off.</strong>{" "}
-          {rejection.message}
+          <IconAlertTriangle
+            aria-hidden
+            className="shrink-0 text-ec-warn"
+            size={34}
+            stroke={2.2}
+          />
+          <span>
+            <strong className="font-label" style={{ fontWeight: 600 }}>
+              Slot {rejection.port} was switched off.
+            </strong>{" "}
+            {rejection.message}
+          </span>
         </div>
       )}
 
-      <div className="grid grid-cols-4" style={{ gap: 14 }}>
-        {ports.map((p) => {
-          const occupied = !p.available;
-          const isSelected = selected === p.port;
-          const selectable = Boolean(onSelect) && p.available;
-
-          const elapsed =
-            p.elapsed_seconds === null
-              ? null
-              : p.elapsed_seconds + driftSeconds;
-          const remaining =
-            p.remaining_seconds === null
-              ? null
-              : Math.max(0, p.remaining_seconds - driftSeconds);
-
-          return (
-            <button
-              key={p.port}
-              aria-label={
-                occupied
-                  ? `Slot ${p.port}, in use${
-                      elapsed !== null
-                        ? `, charging for ${formatDuration(elapsed)}`
-                        : ""
-                    }`
-                  : `Slot ${p.port}, available`
-              }
-              className="flex flex-col items-center transition-transform active:scale-[0.97]"
-              disabled={!selectable}
-              style={{
-                background: occupied
-                  ? "#FFFBEB"
-                  : isSelected
-                    ? "#DCFCE7"
-                    : "#F6FBF7",
-                border: `2px solid ${
-                  occupied ? "#FDE68A" : isSelected ? "#16A34A" : "#D6E7DC"
-                }`,
-                borderRadius: 20,
-                padding: "16px 8px 14px",
-                minHeight: 168,
-                cursor: selectable ? "pointer" : "default",
-                gap: 6,
-              }}
-              type="button"
-              onClick={() => selectable && onSelect?.(p.port)}
-            >
-              {occupied ? (
-                <Zap color="#B45309" size={34} strokeWidth={2.5} />
-              ) : (
-                <Plug color="#16A34A" size={34} strokeWidth={2.5} />
-              )}
-
-              <span
-                className="font-extrabold"
-                style={{ color: "#14231B", fontSize: 24, lineHeight: 1.1 }}
+      <div
+        className="grid grid-cols-4"
+        role={onSelect ? undefined : "list"}
+        style={{ gap: 16 }}
+      >
+        {unknown
+          ? [1, 2, 3, 4].map((n) => (
+              <div
+                key={n}
+                aria-label={`Slot ${n}, no data yet`}
+                className="flex flex-col items-center justify-center rounded-[28px] bg-ec-sheet text-ec-muted inset-ring-4 inset-ring-ec-step-ring"
+                role={onSelect ? undefined : "listitem"}
+                style={{ gap: 6, minHeight: variant === "rail" ? 196 : 230 }}
               >
-                Slot {p.port}
-              </span>
-
-              {portTypes?.[p.port] && (
-                <span style={{ color: "#7C9587", fontSize: 17 }}>
-                  {portTypes[p.port]}
+                <IconPlug aria-hidden size={40} stroke={2.2} />
+                <span
+                  className="font-label"
+                  style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}
+                >
+                  Slot {n}
                 </span>
-              )}
+                <span className="font-sans" style={{ fontSize: 20 }}>
+                  No data yet
+                </span>
+              </div>
+            ))
+          : ports.map((p) => {
+              const busy = !p.available;
+              const isSelected = selected === p.port;
+              const selectable = Boolean(onSelect) && p.available;
+              const elapsed =
+                p.elapsed_seconds === null
+                  ? null
+                  : p.elapsed_seconds + driftSeconds;
+              const remaining =
+                p.remaining_seconds === null
+                  ? null
+                  : Math.max(0, p.remaining_seconds - driftSeconds);
 
-              {occupied ? (
+              const label = busy
+                ? `Slot ${p.port}, in use${elapsed !== null ? `, charging for ${formatDuration(elapsed)}` : ""}`
+                : `Slot ${p.port}, free`;
+              const cls = [
+                "flex flex-col items-center rounded-[28px] text-center outline-none transition-transform duration-100",
+                "focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading",
+                selectable ? "active:scale-[0.97]" : "",
+                busy ? "bg-ec-cta text-ec-on-cta" : "bg-ec-step text-ec-label",
+                isSelected
+                  ? "ring-[5px] ring-ec-heading ring-offset-4 ring-offset-ec-sheet"
+                  : "",
+              ].join(" ");
+              const style = {
+                padding:
+                  variant === "rail" ? "18px 10px 16px" : "24px 10px 20px",
+                gap: 6,
+                minHeight: variant === "rail" ? 196 : 230,
+              };
+              const body = (
                 <>
-                  {/* The number the user actually asked for: how long this slot
-                      has been charging. Tabular figures so the digits don't
-                      jitter as the seconds tick. */}
+                  {busy ? (
+                    <IconBolt
+                      aria-hidden
+                      className="slot-pulse"
+                      size={40}
+                      stroke={2.2}
+                    />
+                  ) : (
+                    <IconPlug aria-hidden size={40} stroke={2.2} />
+                  )}
                   <span
-                    className="font-bold"
-                    style={{
-                      color: "#B45309",
-                      fontSize: 21,
-                      fontVariantNumeric: "tabular-nums",
-                    }}
+                    className="font-label"
+                    style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}
                   >
-                    {elapsed === null ? "In use" : formatDuration(elapsed)}
+                    Slot {p.port}
                   </span>
-                  {remaining !== null && (
+                  {portTypes?.[p.port] && (
                     <span
-                      style={{
-                        color: "#7C6114",
-                        fontSize: 18,
-                        fontVariantNumeric: "tabular-nums",
-                      }}
+                      className="font-sans opacity-80"
+                      style={{ fontSize: 18 }}
                     >
-                      {remaining <= 0
-                        ? "finishing"
-                        : `${formatDuration(remaining)} left`}
+                      {portTypes[p.port]}
                     </span>
                   )}
-                  {/* Only once the sensor is trusted: a label derived from
+                  {busy ? (
+                    <>
+                      <span
+                        className="font-mono"
+                        style={{ fontSize: 24, fontWeight: 600 }}
+                      >
+                        {elapsed === null ? "In use" : formatDuration(elapsed)}
+                      </span>
+                      {remaining !== null && (
+                        <span
+                          className="font-sans opacity-85"
+                          style={{ fontSize: 19 }}
+                        >
+                          {remaining <= 0
+                            ? "finishing"
+                            : `${formatDuration(remaining)} left`}
+                        </span>
+                      )}
+                      {/* Only once the sensor is trusted: a label derived from
                       noise would be worse than no label. */}
-                  {p.device_label && p.metering !== "untrusted" && (
-                    <span style={{ color: "#4A6B58", fontSize: 16 }}>
-                      {p.device_label}
+                      {p.device_label && p.metering !== "untrusted" && (
+                        <span
+                          className="font-sans opacity-85"
+                          style={{ fontSize: 17 }}
+                        >
+                          {p.device_label}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span
+                      className="font-label"
+                      style={{ fontSize: 24, fontWeight: 500 }}
+                    >
+                      Free
                     </span>
                   )}
                 </>
-              ) : (
-                <span
-                  className="font-bold"
-                  style={{ color: "#15803D", fontSize: 21 }}
+              );
+
+              return onSelect ? (
+                <button
+                  key={p.port}
+                  aria-label={label}
+                  aria-pressed={isSelected}
+                  className={cls}
+                  disabled={!selectable}
+                  style={style}
+                  type="button"
+                  onClick={() => selectable && onSelect(p.port)}
                 >
-                  Available
-                </span>
-              )}
-            </button>
-          );
-        })}
+                  {body}
+                </button>
+              ) : (
+                <div
+                  key={p.port}
+                  aria-label={label}
+                  className={cls}
+                  role="listitem"
+                  style={style}
+                >
+                  {body}
+                </div>
+              );
+            })}
       </div>
-    </div>
+    </section>
   );
 }
 
-/**
- * Placeholder rail for the moment before the first port payload arrives.
- * Renders the same four-slot geometry so the page doesn't reflow underneath the
- * user when real data lands — a real failure mode on a touchscreen, where a
- * shifting layout means a mis-tap.
- */
 export function SlotRailSkeleton() {
   return (
-    <div
-      className="w-full"
-      style={{
-        background: "#FFFFFF",
-        borderTop: "1px solid #E5EFE8",
-        padding: "20px 24px 24px",
-      }}
-    >
-      <div style={{ marginBottom: 14 }}>
-        <span
-          className="uppercase font-semibold"
-          style={{ color: "#4A6B58", fontSize: 20, letterSpacing: "0.14em" }}
-        >
-          Charging Slots
-        </span>
-      </div>
-      <div className="grid grid-cols-4" style={{ gap: 14 }}>
+    <section aria-label="Charging slots, loading" className="w-full">
+      <div
+        className="skeleton-pulse rounded-full bg-ec-step"
+        style={{ width: 240, height: 30, marginBottom: 16 }}
+      />
+      <div className="grid grid-cols-4" style={{ gap: 16 }}>
         {[1, 2, 3, 4].map((n) => (
           <div
             key={n}
-            style={{
-              background: "#F6FBF7",
-              border: "2px solid #E5EFE8",
-              borderRadius: 20,
-              minHeight: 168,
-            }}
+            className="skeleton-pulse rounded-[28px] bg-ec-step"
+            style={{ height: 196 }}
           />
         ))}
       </div>
-    </div>
+    </section>
   );
 }

@@ -515,6 +515,30 @@ body {
 }
 .countdown-sweep { animation: countdown-sweep linear forwards; }
 
+/* A charging slot's bolt: a slow pulse while power flows (the one ambient
+   motion on the session hub, brief B8). */
+@keyframes slot-pulse {
+  0%, 100% { transform: scale(1);    opacity: 1; }
+  50%      { transform: scale(1.12); opacity: 0.75; }
+}
+.slot-pulse { animation: slot-pulse 1.8s ease-in-out infinite; }
+
+/* Deposit: a scan line sweeps the camera window while the AI looks, and a
+   bottle hint nudges downward while the slot waits (mandate 4.3: a scan, not
+   a generic spinner). */
+@keyframes scan-sweep {
+  0%   { top: 4%;  opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { top: 96%; opacity: 0; }
+}
+.scan-sweep { animation: scan-sweep 1.6s ease-in-out infinite; }
+@keyframes bottle-hint {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(14px); }
+}
+.bottle-hint { animation: bottle-hint 1.6s ease-in-out infinite; }
+
 /* Real requirement, not previously implemented anywhere in this file: every
    animated-background/idle-transition rule in this project's design mandate
    is contingent on "prefers-reduced-motion freezes it to a static first
@@ -528,4 +552,7 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* A countdown ring must still count: stop the sweep, and the ring shows
+     the offset its component steps from the seconds left. */
+  .countdown-sweep { animation: none !important; }
 }

@@ -1,118 +1,129 @@
 "use client";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
+import { IconArrowBackUp, IconRecycle } from "@tabler/icons-react";
 
-import { BackButton } from "@/components/kiosk/BackButton";
-import { KioskHeader } from "@/components/kiosk/KioskHeader";
-import { HaloBadge } from "@/components/kiosk/HaloBadge";
+import { OutcomeScreen } from "@/components/kiosk/OutcomeScreen";
+import { leaveToStart } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import { parseRejectReason, rejectionCopy } from "@/lib/rejection";
-import { fmt, useI18n } from "@/lib/i18n";
 
-/** Must match ACCEPT_CONFIDENCE in app/session/deposit/page.tsx. */
 const ACCEPT_CONFIDENCE = 0.5;
 
-const item = {
-  initial: { opacity: 0, y: 16 },
-  animate: { opacity: 1, y: 0 },
-};
-
-function ResultContent() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const mode = params.get("mode") ?? "charge";
-  const accepted = params.get("status") === "accepted";
-  const { m } = useI18n();
-  // Query values are untrusted: unknown reasons fall back to generic copy, and
-  // a malformed confidence is dropped rather than rendered as "NaN%".
-  const conf = Number(params.get("conf"));
-  const copy = rejectionCopy(
-    parseRejectReason(params.get("reason")),
-    params.get("conf") !== null && Number.isFinite(conf) ? conf : null,
-    ACCEPT_CONFIDENCE,
-    m,
-  );
-
-  return (
-    <div className="flex flex-col flex-1">
-      <KioskHeader showAccount />
-
-      <motion.div
-        animate="animate"
-        className="flex-1 flex flex-col items-center justify-center px-8 gap-7"
-        initial="initial"
-        transition={{ staggerChildren: 0.1 }}
-      >
-        {/* Real deck component (SS4.6): pulsing halo-ring badge,
-            icon-differentiated, red (not green) for the reject state per
-            the mandate's reasoned deviation from the source deck. */}
-        <motion.div
-          transition={{ duration: 0.4, type: "spring", bounce: 0.35 }}
-          variants={item}
-        >
-          <HaloBadge success={accepted} />
-        </motion.div>
-
-        {/* Result card */}
-        <motion.div
-          className="rounded-3xl p-9 w-full text-center"
-          style={{
-            background: "#FFFFFF",
-            border: "1px solid #E5EFE8",
-            boxShadow: "0 8px 32px rgba(20,35,27,0.08)",
-          }}
-          transition={{ duration: 0.4, type: "spring", bounce: 0.25 }}
-          variants={item}
-        >
-          <h2
-            className="text-3xl font-extrabold mb-3"
-            style={{ color: accepted ? "#16A34A" : "#DC2626" }}
-          >
-            {accepted ? m.result.acceptedTitle : copy.title}
-          </h2>
-          <p className="text-[#4A6B58] text-lg leading-relaxed">
-            {accepted ? fmt(m.result.acceptedBody, { mode }) : copy.body}
-          </p>
-        </motion.div>
-
-        {/* Action button */}
-        {accepted ? (
-          <motion.button
-            className="glass-btn-primary w-full py-6 rounded-2xl text-2xl font-bold transition-all active:scale-95"
-            transition={{ duration: 0.3 }}
-            variants={item}
-            onClick={() =>
-              router.push(
-                mode === "charge" ? "/session/charging" : "/session/credits",
-              )
-            }
-          >
-            {m.result.continue}
-          </motion.button>
-        ) : (
-          <motion.button
-            className="w-full py-6 rounded-2xl text-2xl font-bold transition-all active:scale-95"
-            style={{ background: "#DC2626", color: "white" }}
-            transition={{ duration: 0.3 }}
-            variants={item}
-            onClick={() => router.push("/session/deposit")}
-          >
-            {copy.action}
-          </motion.button>
-        )}
-      </motion.div>
-
-      <div className="px-8 pb-8 pt-4">
-        <BackButton href="/session/deposit" />
-      </div>
-    </div>
-  );
-}
-
+/**
+ * /session/result - the outcome of one bottle. Redone 2026-09-20 on the
+ * shared K1 OutcomeScreen (brief 16 §11b; KIOSK-EVENTS.md rows A8, C1-C5).
+ *
+ * Before the redo this page waited for a tap forever, in every outcome. Now:
+ *  - accepted: the credits earned, "Recycle another", and after 15 s the
+ *    credit receipt (which ends the visit, K2);
+ *  - rejected: the reason's one sentence, "Try again", and after 15 s - 10 s
+ *    when the scanner itself failed - back to /start with the visit ended.
+ * "Back to my credits" stays reachable on both, so a person who came to
+ * charge is never forced through a receipt.
+ *
+ * Query values are untrusted: an unknown reason falls back to the generic
+ * copy, and a malformed confidence is dropped rather than shown as "NaN%".
+ */
 export default function ResultPage() {
   return (
     <Suspense>
       <ResultContent />
     </Suspense>
+  );
+}
+
+type LastDeposit = { credits_awarded?: number; volume_ml?: number | null };
+
+function ResultContent() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { m } = useI18n();
+  const accepted = params.get("status") === "accepted";
+  const reason = parseRejectReason(params.get("reason"));
+  const conf = Number(params.get("conf"));
+  const copy = rejectionCopy(
+    reason,
+    params.get("conf") !== null && Number.isFinite(conf) ? conf : null,
+    ACCEPT_CONFIDENCE,
+    m,
+  );
+  const [last, setLast] = useState<LastDeposit | null>(null);
+
+  // Read after mount: sessionStorage does not exist in the server render.
+  useEffect(() => {
+    try {
+      setLast(JSON.parse(sessionStorage.getItem("lastDeposit") ?? "null"));
+    } catch {
+      setLast(null);
+    }
+  }, []);
+
+  const back = {
+    label: "Back to my credits",
+    onPress: () => router.push("/session"),
+  };
+
+  if (accepted) {
+    const earned = last?.credits_awarded ?? null;
+
+    return (
+      <OutcomeScreen
+        action={{
+          label: "Recycle another",
+          icon: <IconRecycle aria-hidden size={40} stroke={2.2} />,
+          onPress: () => router.push("/session/deposit?mode=credit"),
+        }}
+        detail={
+          earned !== null ? (
+            <span
+              className="rounded-full bg-ec-step font-label text-ec-heading tabular-nums"
+              style={{ padding: "14px 34px", fontSize: 44, fontWeight: 600 }}
+            >
+              +{earned} {earned === 1 ? "credit" : "credits"}
+              {last?.volume_ml ? (
+                <span
+                  className="font-sans text-ec-muted"
+                  style={{ fontSize: 28, fontWeight: 400 }}
+                >
+                  {" "}
+                  · {last.volume_ml} ml bottle
+                </span>
+              ) : null}
+            </span>
+          ) : undefined
+        }
+        secondary={back}
+        seconds={15}
+        sentence={
+          earned !== null
+            ? "Thank you! Your credits are already on your account."
+            : "Thank you! Your bottle is in, and your account is up to date."
+        }
+        timeoutLabel="Your receipt in"
+        title={m.result.acceptedTitle}
+        tone="success"
+        onTimeout={() => router.push("/receipt/credit")}
+      />
+    );
+  }
+
+  const machineFault = reason === "scanner_unavailable";
+
+  return (
+    <OutcomeScreen
+      action={{
+        label: copy.action,
+        icon: <IconArrowBackUp aria-hidden size={40} stroke={2.2} />,
+        onPress: () => router.push("/session/deposit?mode=credit"),
+      }}
+      secondary={back}
+      seconds={machineFault ? 10 : 15}
+      sentence={copy.body}
+      timeoutLabel="Back to the start in"
+      title={copy.title}
+      tone={machineFault ? "fault" : "warn"}
+      onTimeout={() => void leaveToStart()}
+    />
   );
 }

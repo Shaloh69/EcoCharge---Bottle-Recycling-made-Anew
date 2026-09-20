@@ -247,6 +247,8 @@ export default function LinkedPage() {
                   r={22}
                   strokeWidth={5}
                 />
+                {/* Reduced motion: the CSS stops the sweep and this stepped
+                    offset shows (see OutcomeScreen for why not in JS). */}
                 <circle
                   className="countdown-sweep stroke-ec-on-cta"
                   cx={26}
@@ -254,6 +256,7 @@ export default function LinkedPage() {
                   fill="none"
                   r={22}
                   strokeDasharray={138.2}
+                  strokeDashoffset={138.2 * (1 - left / (AUTO_MS / 1000))}
                   strokeLinecap="round"
                   strokeWidth={5}
                   style={{ animationDuration: `${AUTO_MS}ms` }}

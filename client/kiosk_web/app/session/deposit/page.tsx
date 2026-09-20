@@ -1,18 +1,35 @@
 "use client";
 import { useRef, useState, useEffect, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  IconAlertTriangle,
+  IconArrowBackUp,
+  IconBottle,
+  IconCamera,
+} from "@tabler/icons-react";
 
-import { BackButton } from "@/components/kiosk/BackButton";
-import { KioskHeader } from "@/components/kiosk/KioskHeader";
+import { KioskStage } from "@/components/kiosk/KioskStage";
+import { OutcomeScreen } from "@/components/kiosk/OutcomeScreen";
+import { SheetBackdrop } from "@/components/kiosk/SheetBackdrop";
+import { VisitHeader } from "@/components/kiosk/VisitHeader";
+import { useAiHealth } from "@/hooks/useAiHealth";
+import { useMachineState } from "@/hooks/useMachineState";
 import {
   detectBottle,
   kioskApi,
+  leaveToStart,
+  NO_SENSORS,
   openKioskSSE,
+  sensorsFromEvent,
   session,
   type BinStatus,
   type DetectionResult,
+  type KioskSensors,
   type KioskSSEEvent,
 } from "@/lib/api";
+import placement from "@/lib/brand/mascot-placement.json";
+import { useMascot } from "@/lib/mascot";
 import { useSuspendIdle } from "@/lib/idle-suspend";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -21,7 +38,6 @@ import {
   type RejectReason,
   type ScanAttempt,
 } from "@/lib/rejection";
-import { BinBatteryGauge } from "@/components/kiosk/BinBatteryGauge";
 
 const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1");
 
@@ -65,12 +81,21 @@ function DepositContent() {
 
   const [phase, setPhase] = useState<Phase>("waiting");
   const [attempt, setAttempt] = useState(0);
+  /** True once the camera has really produced frames, not just been asked for. */
+  const [camLive, setCamLive] = useState(false);
   const [statusMsg, setStatusMsg] = useState("Waiting for bottle…");
   const [credits, setCredits] = useState(0);
   const [binPending, setBinPending] = useState(false);
   const [binLevel, setBinLevel] = useState<number | null>(null);
   // Tracked alongside the level so the gauge can say WHY it has no number.
   const [binStatus, setBinStatus] = useState<BinStatus>("no_reading");
+  // What went wrong when phase is "error" (KIOSK-EVENTS.md F1, F4).
+  const [errorKind, setErrorKind] = useState<"camera" | "server" | "session">(
+    "server",
+  );
+  // The machine's sensors from this page's own event stream, judged by the
+  // same rules as the hub (K4: a fault while waiting stops the deposit).
+  const [sensors, setSensors] = useState<KioskSensors>(NO_SENSORS);
 
   /**
    * Resolved when the firmware says the belt has stopped.
@@ -123,7 +148,12 @@ function DepositContent() {
       .then((stream) => {
         if (videoRef.current) videoRef.current.srcObject = stream;
       })
-      .catch(() => setStatusMsg("Camera unavailable"));
+      // F4: this used to set a status line and leave the page waiting for a
+      // bottle it could never see. Now it is an outcome with a countdown.
+      .catch(() => {
+        setErrorKind("camera");
+        setPhase("error");
+      });
 
     return () => {
       if (videoRef.current?.srcObject) {
@@ -265,6 +295,7 @@ function DepositContent() {
     const sid = session.get();
 
     if (!sid) {
+      setErrorKind("session");
       setPhase("error");
       setStatusMsg("No session");
       scanActive.current = false;
@@ -322,6 +353,10 @@ function DepositContent() {
         );
         setStatusMsg(`Attempt ${i} failed — retrying`);
         attempts.push({ ok: false });
+        // Two failures and nothing judged yet: the scanner is down, not the
+        // bottle. Say so now (matrix D6, ~30 s) instead of after all six
+        // tries (~88 s with a hung AI server).
+        if (attempts.length >= 2 && attempts.every((a) => !a.ok)) break;
         continue;
       }
 
@@ -361,6 +396,7 @@ function DepositContent() {
 
             return;
           }
+          setErrorKind("server");
           setPhase("error");
           setStatusMsg("Failed to contact server");
         }
@@ -421,6 +457,9 @@ function DepositContent() {
         nudgeWaiterRef.current = null;
         fire();
       }
+      const s = sensorsFromEvent(event);
+
+      if (s) setSensors(s);
       if (event.binLevel !== undefined) setBinLevel(event.binLevel ?? null);
       if (event.binStatus !== undefined) setBinStatus(event.binStatus);
 
@@ -486,126 +525,437 @@ function DepositContent() {
     return () => clearTimeout(timer);
   }, [binPending, mode, router]);
 
-  // ── UI helpers ─────────────────────────────────────────────────────────────
-  const phaseIcon: Record<Phase, string> = {
-    waiting: "🍶",
-    scanning: "🔍",
-    approved: "⬇️",
-    bin_confirmed: "✅",
-    rejected: "❌",
-    error: "⚠️",
-  };
+  // ── The machine, judged like the hub judges it (K4) ───────────────────────
+  // While waiting for a bottle, a fault that makes a deposit impossible (the
+  // slot cannot see, the bin cannot count, the machine went quiet, the bin is
+  // full, the scanner is down) ends this screen with a fault outcome instead
+  // of leaving someone to feed a bottle into a machine that cannot take it.
+  // Mid-scan and mid-bin-wait the flow's own outcomes and timers decide.
+  const ai = useAiHealth();
+  const machine = useMachineState(sensors, ai);
+  const fault = phase === "waiting" ? machine.deposit : null;
 
-  const phaseColor: Record<Phase, string> = {
-    waiting: "rgba(76,175,80,0.15)",
-    scanning: "rgba(20,184,166,0.2)",
-    approved: "rgba(59,130,246,0.2)",
-    bin_confirmed: "rgba(76,175,80,0.3)",
-    rejected: "rgba(239,68,68,0.2)",
-    error: "rgba(245,158,11,0.2)",
-  };
+  const mascot = useMascot();
+  const reduce = useReducedMotion();
 
-  const isActive = phase === "scanning" || phase === "approved";
+  if (phase === "error") {
+    const copy =
+      errorKind === "camera"
+        ? {
+            title: "The scanner camera is off",
+            sentence:
+              "It isn't anything you did — the camera isn't available, so no bottle can be checked right now.",
+          }
+        : errorKind === "session"
+          ? {
+              title: "Let's start again",
+              sentence:
+                "Your visit had already ended, so this deposit couldn't be linked to you.",
+            }
+          : {
+              title: "I can't reach the server",
+              sentence:
+                "Your bottle was checked, but I couldn't save it just now. Please try again in a moment.",
+            };
+
+    return (
+      <OutcomeScreen
+        action={{
+          label: "Back to my credits",
+          icon: <IconArrowBackUp aria-hidden size={40} stroke={2.2} />,
+          onPress: () => router.push("/session"),
+        }}
+        seconds={10}
+        sentence={copy.sentence}
+        timeoutLabel="Back to the start in"
+        title={copy.title}
+        tone="fault"
+        onTimeout={() => void leaveToStart()}
+      />
+    );
+  }
+
+  if (fault) {
+    return (
+      <OutcomeScreen
+        action={{
+          label: "Back to my credits",
+          icon: <IconArrowBackUp aria-hidden size={40} stroke={2.2} />,
+          onPress: () => router.push("/session"),
+        }}
+        seconds={10}
+        sentence={`${fault.text} Your credits are safe on your account.`}
+        timeoutLabel="Back to the start in"
+        title="Deposits are paused"
+        tone={fault.tone}
+        onTimeout={() => void leaveToStart()}
+      />
+    );
+  }
+
+  const mk = mascot ?? "buer";
+  const box = mk === "buer" ? placement.default : placement.easterEgg;
+  const lay = DEPOSIT_LAYOUT[mk];
+  const textRight = lay.textSide === "right";
+  const t = (d: number) => ({ duration: reduce ? 0 : d });
+  const rise = { hidden: { opacity: 0, y: 16 }, shown: { opacity: 1, y: 0 } };
+  const words: Record<Phase, { title: string; sentence: string }> = {
+    waiting: {
+      title: "Put your bottle in the slot",
+      sentence: "One plastic bottle, label facing the camera.",
+    },
+    scanning: {
+      title: "Scanning your bottle…",
+      sentence:
+        "Please don't take it out yet — the belt turns it for a better look.",
+    },
+    approved: {
+      title: "Nice one! Dropping it in…",
+      sentence: "Checking that the bin got it — this takes a few seconds.",
+    },
+    bin_confirmed: {
+      title: `+${credits} ${credits === 1 ? "credit" : "credits"}!`,
+      sentence: "Your bottle is in the bin. Thank you!",
+    },
+    rejected: { title: "One moment…", sentence: statusMsg },
+    error: { title: "", sentence: "" },
+  };
+  const w = words[phase];
 
   return (
-    <div className="flex flex-col flex-1">
-      <KioskHeader showAccount />
-      <canvas ref={canvasRef} className="hidden" />
+    <KioskStage className="bg-ec-ground">
+      <motion.div
+        animate={mascot ? "shown" : "hidden"}
+        className="absolute inset-0 text-ec-ink"
+        initial="hidden"
+        transition={{ staggerChildren: reduce ? 0 : 0.02 }}
+      >
+        <SheetBackdrop
+          between={
+            <motion.div
+              className="pointer-events-none absolute"
+              style={{
+                left: lay.left,
+                top: lay.top,
+                width: box.w * DEPOSIT_SCALE,
+                height: box.h * DEPOSIT_SCALE,
+              }}
+              transition={t(0.2)}
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                shown: { opacity: 1, y: 0 },
+              }}
+            >
+              {mascot && (
+                <img
+                  alt={
+                    mk === "buer"
+                      ? "Buer, the EcoCharge mascot, holding a bottle"
+                      : "The EcoCharge mascot, a man in a suit"
+                  }
+                  className="mascot-bob block h-full w-full"
+                  src={`/brand/${mk === "buer" ? "mascot-default.webp" : "mascot-easter-egg.webp"}`}
+                />
+              )}
+            </motion.div>
+          }
+          crest={DEPOSIT_CREST}
+        />
 
-      <div className="flex-1 flex flex-col items-center px-8 pt-8 gap-6">
-        {/* Camera preview — must be visible so browser decodes frames */}
-        <div className="relative w-full rounded-3xl overflow-hidden shadow-xl bg-black aspect-video">
-          <video
-            ref={videoRef}
-            autoPlay
-            muted
-            playsInline
-            className="w-full h-full object-cover"
-          />
-          {/* Phase overlay badge */}
-          <div
-            className="absolute bottom-3 left-3 right-3 rounded-2xl px-4 py-2 flex items-center gap-2"
+        <VisitHeader />
+
+        <main className="pointer-events-none absolute inset-0">
+          <motion.div
+            className={`absolute ${textRight ? "text-right" : ""}`}
             style={{
-              background: phaseColor[phase],
-              backdropFilter: "blur(8px)",
+              ...(textRight ? { right: 60 } : { left: 64 }),
+              top: 190,
+              width: 480,
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <h1
+              aria-live="polite"
+              className="m-0 font-welcome text-ec-heading"
+              style={{ fontSize: 84, fontWeight: 800, lineHeight: 0.98 }}
+            >
+              {w.title}
+            </h1>
+            <p
+              className="m-0 font-sans text-ec-ink"
+              style={{ fontSize: 30, lineHeight: 1.35, marginTop: 18 }}
+            >
+              {w.sentence}
+            </p>
+          </motion.div>
+
+          {/* The scanner window: the camera the AI looks through, framed by
+              the same brackets as the start page's Scan step */}
+          <motion.section
+            aria-label="Scanner camera"
+            className="absolute"
+            style={{ left: 180, top: 680, width: 720, height: 540 }}
+            transition={t(0.2)}
+            variants={{
+              hidden: { opacity: 0, scale: 0.97 },
+              shown: { opacity: 1, scale: 1 },
             }}
           >
-            <span className={isActive ? "breathe-anim" : ""}>
-              {phaseIcon[phase]}
-            </span>
-            <p className="text-gray-800 text-sm font-bold truncate">
-              {phase === "waiting" && "Insert your plastic bottle"}
-              {phase === "scanning" &&
-                `Scanning — attempt ${attempt}/${MAX_RETRIES}`}
-              {phase === "approved" && "Dropping into bin…"}
-              {phase === "bin_confirmed" && `+${credits} credits earned!`}
-              {phase === "rejected" && "Bottle rejected"}
-              {phase === "error" && "Something went wrong"}
-            </p>
-          </div>
-          {phase === "scanning" && (
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gray-200">
-              <div
-                className="bg-teal-400 h-1 transition-all duration-500"
-                style={{ width: `${(attempt / MAX_RETRIES) * 100}%` }}
+            <svg
+              aria-hidden
+              className="pointer-events-none absolute"
+              fill="none"
+              strokeLinecap="round"
+              strokeWidth={8}
+              style={{ inset: -26 }}
+              viewBox="0 0 772 592"
+            >
+              {[
+                "M4 76V4h72",
+                "M696 4h72v72",
+                "M768 516v72h-72",
+                "M76 588H4v-72",
+              ].map((d) => (
+                <path
+                  key={d}
+                  className={
+                    phase === "scanning"
+                      ? "stroke-ec-cta"
+                      : "stroke-ec-scan-frame"
+                  }
+                  d={d}
+                />
+              ))}
+            </svg>
+            <div className="absolute inset-0 overflow-hidden rounded-[32px] bg-ec-text">
+              <video
+                ref={videoRef}
+                autoPlay
+                muted
+                playsInline
+                className="h-full w-full object-cover"
+                onPlaying={() => setCamLive(true)}
               />
+              {/* Two things taken from the template (REFERENCES.md): a dashed
+                  region that says WHERE to hold the bottle, and a state badge
+                  inside the view. Theirs shows camera-off; a kiosk camera that
+                  is simply dead is the case worth showing, so ours lights only
+                  once frames are really playing. */}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute rounded-[20px] border-2 border-dashed border-ec-scan-frame/70"
+                style={{ inset: 56 }}
+              />
+              <span
+                className="absolute flex items-center rounded-full bg-ec-text/70 font-sans text-ec-on-cta"
+                role="status"
+                style={{
+                  left: 20,
+                  top: 20,
+                  gap: 10,
+                  padding: "8px 18px",
+                  fontSize: 22,
+                }}
+              >
+                <span
+                  aria-hidden
+                  className={`block rounded-full ${camLive ? "slot-pulse bg-ec-cta" : "bg-ec-warn"}`}
+                  style={{ width: 14, height: 14 }}
+                />
+                {camLive ? "Camera live" : "Starting the camera…"}
+              </span>
+              {phase === "scanning" && (
+                <div
+                  aria-hidden
+                  className="scan-sweep absolute inset-x-0 h-1.5 bg-ec-blob"
+                />
+              )}
+              {phase === "waiting" && (
+                <div
+                  aria-hidden
+                  className="absolute inset-0 flex items-end justify-center"
+                  style={{ paddingBottom: 28 }}
+                >
+                  <span
+                    className="bottle-hint flex items-center justify-center rounded-full bg-ec-panel text-ec-icon-scan"
+                    style={{ width: 96, height: 96 }}
+                  >
+                    <IconBottle size={60} stroke={2} />
+                  </span>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+            <canvas ref={canvasRef} className="hidden" />
+          </motion.section>
 
-        {/* Status card */}
-        <div className="glass-white rounded-3xl p-7 w-full shadow-xl flex flex-col items-center gap-5">
-          <div className="text-center">
-            <p className="text-gray-800 text-xl font-bold">
-              {phase === "waiting" && "Insert your plastic bottle"}
-              {phase === "scanning" &&
-                `Scanning — attempt ${attempt}/${MAX_RETRIES}`}
-              {phase === "approved" && "Dropping into bin…"}
-              {phase === "bin_confirmed" && `+${credits} credits earned!`}
-              {phase === "rejected" && "Bottle rejected"}
-              {phase === "error" && "Something went wrong"}
-            </p>
-            <p className="text-gray-400 text-sm mt-1">{statusMsg}</p>
-          </div>
-
-          {/* Explicit bin-confirmation wait state, per
-              docs/planning/02-design-mandate.md SS4.1 step 5: "its own
-              explicit shorter wait state, not folded silently into the
-              result screen" — shown with the real kiosk battery-style
-              gauge while binPending, using real telemetry when available. */}
-          {phase === "approved" && binPending && (
-            <BinBatteryGauge level={binLevel} status={binStatus} />
-          )}
-        </div>
-
-        {/* Mode badge */}
-        <div
-          className={`px-4 py-2 rounded-full text-sm font-semibold ${mode === "charge" ? "glass-amber" : "glass-green"}`}
-        >
-          {mode === "charge" ? "⚡ Charge mode" : "💳 Credit mode"}
-        </div>
-
-        {/* Manual scan button — only shown while waiting (fallback if SSE missed) */}
-        {phase === "waiting" && (
-          <button
-            className="glass-btn-primary w-full py-6 rounded-3xl text-xl font-extrabold transition-all active:scale-95"
-            onClick={() => {
-              setPhase("scanning");
-              setStatusMsg("Starting scan…");
-              runScanLoop();
-            }}
+          {/* Progress while scanning; the bin while waiting for it */}
+          <motion.div
+            className="absolute inset-x-0 flex flex-col items-center"
+            style={{ top: 1270, gap: 18 }}
+            transition={t(0.18)}
+            variants={rise}
           >
-            Scan Bottle Manually
-          </button>
+            {phase === "scanning" && (
+              <>
+                <div aria-hidden className="flex" style={{ gap: 12 }}>
+                  {Array.from({ length: MAX_RETRIES }, (_, k) => (
+                    <span
+                      key={k}
+                      className={`block rounded-full ${k < attempt ? "bg-ec-cta" : "bg-ec-step"}`}
+                      style={{ width: 96, height: 14 }}
+                    />
+                  ))}
+                </div>
+                <p
+                  className="m-0 font-sans text-ec-muted"
+                  style={{ fontSize: 26 }}
+                >
+                  Look {Math.max(1, attempt)} of {MAX_RETRIES}
+                </p>
+              </>
+            )}
+            {(phase === "approved" || phase === "bin_confirmed") && (
+              <BinMeter level={binLevel} status={binStatus} />
+            )}
+            {phase === "waiting" && (
+              <div
+                className="flex items-center font-sans text-ec-muted"
+                style={{ gap: 12, fontSize: 26 }}
+              >
+                <IconCamera aria-hidden size={32} stroke={2.2} />
+                The scan starts by itself when the bottle is in.
+              </div>
+            )}
+          </motion.div>
+
+          {/* Ways out and the manual fallback: only while nothing is moving */}
+          {phase === "waiting" && (
+            <>
+              <motion.button
+                className="pointer-events-auto absolute flex items-center justify-center rounded-full bg-ec-panel font-label text-ec-ink outline-none inset-ring-4 inset-ring-ec-step-ring transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97]"
+                style={{
+                  left: 240,
+                  top: 1560,
+                  width: 600,
+                  height: 96,
+                  fontSize: 32,
+                  fontWeight: 500,
+                }}
+                transition={t(0.18)}
+                type="button"
+                variants={rise}
+                onClick={() => {
+                  setPhase("scanning");
+                  setStatusMsg("Starting scan…");
+                  runScanLoop();
+                }}
+              >
+                My bottle is in — scan now
+              </motion.button>
+              <motion.button
+                className="pointer-events-auto absolute rounded-full font-label text-ec-muted underline decoration-2 underline-offset-8 outline-none focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:text-ec-text"
+                style={{
+                  left: 340,
+                  top: 1690,
+                  width: 400,
+                  height: 72,
+                  fontSize: 30,
+                  fontWeight: 500,
+                }}
+                transition={t(0.18)}
+                type="button"
+                variants={rise}
+                onClick={() => router.push("/session")}
+              >
+                Back to my credits
+              </motion.button>
+            </>
+          )}
+          {phase === "scanning" && (
+            <motion.p
+              className="absolute inset-x-0 m-0 flex items-center justify-center font-label text-ec-warn-ink"
+              role="status"
+              style={{ top: 1580, gap: 14, fontSize: 32, fontWeight: 500 }}
+              transition={t(0.18)}
+              variants={rise}
+            >
+              <IconAlertTriangle
+                aria-hidden
+                className="text-ec-warn"
+                size={36}
+                stroke={2.2}
+              />
+              Please don&apos;t remove your bottle yet
+            </motion.p>
+          )}
+        </main>
+      </motion.div>
+    </KioskStage>
+  );
+}
+
+/** The bin, while the page waits for it to confirm (matrix E6-E10). Reads the
+ *  bin's own status: "not responding" is never drawn as a 0% bin. */
+function BinMeter({
+  level,
+  status,
+}: {
+  level: number | null;
+  status: BinStatus;
+}) {
+  const words: Partial<Record<BinStatus, string>> = {
+    no_echo: "Bin sensor not responding",
+    no_reading: "Waiting for the bin sensor",
+    out_of_range: "Bin sensor reading looks wrong",
+    bad_calibration: "The bin needs calibrating",
+  };
+  const known = status === "ok" && level !== null;
+
+  return (
+    <div className="flex flex-col items-center" style={{ gap: 10 }}>
+      <div
+        aria-hidden
+        className="relative overflow-hidden rounded-full bg-ec-step"
+        style={{ width: 600, height: 26 }}
+      >
+        {known && (
+          <div
+            className={`absolute inset-y-0 left-0 rounded-full ${
+              level >= 95
+                ? "bg-ec-danger"
+                : level >= 80
+                  ? "bg-ec-warn"
+                  : "bg-ec-cta"
+            }`}
+            style={{ width: `${Math.min(100, Math.max(4, level))}%` }}
+          />
         )}
       </div>
-
-      <div className="px-8 pb-8 pt-4">
-        <BackButton href="/session" />
-      </div>
+      <p
+        className={`m-0 font-sans ${known ? "text-ec-muted" : "text-ec-warn-ink"}`}
+        style={{ fontSize: 26 }}
+      >
+        {known ? (
+          <>
+            Bin <span className="font-mono">{Math.round(level)}%</span> full
+          </>
+        ) : (
+          (words[status] ?? "Checking the bin…")
+        )}
+      </p>
     </div>
   );
 }
+
+/** Deposit layout: sheet crest and mascot boxes from
+ *  `python brand/tools/place_mascot.py --crest 600 --scale 0.44` (as the hub). */
+const DEPOSIT_CREST = 600;
+const DEPOSIT_SCALE = 0.44;
+const DEPOSIT_LAYOUT = {
+  buer: { left: 560, top: 247, textSide: "left" },
+  easterEgg: { left: 20, top: 221, textSide: "right" },
+} as const;
 
 export default function DepositPage() {
   return (

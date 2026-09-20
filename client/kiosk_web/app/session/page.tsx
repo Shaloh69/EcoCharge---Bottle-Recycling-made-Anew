@@ -1,39 +1,58 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import { BatteryCharging, Clock, Plus, Recycle } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  IconAlertTriangle,
+  IconClockHour4,
+  IconPlugConnectedX,
+  IconRecycle,
+} from "@tabler/icons-react";
 
-import { KioskHeader } from "@/components/kiosk/KioskHeader";
+import { ChargeGlyph } from "@/components/kiosk/ChargeGlyph";
+import { KioskStage } from "@/components/kiosk/KioskStage";
+import { SheetBackdrop } from "@/components/kiosk/SheetBackdrop";
 import { SlotRail, SlotRailSkeleton } from "@/components/kiosk/SlotRail";
+import { VisitHeader } from "@/components/kiosk/VisitHeader";
+import { useAiHealth } from "@/hooks/useAiHealth";
+import { useMachineState, type Blocker } from "@/hooks/useMachineState";
 import { usePorts } from "@/hooks/usePorts";
-import { BinAlmostFullBanner } from "@/components/kiosk/BinAlmostFullBanner";
-import { kioskApi, user, type Tariff } from "@/lib/api";
+import { kioskApi, user, userStore, type Tariff } from "@/lib/api";
+import placement from "@/lib/brand/mascot-placement.json";
+import { useMascot } from "@/lib/mascot";
 
 const KIOSK_ID = process.env.NEXT_PUBLIC_KIOSK_ID ?? "1";
 
-const item = {
-  initial: { opacity: 0, y: 16 },
-  animate: { opacity: 1, y: 0 },
-};
-
 /**
- * Main page — `02-design-mandate.md` §4.7.2/§4.7.3, user-directed 2026-09-11.
+ * The session hub - redone 2026-09-20 (brief 16 §5). References: deck pages
+ * 15/27/35 (the hub's two category tiles), 31/41 (the credit readout) and
+ * 16/28/36 (the station grid, as the four-slot rail).
  *
- * Replaces the old two-tile "Select Mode" screen. The shape the user asked for:
- * all four sockets visible along the bottom at all times, the credit balance
- * always on screen, and two actions — Add to Credits, and Charge Now.
+ * Kept from the 2026-09-11 rework (mandate §4.7.2-4.7.3): the balance always
+ * on screen, the four slots always visible at the bottom, and "Charge now"
+ * checking for a free slot BEFORE navigating - all four busy is the most
+ * likely rejection at a four-port kiosk, so it gets a real answer with a wait
+ * time, not an error.
  *
- * The interesting behaviour is Charge Now. It checks availability *before*
- * navigating, and when every slot is busy it does not fail — it explains, tells
- * the user when a slot is expected to free up, and offers banking credits
- * instead. Slots-full is the most likely real rejection at a four-port kiosk and
- * previously had no screen at all, which is a dead end (§4/§4.1 forbid those).
+ * New in the redo: the machine's own state decides what can start
+ * (hooks/useMachineState.ts, KIOSK-EVENTS.md A4-A7, C3, F3). A deposit that
+ * could not be detected, scanned or counted is disabled up front, with the
+ * reason in one warm sentence, instead of failing after the bottle is in.
  */
+
+const CREST = 600;
+/** From `python brand/tools/place_mascot.py --crest 600 --scale 0.44`. */
+const LAYOUT = {
+  buer: { left: 560, top: 247, textSide: "left" },
+  easterEgg: { left: 20, top: 221, textSide: "right" },
+} as const;
+const SCALE = 0.44;
+
 export default function SessionPage() {
   const router = useRouter();
+  const mascot = useMascot();
+  const reduce = useReducedMotion();
   const kioskId = parseInt(KIOSK_ID);
-
   const {
     ports,
     receivedAt,
@@ -43,54 +62,54 @@ export default function SessionPage() {
     rejection,
     sensors,
   } = usePorts(kioskId);
+  const ai = useAiHealth();
+  const machine = useMachineState(sensors, ai);
 
   const [credits, setCredits] = useState<number | null>(null);
   const [tariff, setTariff] = useState<Tariff | null>(null);
-  const [slotsFullNotice, setSlotsFullNotice] = useState(false);
+  const [slotsFull, setSlotsFull] = useState(false);
+  const [first, setFirst] = useState<string | null>(null);
 
   const loadCredits = useCallback(async () => {
     try {
-      const c = await user.credits();
-
-      setCredits(c.credit_balance);
+      setCredits((await user.credits()).credit_balance);
     } catch {
       setCredits(null);
     }
   }, []);
 
   useEffect(() => {
+    setFirst(userStore.get()?.name?.trim().split(/\s+/)[0] ?? null);
     void loadCredits();
     void (async () => {
       try {
         setTariff(await kioskApi.tariff());
       } catch {
-        /* non-fatal — the page works without the conversion line */
+        /* the page works without the conversion line */
       }
     })();
   }, [loadCredits]);
 
-  // If a slot frees up while the full-slots notice is showing, retract it
-  // rather than leaving stale information on screen contradicting the rail
-  // directly below it.
+  // A slot freed while the notice was up: retract it rather than contradict
+  // the rail right below it.
   useEffect(() => {
-    if (slotsFullNotice && availablePorts.length > 0) setSlotsFullNotice(false);
-  }, [slotsFullNotice, availablePorts.length]);
+    if (slotsFull && availablePorts.length > 0) setSlotsFull(false);
+  }, [slotsFull, availablePorts.length]);
 
   const hasCredits = (credits ?? 0) > 0;
+  const minutes =
+    credits !== null && tariff ? credits * tariff.minutes_per_credit : null;
 
-  const handleChargeNow = () => {
+  const chargeNow = () => {
     if (availablePorts.length === 0) {
-      setSlotsFullNotice(true);
+      setSlotsFull(true);
 
       return;
     }
     router.push("/session/charging");
   };
 
-  const minutesAvailable =
-    credits !== null && tariff ? credits * tariff.minutes_per_credit : null;
-
-  const formatWait = (seconds: number) => {
+  const waitText = (seconds: number) => {
     const m = Math.ceil(seconds / 60);
 
     if (m <= 1) return "in about a minute";
@@ -100,236 +119,323 @@ export default function SessionPage() {
     return `in about ${h} hour${h > 1 ? "s" : ""}`;
   };
 
-  return (
-    <div className="flex flex-col flex-1" style={{ background: "#F6FBF7" }}>
-      <KioskHeader showAccount />
+  const chargeBlocked: Blocker | null =
+    machine.charge ??
+    (!hasCredits && credits !== null
+      ? { tone: "warn", text: "Recycle a bottle first to earn credits." }
+      : null);
+  const slotsNotice: Blocker | null = slotsFull
+    ? {
+        tone: "warn",
+        text: `All four slots are busy.${
+          soonestFreeSeconds !== null
+            ? ` One should free up ${waitText(soonestFreeSeconds)}.`
+            : ""
+        } You can still add credits now and charge when one opens.`,
+      }
+    : null;
+  // A device just refused on a port (matrix A11) outranks everything: the
+  // person who plugged it in is standing here wondering why it stopped. It
+  // lives in this band, not inside the rail, where it pushed the rail off
+  // the bottom of the screen (measured: rail bottom at y 1959 of 1920).
+  const refusedNotice: Blocker | null = rejection
+    ? {
+        tone: "warn",
+        // Our own short sentence, not the server's string (which reads
+        // "Your 1 credit(s) were refunded" and runs to four lines here).
+        text: `Slot ${rejection.port} was switched off — it charges phones, power banks and laptops only.${
+          rejection.refundedCredits > 0
+            ? ` ${rejection.refundedCredits} ${rejection.refundedCredits === 1 ? "credit is" : "credits are"} back on your account.`
+            : ""
+        }`,
+      }
+    : null;
+  const notice = refusedNotice ?? slotsNotice ?? machine.notice;
 
+  const m = mascot ?? "buer";
+  const lay = LAYOUT[m];
+  const box = m === "buer" ? placement.default : placement.easterEgg;
+  const textRight = lay.textSide === "right";
+  const t = (d: number) => ({ duration: reduce ? 0 : d });
+  const rise = { hidden: { opacity: 0, y: 16 }, shown: { opacity: 1, y: 0 } };
+
+  return (
+    <KioskStage className="bg-ec-ground">
       <motion.div
-        animate="animate"
-        className="flex-1 flex flex-col px-12 pt-8"
-        initial="initial"
-        style={{ gap: 22 }}
-        transition={{ staggerChildren: 0.08 }}
+        animate={mascot ? "shown" : "hidden"}
+        className="absolute inset-0 text-ec-ink"
+        initial="hidden"
+        transition={{ staggerChildren: reduce ? 0 : 0.02 }}
       >
-        {/* ── Balance — always visible, since both actions below are
-                meaningless without it ─────────────────────────────────── */}
-        <motion.div
-          className="flex items-end justify-between"
-          style={{
-            background: "#FFFFFF",
-            border: "2px solid #E5EFE8",
-            borderRadius: 28,
-            padding: "26px 32px",
-          }}
-          transition={{ duration: 0.3 }}
-          variants={item}
-        >
-          <div>
-            <p
-              className="uppercase font-semibold"
+        <SheetBackdrop
+          between={
+            <motion.div
+              className="pointer-events-none absolute"
               style={{
-                color: "#4A6B58",
-                fontSize: 19,
-                letterSpacing: "0.16em",
+                left: lay.left,
+                top: lay.top,
+                width: box.w * SCALE,
+                height: box.h * SCALE,
               }}
+              transition={t(0.2)}
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                shown: { opacity: 1, y: 0 },
+              }}
+            >
+              {mascot && (
+                <img
+                  alt={
+                    mascot === "buer"
+                      ? "Buer, the EcoCharge mascot"
+                      : "The EcoCharge mascot, a man in a suit"
+                  }
+                  className="mascot-bob block h-full w-full"
+                  src={`/brand/${m === "buer" ? "mascot-default.webp" : "mascot-easter-egg.webp"}`}
+                />
+              )}
+            </motion.div>
+          }
+          crest={CREST}
+        />
+
+        <VisitHeader />
+
+        <main className="pointer-events-none absolute inset-0">
+          {/* The balance - the one number this page is about (B1) */}
+          <motion.section
+            aria-label="Your credits"
+            className={`absolute ${textRight ? "text-right" : ""}`}
+            style={{
+              ...(textRight ? { right: 60 } : { left: 64 }),
+              top: 178,
+              width: 470,
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            <h1
+              className="m-0 font-welcome text-ec-heading"
+              style={{ fontSize: 76, fontWeight: 800, lineHeight: 1 }}
+            >
+              {first ? `Hi, ${first}!` : "Hi there!"}
+            </h1>
+            <p
+              className="m-0 font-label text-ec-label"
+              style={{ fontSize: 28, fontWeight: 500, marginTop: 22 }}
             >
               Your credits
             </p>
             <p
-              className="font-extrabold"
-              style={{
-                color: "#14231B",
-                fontSize: 76,
-                lineHeight: 1.05,
-                fontVariantNumeric: "tabular-nums",
-                marginTop: 4,
-              }}
+              className="m-0 font-welcome text-ec-heading tabular-nums"
+              style={{ fontSize: 168, fontWeight: 800, lineHeight: 0.92 }}
             >
               {credits === null ? "—" : credits}
             </p>
-          </div>
-          {minutesAvailable !== null && (
             <p
-              style={{
-                color: "#4A6B58",
-                fontSize: 24,
-                paddingBottom: 12,
-                textAlign: "right",
-              }}
+              className="m-0 font-sans text-ec-ink"
+              style={{ fontSize: 28, marginTop: 6 }}
             >
-              worth{" "}
-              <strong style={{ color: "#B45309" }}>
-                {minutesAvailable} min
-              </strong>
-              <br />
-              of charging
+              {minutes !== null ? `= ${minutes} minutes of charging` : " "}
             </p>
-          )}
-        </motion.div>
+          </motion.section>
 
-        {/* ── Slots-full notice — a real state, not an error ───────────── */}
-        {slotsFullNotice && (
-          <motion.div
-            animate={{ opacity: 1, y: 0 }}
-            initial={{ opacity: 0, y: -8 }}
-            role="status"
+          {/* The two actions - deliberately unequal (B6): adding credits is
+              the primary thing a person comes here to do */}
+          <motion.button
+            aria-describedby="deposit-why"
+            className="pointer-events-auto absolute flex flex-col justify-between rounded-[40px] bg-ec-cta text-left text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.98] active:bg-ec-cta-pressed disabled:bg-ec-step disabled:text-ec-muted"
+            disabled={Boolean(machine.deposit)}
             style={{
-              background: "#FFFBEB",
-              border: "3px solid #FDE68A",
-              borderRadius: 28,
-              padding: "26px 32px",
+              left: 60,
+              top: 660,
+              width: 500,
+              height: 500,
+              padding: "40px 40px 38px",
             }}
-          >
-            <div className="flex items-start" style={{ gap: 18 }}>
-              <span
-                className="flex items-center justify-center rounded-full shrink-0"
-                style={{ width: 72, height: 72, background: "#FDE68A" }}
-              >
-                <Clock color="#B45309" size={36} strokeWidth={2.5} />
-              </span>
-              <div>
-                <p
-                  className="font-extrabold"
-                  style={{ color: "#14231B", fontSize: 36, lineHeight: 1.1 }}
-                >
-                  All slots are busy right now
-                </p>
-                <p
-                  style={{
-                    color: "#7C6114",
-                    fontSize: 24,
-                    marginTop: 8,
-                    lineHeight: 1.45,
-                  }}
-                >
-                  {soonestFreeSeconds !== null
-                    ? `One should free up ${formatWait(soonestFreeSeconds)}. `
-                    : ""}
-                  You can still recycle a bottle now — your credits are saved
-                  and you can charge as soon as a slot opens.
-                </p>
-              </div>
-            </div>
-          </motion.div>
-        )}
-
-        {/* ── The two actions ───────────────────────────────────────────
-            flex-1 so the pair grows into the space between the balance card
-            and the slot rail instead of leaving it dead. On a 1920px-tall
-            display read from ~2m, a bigger primary target is strictly better
-            than a smaller one floating above a void. */}
-        <motion.div
-          className="flex flex-col flex-1 justify-center"
-          style={{ gap: 18 }}
-          transition={{ duration: 0.3 }}
-          variants={item}
-        >
-          <button
-            className="w-full flex items-center text-left transition-transform active:scale-[0.98]"
-            style={{
-              background: "#DCFCE7",
-              border: "3px solid #BBF7D0",
-              borderRadius: 32,
-              padding: "32px 30px",
-              gap: 26,
-              minHeight: 220,
-            }}
+            transition={t(0.18)}
             type="button"
+            variants={rise}
             onClick={() => router.push("/session/deposit?mode=credit")}
           >
             <span
-              className="flex items-center justify-center rounded-full shrink-0"
-              style={{ width: 96, height: 96, background: "#BBF7D0" }}
+              aria-hidden
+              className="flex items-center justify-center rounded-full bg-ec-on-cta/15"
+              style={{ width: 132, height: 132 }}
             >
-              <Plus color="#15803D" size={48} strokeWidth={3} />
+              <IconRecycle size={84} stroke={2.2} />
             </span>
-            <span className="flex-1">
+            <span>
               <span
-                className="block font-extrabold"
-                style={{ color: "#14231B", fontSize: 48, lineHeight: 1.05 }}
+                className="block font-label"
+                style={{ fontSize: 50, fontWeight: 600, lineHeight: 1.05 }}
               >
-                Add to Credits
+                Add to credits
               </span>
               <span
-                className="block"
-                style={{ color: "#3D5A49", fontSize: 24, marginTop: 6 }}
+                className="block font-sans"
+                id="deposit-why"
+                style={{ fontSize: 26, lineHeight: 1.35, marginTop: 12 }}
               >
-                Drop in a bottle and bank the credits
+                {machine.deposit
+                  ? machine.deposit.text
+                  : "Drop in a bottle — bigger bottles earn more."}
               </span>
             </span>
-            <Recycle color="#15803D" size={44} strokeWidth={2.5} />
-          </button>
+          </motion.button>
 
-          <button
-            className="w-full flex items-center text-left transition-transform active:scale-[0.98] disabled:opacity-55"
-            disabled={!hasCredits}
+          <motion.button
+            aria-describedby="charge-why"
+            className="pointer-events-auto absolute flex flex-col justify-between rounded-[40px] bg-ec-panel text-left text-ec-text outline-none inset-ring-4 inset-ring-ec-step-ring transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.98] disabled:bg-ec-sheet disabled:text-ec-muted"
+            disabled={Boolean(chargeBlocked)}
             style={{
-              background: hasCredits ? "#FFFBEB" : "#F3F4F6",
-              border: `3px solid ${hasCredits ? "#FDE68A" : "#E5E7EB"}`,
-              borderRadius: 32,
-              padding: "32px 30px",
-              gap: 26,
-              minHeight: 220,
-              cursor: hasCredits ? "pointer" : "not-allowed",
+              left: 580,
+              top: 660,
+              width: 440,
+              height: 500,
+              padding: "40px 36px 38px",
             }}
+            transition={t(0.18)}
             type="button"
-            onClick={handleChargeNow}
+            variants={rise}
+            onClick={chargeNow}
           >
             <span
-              className="flex items-center justify-center rounded-full shrink-0"
-              style={{
-                width: 96,
-                height: 96,
-                background: hasCredits ? "#FDE68A" : "#E5E7EB",
-              }}
+              aria-hidden
+              className={`flex items-center justify-center rounded-full bg-ec-step ${
+                chargeBlocked ? "text-ec-muted" : "text-ec-icon-charge"
+              }`}
+              style={{ width: 132, height: 132 }}
             >
-              <BatteryCharging
-                color={hasCredits ? "#B45309" : "#9CA3AF"}
-                size={48}
-                strokeWidth={2.5}
-              />
+              <ChargeGlyph size={92} />
             </span>
-            <span className="flex-1">
+            <span>
               <span
-                className="block font-extrabold"
-                style={{ color: "#14231B", fontSize: 48, lineHeight: 1.05 }}
+                className="block font-label"
+                style={{ fontSize: 50, fontWeight: 600, lineHeight: 1.05 }}
               >
-                Charge Now
+                Charge now
               </span>
               <span
-                className="block"
-                style={{ color: "#7C6114", fontSize: 24, marginTop: 6 }}
+                className="block font-sans"
+                id="charge-why"
+                style={{ fontSize: 26, lineHeight: 1.35, marginTop: 12 }}
               >
-                {!hasCredits
-                  ? "Recycle a bottle first to earn credits"
+                {chargeBlocked
+                  ? chargeBlocked.text
                   : availablePorts.length === 0
-                    ? "All slots busy — tap to see when one frees up"
-                    : `${availablePorts.length} slot${
-                        availablePorts.length === 1 ? "" : "s"
-                      } free — plug in and go`}
+                    ? "All slots are busy — tap to see when one frees up."
+                    : `${availablePorts.length} of ${ports.length || 4} slots free — plug in and go.`}
               </span>
             </span>
-          </button>
-        </motion.div>
+          </motion.button>
+
+          {/* The info band: the machine's notice when there is one, else what
+              a bottle earns */}
+          <motion.div
+            className="absolute"
+            style={{ left: 60, top: 1196, width: 960, height: 300 }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            {notice ? (
+              <div
+                className={`flex h-full items-center rounded-[36px] ${
+                  notice.tone === "fault"
+                    ? "bg-ec-danger-surface text-ec-danger"
+                    : "bg-ec-warn-surface text-ec-warn-ink"
+                }`}
+                role={notice.tone === "fault" ? "alert" : "status"}
+                style={{ padding: "0 40px", gap: 28 }}
+              >
+                {refusedNotice ? (
+                  <IconPlugConnectedX
+                    aria-hidden
+                    className="shrink-0"
+                    size={72}
+                    stroke={2.2}
+                  />
+                ) : slotsNotice ? (
+                  <IconClockHour4
+                    aria-hidden
+                    className="shrink-0"
+                    size={72}
+                    stroke={2.2}
+                  />
+                ) : (
+                  <IconAlertTriangle
+                    aria-hidden
+                    className="shrink-0"
+                    size={72}
+                    stroke={2.2}
+                  />
+                )}
+                <p
+                  className="m-0 font-label"
+                  style={{
+                    fontSize: refusedNotice ? 28 : 34,
+                    fontWeight: 500,
+                    lineHeight: 1.3,
+                  }}
+                >
+                  {notice.text}
+                </p>
+              </div>
+            ) : (
+              <div
+                className="flex h-full flex-col justify-center rounded-[36px] bg-ec-step"
+                style={{ padding: "0 40px" }}
+              >
+                <p
+                  className="m-0 font-label text-ec-label"
+                  style={{ fontSize: 30, fontWeight: 600 }}
+                >
+                  What a bottle earns
+                </p>
+                <div className="flex" style={{ gap: 16, marginTop: 18 }}>
+                  {(tariff?.tiers ?? []).map((tier) => (
+                    <div
+                      key={tier.label}
+                      className="flex flex-1 flex-col items-center rounded-3xl bg-ec-panel"
+                      style={{ padding: "16px 8px" }}
+                    >
+                      <span
+                        className="whitespace-nowrap font-label text-ec-heading tabular-nums"
+                        style={{ fontSize: 36, fontWeight: 600 }}
+                      >
+                        {tier.credits}{" "}
+                        {tier.credits === 1 ? "credit" : "credits"}
+                      </span>
+                      <span
+                        className="whitespace-nowrap font-sans text-ec-muted"
+                        style={{ fontSize: 22 }}
+                      >
+                        {tier.max_ml
+                          ? `up to ${tier.max_ml} ml`
+                          : "anything bigger"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </motion.div>
+
+          {/* The four slots, always at the bottom (mandate §4.7.2) */}
+          <motion.div
+            className="pointer-events-auto absolute"
+            style={{ left: 60, width: 960, top: 1560 }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            {loading && ports.length === 0 ? (
+              <SlotRailSkeleton />
+            ) : (
+              <SlotRail ports={ports} receivedAt={receivedAt} />
+            )}
+          </motion.div>
+        </main>
       </motion.div>
-
-      {/* Nearly-full warning sits directly above the rail, so it is in the
-          same glance as the machine's other live state. It renders nothing
-          unless the bin level is both known and actually high. */}
-      <div className="px-12" style={{ marginBottom: 12 }}>
-        <BinAlmostFullBanner
-          almostFull={sensors.binAlmostFull}
-          level={sensors.binLevel}
-          status={sensors.binStatus}
-        />
-      </div>
-
-      {/* ── The persistent four-socket rail, anchored at the bottom ────── */}
-      {loading && ports.length === 0 ? (
-        <SlotRailSkeleton />
-      ) : (
-        <SlotRail ports={ports} receivedAt={receivedAt} rejection={rejection} />
-      )}
-    </div>
+    </KioskStage>
   );
 }

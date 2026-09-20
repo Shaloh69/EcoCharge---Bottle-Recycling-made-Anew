@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   kioskApi,
   NO_SENSORS,
+  sensorsFromEvent,
   openKioskSSE,
   type KioskSensors,
   type PortStatus,
@@ -67,6 +68,10 @@ export function usePorts(kioskId: number): UsePortsResult {
   const lastUpdateRef = useRef(0);
 
   const apply = useCallback((next: PortStatus[], stamp: number) => {
+    // A malformed response must read as "no data", not crash every page that
+    // uses this hook (`ports.filter is not a function`, seen 2026-09-20 when
+    // /ports answered with an object).
+    if (!Array.isArray(next)) return;
     if (stamp < lastUpdateRef.current) return;
     lastUpdateRef.current = stamp;
     setPorts(next);
@@ -121,20 +126,9 @@ export function usePorts(kioskId: number): UsePortsResult {
       }
       // Only a frame that actually carried bin data updates the sensors, so a
       // bottleInBin or unsupportedLoad event cannot blank them back to unknown.
-      if (event.binStatus !== undefined || event.ultrasonic !== undefined) {
-        setSensors({
-          binLevel: event.binLevel ?? null,
-          binStatus: event.binStatus ?? "no_reading",
-          binDistanceCm: event.binDistanceCm ?? null,
-          binAlmostFull: event.binAlmostFull ?? false,
-          binFull: event.binFull ?? false,
-          ultrasonic: event.ultrasonic ?? null,
-          sensorLink: event.sensorLink ?? null,
-          fsmState: event.fsmState ?? null,
-          bottleAtEntrance: event.bottleAtEntrance ?? false,
-          receivedAt: Date.now(),
-        });
-      }
+      const s = sensorsFromEvent(event);
+
+      if (s) setSensors(s);
     });
 
     return () => {
