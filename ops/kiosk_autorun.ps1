@@ -107,7 +107,13 @@ $argList = @(
   "--disable-infobars",
   # A touchscreen should not back-navigate because someone swiped the bezel.
   "--overscroll-history-navigation=0",
-  "--disable-pinch"
+  "--disable-pinch",
+  # The idle video and the event clips have to play with NOBODY having touched
+  # the screen (brief 16 §3.5 V3). Edge otherwise blocks audio until a user
+  # gesture, so an unattended kiosk would loop the welcome silently forever.
+  # The video still starts muted and unmutes itself only when /diag's sound
+  # setting says so - this flag permits that, it does not force sound on.
+  "--autoplay-policy=no-user-gesture-required"
 )
 
 Say ("launching: " + ($argList -join " "))
