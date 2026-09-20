@@ -218,8 +218,20 @@ export default function ChargingPage() {
       <OutcomeScreen
         action={{
           label: refusal.actionLabel,
-          onPress: () =>
-            refusal.stay ? setRefusal(null) : void leaveToStart(),
+          onPress: () => {
+            if (!refusal.stay) {
+              void leaveToStart();
+
+              return;
+            }
+            // The refusal may have been about a stale balance; re-read it
+            // rather than let the same tap fail the same way.
+            void user
+              .credits()
+              .then((c) => setBalance(c.credit_balance))
+              .catch(() => undefined);
+            setRefusal(null);
+          },
         }}
         onTimeout={() =>
           refusal.stay ? router.push("/session") : void leaveToStart()
@@ -358,9 +370,11 @@ export default function ChargingPage() {
                 className="m-0 font-sans"
                 style={{ fontSize: 26, marginTop: 10 }}
               >
-                {atCap
-                  ? `The longest one charge can run — ${spend} ${spend === 1 ? "credit" : "credits"}`
-                  : `${spend} ${spend === 1 ? "credit" : "credits"} of your balance`}
+                {balance !== null && balance < spend
+                  ? "Recycle a bottle first — you have no credits yet"
+                  : atCap
+                    ? `The longest one charge can run — ${spend} ${spend === 1 ? "credit" : "credits"}`
+                    : `${spend} ${spend === 1 ? "credit" : "credits"} of your balance`}
               </p>
             </div>
 
@@ -378,8 +392,9 @@ export default function ChargingPage() {
 
           {/* The slots, live (SlotRail's inline variant: each tile also says
               how long a busy one has been running and which frees up first) */}
+          {/* No aria-label here: SlotRail renders its own "Charging slots"
+              section, and two nested landmarks of the same name is noise. */}
           <motion.section
-            aria-label="Charging slots"
             className="pointer-events-auto absolute"
             style={{ left: 60, top: 1010, width: 960 }}
             transition={t(0.18)}
@@ -399,45 +414,50 @@ export default function ChargingPage() {
           {/* The two things people ask at the slots, before they ask them:
               what may be plugged in (the load policy, enforced in
               loadMeteringService) and whether charging survives the visit
-              ending — it does; the port runs on its own timer. */}
-          <motion.aside
-            className="absolute flex items-center rounded-[36px] bg-ec-panel inset-ring-4 inset-ring-ec-step-ring"
-            style={{
-              left: 60,
-              top: 1404,
-              width: 960,
-              padding: "26px 34px",
-              gap: 26,
-            }}
-            transition={t(0.18)}
-            variants={rise}
-          >
-            <span
-              aria-hidden
-              className="flex shrink-0 items-center justify-center rounded-full bg-ec-step text-ec-icon-charge"
-              style={{ width: 96, height: 96 }}
-            >
-              <IconPlugConnected size={54} stroke={2.2} />
-            </span>
-            <span
-              className="min-w-0 font-sans text-ec-ink"
-              style={{ fontSize: 26 }}
+              ending — it does; the port runs on its own timer.
+              Hidden while a refusal banner is up: that banner says the same
+              rule about a specific slot, and the two together left 17 px
+              between the rail and this panel. */}
+          {!rejection && (
+            <motion.aside
+              className="absolute flex items-center rounded-[36px] bg-ec-panel inset-ring-4 inset-ring-ec-step-ring"
+              style={{
+                left: 60,
+                top: 1404,
+                width: 960,
+                padding: "26px 34px",
+                gap: 26,
+              }}
+              transition={t(0.18)}
+              variants={rise}
             >
               <span
-                className="block font-label text-ec-text"
-                style={{ fontSize: 30, fontWeight: 600 }}
+                aria-hidden
+                className="flex shrink-0 items-center justify-center rounded-full bg-ec-step text-ec-icon-charge"
+                style={{ width: 96, height: 96 }}
               >
-                Phones, power banks and laptops only
+                <IconPlugConnected size={54} stroke={2.2} />
               </span>
               <span
-                className="block"
-                style={{ marginTop: 8, lineHeight: 1.35 }}
+                className="min-w-0 font-sans text-ec-ink"
+                style={{ fontSize: 26 }}
               >
-                Your phone keeps charging after you tap Done — the slot runs on
-                its own timer.
+                <span
+                  className="block font-label text-ec-text"
+                  style={{ fontSize: 30, fontWeight: 600 }}
+                >
+                  Phones, power banks and laptops only
+                </span>
+                <span
+                  className="block"
+                  style={{ marginTop: 8, lineHeight: 1.35 }}
+                >
+                  Your phone keeps charging after you tap Done — the slot runs
+                  on its own timer.
+                </span>
               </span>
-            </span>
-          </motion.aside>
+            </motion.aside>
+          )}
 
           {/* The deck's persistent bar, in our tokens */}
           <motion.div
@@ -477,6 +497,8 @@ export default function ChargingPage() {
                   </span>{" "}
                   min
                 </>
+              ) : ports.length === 0 ? (
+                "Waiting for the machine to report its slots…"
               ) : availablePorts.length === 0 ? (
                 `Every slot is busy — one frees up ${waitText(soonestFreeSeconds)}`
               ) : (
@@ -486,7 +508,9 @@ export default function ChargingPage() {
 
             <button
               className="flex shrink-0 items-center justify-center rounded-full bg-ec-cta font-label text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed disabled:bg-ec-step disabled:text-ec-muted"
-              disabled={!selected || busy || balance === null}
+              disabled={
+                !selected || busy || balance === null || balance < spend
+              }
               style={{ height: 96, padding: "0 40px", gap: 14, fontSize: 32 }}
               type="button"
               onClick={() => void confirm()}

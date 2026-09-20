@@ -219,7 +219,9 @@ export function OutcomeScreen({
             className="pointer-events-auto absolute flex items-center justify-center rounded-full bg-ec-cta font-label text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed"
             style={{
               left: 250,
-              top: 1560,
+              // 1560 left ~300 px of empty cream under a two-line
+              // sentence; the block sits closer to what it answers now.
+              top: 1450,
               width: 580,
               height: 104,
               gap: 16,
@@ -243,7 +245,7 @@ export function OutcomeScreen({
               className="pointer-events-auto absolute rounded-full font-label text-ec-muted underline decoration-2 underline-offset-8 outline-none focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:text-ec-text"
               style={{
                 left: 290,
-                top: 1684,
+                top: 1574,
                 width: 500,
                 height: 72,
                 fontSize: 30,
@@ -263,7 +265,7 @@ export function OutcomeScreen({
 
           <motion.p
             className="absolute inset-x-0 m-0 flex items-center justify-center font-sans text-ec-muted"
-            style={{ top: secondary ? 1790 : 1712, gap: 14, fontSize: 28 }}
+            style={{ top: secondary ? 1680 : 1602, gap: 14, fontSize: 28 }}
             transition={t(0.18)}
             variants={rise}
           >

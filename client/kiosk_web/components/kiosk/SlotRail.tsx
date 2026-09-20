@@ -203,10 +203,9 @@ export function SlotRail({
                     Slot {p.port}
                   </span>
                   {portTypes?.[p.port] && (
-                    <span
-                      className="font-sans opacity-80"
-                      style={{ fontSize: 18 }}
-                    >
+                    // Full opacity: at 80% this 18px label was 3.96:1 on the
+                    // free tile, under the 4.5:1 minimum (6.09:1 without it).
+                    <span className="font-sans" style={{ fontSize: 18 }}>
                       {portTypes[p.port]}
                     </span>
                   )}

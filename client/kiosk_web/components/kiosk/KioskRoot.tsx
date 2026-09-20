@@ -229,6 +229,10 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             initial={{ opacity: 0 }}
+            // A flex COLUMN: KioskStage sizes itself with flex-1, so in a
+            // plain block this overlay collapsed to 0 height and clipped the
+            // whole attract loop away — the video played, unseen.
+            className="flex flex-col"
             style={{ position: "fixed", inset: 0, zIndex: 50 }}
             transition={{ duration: 0.3 }}
           >

@@ -27,7 +27,14 @@ async (page) => {
     }
     if (u.includes('/users/me/credits')) return j({ credit_balance: S.credits ?? 7 });
     if (u.includes('/kiosk/tariff')) return j({ tiers: [], minutes_per_credit: 5, max_charging_seconds: S.maxSeconds ?? 3600 });
-    if (u.includes('/events')) { await page.waitForTimeout(seq === 0 ? 50 : 900); seq += 1; return j({ seq, events: [frame()] }); }
+    if (u.includes('/events')) {
+      await page.waitForTimeout(seq === 0 ? 50 : 900); seq += 1;
+      const events = [frame()];
+      // >= 2, not === 2: the PREVIOUS page's in-flight long-poll resolves
+      // during the navigation and would otherwise eat the one event.
+      if (S.refused && seq >= 2) events.push({ type: 'unsupportedLoad', port: 3, watts: 940, maxWatts: 100, refundedCredits: 2, message: 'That looks like an appliance, not a phone.' });
+      return j({ seq, events });
+    }
     if (u.includes('/ports')) return j({ ports: frame().ports });
     return j({});
   });
@@ -94,6 +101,33 @@ async (page) => {
   R.busy = await page.evaluate(() => document.querySelector('main h2')?.textContent);
   R.confirmDisabled = await page.getByRole('button', { name: /Start charging/ }).isDisabled();
   await shot('charging-all-busy');
+  // A11: a device was refused mid-visit - the banner rides above the rail
+  await run({ refused: true });
+  await page.waitForTimeout(2200);
+  R.a11 = await page.evaluate(() => {
+    const rail = document.querySelector('section[aria-label="Charging slots"]');
+    const panel = document.querySelector('aside');
+    return {
+      banner: document.body.innerText.includes('switched off'),
+      railBottom: Math.round(rail.getBoundingClientRect().bottom),
+      panelTop: Math.round(panel.getBoundingClientRect().top),
+    };
+  });
+  await shot('charging-A11-refused-device');
+  // No port data at all (a failed fetch): the bar must not claim "all busy"
+  await run({ ports: [] });
+  R.noData = await page.evaluate(() => {
+    const bar = [...document.querySelectorAll('main > div')].pop();
+    return bar ? bar.innerText.replace(/\s+/g, ' ') : null;
+  });
+  await shot('charging-no-port-data');
+  // No credits: the button stays off and the card says why
+  await run({ credits: 0 }); await pick(1);
+  R.noCredits = await page.evaluate(() => ({
+    disabled: document.querySelector('main + div, main')?.innerText.includes('Recycle a bottle first'),
+    startDisabled: [...document.querySelectorAll('button')].find((b) => b.innerText.includes('Start charging'))?.disabled,
+  }));
+  await shot('charging-no-credits');
   // The easter egg layout
   await run({}, '/session/charging?mascot=male'); await shot('charging-easter-egg');
 

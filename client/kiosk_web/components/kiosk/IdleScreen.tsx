@@ -1,345 +1,327 @@
 "use client";
-
 import type { Messages } from "@/lib/i18n/messages/en";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import Image from "next/image";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  IconBolt,
+  IconBottle,
+  IconClock,
+  IconDroplet,
+  IconFish,
+  IconHandClick,
+  IconLeaf,
+  IconRecycle,
+  IconTrash,
+  IconUsers,
+  IconWorld,
+} from "@tabler/icons-react";
 
-import { FallingLeaves } from "./FallingLeaves";
-import { LanguageSwitcher } from "./LanguageSwitcher";
+import { KioskStage } from "./KioskStage";
 
 import { useI18n } from "@/lib/i18n";
+import placement from "@/lib/brand/mascot-placement.json";
+import { useMascot } from "@/lib/mascot";
+import { readSound } from "@/lib/sound";
+
+/**
+ * The attract loop (brief 16 §3.5 V2), shown after HOME_IDLE_MS on `/start`.
+ *
+ * One cycle: **the welcome video, then 4-6 silent pages**, the count rolled
+ * fresh each time so a person waiting nearby does not see the same rhythm
+ * twice. Then the video again. A touch anywhere leaves at once - that is the
+ * whole interaction, and it is why the only words on screen are the hint.
+ *
+ * The video (`brand/tools/idle_video.py`, copied into public/ by
+ * scripts/sync-brand-video.mjs) is pinned FLUSH RIGHT: Buer's fingertips
+ * leave the source frame on the right in the first and last ~30 frames
+ * (`rightEdgeFlush` in its json), so centring it would show a cut hand.
+ *
+ * Sound follows the machine's own setting (/diag, lib/sound.ts) and the
+ * machine ships muted. Autoplay WITH sound is refused by the browser until
+ * someone has interacted with the page, so the video starts muted and unmutes
+ * only if the play call is accepted - a rejected promise would otherwise
+ * leave a silent, frozen first frame, which is worse than a silent video.
+ *
+ * Replaces the 2026-08-11 fact carousel: twelve emoji over twelve hard-coded
+ * gradients, none of them from the palette (B2, B9). The words are kept -
+ * they are the i18n catalog's, and they are good.
+ */
 
 type FactId = keyof Messages["idle"]["facts"];
 
-interface Fact {
-  icon: string;
-  /** Key into the i18n catalog - the words live there, not here. */
-  id: FactId;
-  from: string;
-  to: string;
-  accent: string;
+/** The catalog's twelve, each with a Tabler icon (B9: one icon set). */
+const FACTS: { id: FactId; Icon: typeof IconLeaf }[] = [
+  { id: "years450", Icon: IconClock },
+  { id: "tons8m", Icon: IconDroplet },
+  { id: "only9", Icon: IconRecycle },
+  { id: "freeCharging", Icon: IconBolt },
+  { id: "pieces163m", Icon: IconWorld },
+  { id: "sortRight", Icon: IconTrash },
+  { id: "energy88", Icon: IconLeaf },
+  { id: "marineLife", Icon: IconFish },
+  { id: "segregate", Icon: IconRecycle },
+  { id: "chargers4", Icon: IconBolt },
+  { id: "startSmall", Icon: IconBottle },
+  { id: "together", Icon: IconUsers },
+];
+
+/** How long one silent page holds. Long enough to read twice, unhurried. */
+const PAGE_MS = 6_000;
+const MIN_PAGES = 4;
+const MAX_PAGES = 6;
+/** Falls back to this if the video never reports its duration. */
+const VIDEO_FALLBACK_MS = 11_000;
+/** The mascot on a silent page: small, bottom-right, cut off the screen edge. */
+const MASCOT_SCALE = 0.34;
+
+/** A fresh shuffle each cycle, so the same four facts never repeat in order. */
+function pick(count: number): typeof FACTS {
+  const pool = [...FACTS];
+
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+
+  return pool.slice(0, count);
 }
 
-/* Real fix, 2026-08-11: every fact used to cycle through an unrelated hue
-   (blue, red, purple, amber...) — meaning a passerby glancing at the kiosk
-   at a random moment would just as likely see red or blue as green,
-   directly contradicting docs/planning/02-design-mandate.md SS4.5's
-   explicit "Green + White is the base... the identity a person should
-   recognize the kiosk by from across a room" rule. This wasn't about
-   darkness (the deck's own screens use solid dark-forest-green full-bleed
-   heroes) — it was the color *variety*. All 12 facts now stay within the
-   eco-green family; volt-amber and bloom-violet still appear as real,
-   deliberate accents (the "Free Charging" and "Sort It Right" facts) per
-   SS2, not as a whole competing hue. */
-const FACTS: Fact[] = [
-  {
-    icon: "🍶",
-    id: "years450",
-    from: "#0A2E0F",
-    to: "#1B5E20",
-    accent: "#4ADE80",
-  },
-  {
-    icon: "🌊",
-    id: "tons8m",
-    from: "#0A2E2B",
-    to: "#0D5C56",
-    accent: "#5EEAD4",
-  },
-  {
-    icon: "♻️",
-    id: "only9",
-    from: "#051A08",
-    to: "#166534",
-    accent: "#86EFAC",
-  },
-  {
-    icon: "⚡",
-    id: "freeCharging",
-    from: "#14330E",
-    to: "#3F6212",
-    accent: "#FCD34D",
-  },
-  {
-    icon: "🌍",
-    id: "pieces163m",
-    from: "#0A2E0F",
-    to: "#14532D",
-    accent: "#BEF264",
-  },
-  {
-    icon: "💡",
-    id: "sortRight",
-    from: "#132E1C",
-    to: "#1B5E20",
-    accent: "#C4B5FD",
-  },
-  {
-    icon: "🏭",
-    id: "energy88",
-    from: "#0A2E2B",
-    to: "#0F766E",
-    accent: "#5EEAD4",
-  },
-  {
-    icon: "🐠",
-    id: "marineLife",
-    from: "#0A2E2B",
-    to: "#166534",
-    accent: "#6EE7B7",
-  },
-  {
-    icon: "🗑️",
-    id: "segregate",
-    from: "#1B5E20",
-    to: "#3F6212",
-    accent: "#FDE68A",
-  },
-  {
-    icon: "🔋",
-    id: "chargers4",
-    from: "#051A08",
-    to: "#14532D",
-    accent: "#4ADE80",
-  },
-  {
-    icon: "🌱",
-    id: "startSmall",
-    from: "#0A2E0F",
-    to: "#1A5C16",
-    accent: "#86EFAC",
-  },
-  {
-    icon: "🤝",
-    id: "together",
-    from: "#142B0A",
-    to: "#2E6B14",
-    accent: "#BEF264",
-  },
-];
-
-const TRANSITIONS = [
-  "idle-slide-left",
-  "idle-slide-up",
-  "idle-fade",
-  "idle-zoom",
-  "idle-flip",
-];
-
 export function IdleScreen({ onDismiss }: { onDismiss: () => void }) {
-  const [index, setIndex] = useState(0);
-  const [transition, setTransition] = useState("idle-fade");
-  const [key, setKey] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const { m } = useI18n();
+  const mascot = useMascot();
+  const reduce = useReducedMotion();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [phase, setPhase] = useState<"video" | "facts">("video");
+  const [page, setPage] = useState(0);
+  const [cycle, setCycle] = useState(0);
 
-  const advance = useCallback(() => {
-    const next = TRANSITIONS[Math.floor(Math.random() * TRANSITIONS.length)];
+  // Rolled once per cycle: how many silent pages this time round.
+  const pages = useMemo(
+    () =>
+      pick(MIN_PAGES + Math.floor(Math.random() * (MAX_PAGES - MIN_PAGES + 1))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cycle],
+  );
 
-    setTransition(next);
-    setIndex((prev) => (prev + 1) % FACTS.length);
-    setKey((prev) => prev + 1);
+  const toFacts = useCallback(() => {
+    setPage(0);
+    setPhase("facts");
   }, []);
 
+  // The video: start muted (autoplay rule), unmute only once it is playing
+  // and only if this kiosk has sound turned on.
   useEffect(() => {
-    timerRef.current = setInterval(advance, 3000);
+    if (phase !== "video") return;
+    const v = videoRef.current;
+
+    if (!v) return;
+    let cancelled = false;
+    const guard = setTimeout(toFacts, VIDEO_FALLBACK_MS);
+
+    v.currentTime = 0;
+    v.muted = true;
+    v.play()
+      .then(() => {
+        if (cancelled) return;
+        const sound = readSound();
+
+        if (!sound.muted) {
+          v.volume = sound.volume;
+          v.muted = false;
+        }
+        if (Number.isFinite(v.duration) && v.duration > 0) {
+          clearTimeout(guard);
+          setTimeout(toFacts, v.duration * 1000 + 200);
+        }
+      })
+      .catch(() => {
+        // Autoplay refused, or the file is missing: go straight to the pages
+        // rather than hold a frozen frame.
+        if (!cancelled) toFacts();
+      });
 
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      cancelled = true;
+      clearTimeout(guard);
+      v.pause();
     };
-  }, [advance]);
+  }, [phase, cycle, toFacts]);
 
-  const fact = FACTS[index];
-  const { m } = useI18n();
-  const words = m.idle.facts[fact.id];
+  // The silent pages, then back to the video for a fresh cycle.
+  useEffect(() => {
+    if (phase !== "facts") return;
+    const id = setTimeout(() => {
+      if (page + 1 < pages.length) {
+        setPage((p) => p + 1);
+      } else {
+        setCycle((c) => c + 1);
+        setPhase("video");
+      }
+    }, PAGE_MS);
+
+    return () => clearTimeout(id);
+  }, [phase, page, pages.length]);
+
+  const fact = pages[Math.min(page, pages.length - 1)];
+  const words = fact ? m.idle.facts[fact.id] : null;
+  const Icon = fact?.Icon ?? IconLeaf;
+  const who = mascot ?? "buer";
+  const box = who === "buer" ? placement.default : placement.easterEgg;
 
   return (
-    <div
-      role="button"
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 50,
-        cursor: "pointer",
-        background: `linear-gradient(155deg, ${fact.from}, ${fact.to})`,
-        transition: "background 0.8s ease",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "32px 28px",
-      }}
-      tabIndex={0}
-      onClick={onDismiss}
-      onKeyDown={(e) => e.key === "Enter" && advance()}
-    >
-      {/* dot grid overlay */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          opacity: 0.04,
-          backgroundImage:
-            "radial-gradient(circle, white 1px, transparent 1px)",
-          backgroundSize: "28px 28px",
-          pointerEvents: "none",
-        }}
-      />
-
-      <FallingLeaves />
-
-      {/*
-       * Mascot — a welcoming presence on the attract screen, per
-       * docs/planning/02-design-mandate.md SS4.6 ("the idle/attract loop —
-       * a natural home for character personality"). Anchored bottom-right,
-       * partially off-frame, so it reads as a companion peeking in rather
-       * than competing with the rotating fact card for attention. Credit:
-       * public/mascot/CREDITS.md.
-       */}
-      <div
-        aria-hidden
-        className="float-anim"
-        style={{
-          position: "absolute",
-          bottom: -20,
-          right: -30,
-          width: "58vmin",
-          maxWidth: 420,
-          opacity: 0.92,
-          pointerEvents: "none",
-          filter: "drop-shadow(0 12px 28px rgba(0,0,0,0.35))",
-        }}
+    <KioskStage className="bg-ec-ground">
+      {/* One target: the whole screen. Any touch leaves (V2). */}
+      <button
+        aria-label={m.idle.tap}
+        className="absolute inset-0 cursor-pointer appearance-none border-0 bg-transparent p-0 text-left outline-none"
+        type="button"
+        onClick={onDismiss}
       >
-        <Image
-          alt=""
-          height={1000}
-          src="/mascot/attract-hero.png"
-          style={{ width: "100%", height: "auto" }}
-          width={936}
-        />
-      </div>
+        <AnimatePresence mode="wait">
+          {phase === "video" ? (
+            <motion.div
+              key="video"
+              animate={{ opacity: 1 }}
+              className="absolute inset-0"
+              exit={{ opacity: 0 }}
+              initial={{ opacity: 0 }}
+              transition={{ duration: reduce ? 0 : 0.4 }}
+            >
+              {/* The video is 1080x1920, the stage's own size, so it fills it.
+                  Sized explicitly rather than `w-auto`: before the metadata
+                  loads an auto width is 0, and the element measures as hidden.
+                  If it is ever cropped, it crops from the LEFT - her
+                  fingertips leave the frame on the right (rightEdgeFlush). */}
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                className="absolute inset-0 h-full w-full"
+                poster="/brand/video/idle-welcome-poster.webp"
+                preload="auto"
+                style={{ objectFit: "cover", objectPosition: "right bottom" }}
+              >
+                <source
+                  src="/brand/video/idle-welcome.webm"
+                  type="video/webm"
+                />
+                <source src="/brand/video/idle-welcome.mp4" type="video/mp4" />
+              </video>
+            </motion.div>
+          ) : (
+            <motion.div
+              key={`fact-${cycle}-${page}`}
+              animate={{ opacity: 1, y: 0 }}
+              className="absolute inset-0"
+              exit={{ opacity: 0, y: reduce ? 0 : -24 }}
+              initial={{ opacity: 0, y: reduce ? 0 : 24 }}
+              transition={{ duration: reduce ? 0 : 0.5 }}
+            >
+              <img
+                alt=""
+                aria-hidden
+                className="pointer-events-none absolute select-none"
+                src="/brand/ecocharge-logo.svg"
+                style={{ left: 60, top: 60, width: 300, height: 88 }}
+              />
 
-      {/* EcoCharge brand */}
-      <div
-        style={{
-          position: "absolute",
-          top: 32,
-          left: 28,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-        }}
-      >
-        <span style={{ fontSize: 18 }}>🌿</span>
-        <span
+              <div
+                className="absolute flex flex-col items-center text-center"
+                style={{ left: 120, right: 120, top: 520 }}
+              >
+                <span
+                  aria-hidden
+                  className="flex items-center justify-center rounded-full bg-ec-cta text-ec-on-cta"
+                  style={{ width: 240, height: 240 }}
+                >
+                  <Icon size={132} stroke={1.8} />
+                </span>
+                <p
+                  className="m-0 font-welcome text-ec-heading"
+                  style={{
+                    fontSize: 132,
+                    fontWeight: 800,
+                    lineHeight: 1,
+                    marginTop: 64,
+                  }}
+                >
+                  {words?.title}
+                </p>
+                <p
+                  className="m-0 font-sans text-ec-ink"
+                  style={{
+                    fontSize: 46,
+                    lineHeight: 1.35,
+                    marginTop: 40,
+                    maxWidth: 800,
+                  }}
+                >
+                  {words?.message}
+                </p>
+              </div>
+
+              {/* The mascot belongs on every screen she fits on (R7). No
+                  sheet here to hide her waist cut, so she stands ON the
+                  bottom edge and the cut runs off the screen. */}
+              {mascot && (
+                <img
+                  alt=""
+                  aria-hidden
+                  className="mascot-bob pointer-events-none absolute select-none"
+                  src={`/brand/${who === "buer" ? "mascot-default.webp" : "mascot-easter-egg.webp"}`}
+                  style={{
+                    right: 0,
+                    bottom: 0,
+                    width: box.w * MASCOT_SCALE,
+                    height: box.h * MASCOT_SCALE,
+                  }}
+                />
+              )}
+
+              {/* Which page of this cycle - and the only motion on a silent
+                  page, so it reads as "something is happening, wait". */}
+              <div
+                aria-hidden
+                className="absolute inset-x-0 flex items-center justify-center"
+                style={{ top: 1480, gap: 16 }}
+              >
+                {pages.map((f, i) => (
+                  <span
+                    key={f.id}
+                    className={`block rounded-full ${i === page ? "bg-ec-cta" : "bg-ec-step"}`}
+                    style={{
+                      width: i === page ? 56 : 20,
+                      height: 20,
+                      transition: reduce ? "none" : "width 300ms ease",
+                    }}
+                  />
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* The hint sits above both phases, always in the same place */}
+        <motion.p
+          animate={reduce ? undefined : { opacity: [0.55, 1, 0.55] }}
+          className="absolute m-0 flex items-center font-label text-ec-heading"
           style={{
-            color: "rgba(255,255,255,0.45)",
-            fontWeight: 700,
-            fontSize: 13,
-            letterSpacing: "0.05em",
+            left: 60,
+            // Clear of the mascot's column on a silent page.
+            right: 480,
+            bottom: 120,
+            gap: 20,
+            fontSize: 40,
+            fontWeight: 500,
           }}
+          transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
         >
-          EcoCharge
-        </span>
-      </div>
-
-      {/* progress dots */}
-      <div style={{ position: "absolute", top: 36, display: "flex", gap: 5 }}>
-        {FACTS.map((_, i) => (
-          <div
-            key={i}
-            style={{
-              width: i === index ? 22 : 5,
-              height: 5,
-              borderRadius: 3,
-              background: i === index ? fact.accent : "rgba(255,255,255,0.25)",
-              transition: "all 0.35s ease",
-            }}
-          />
-        ))}
-      </div>
-
-      {/* fact card */}
-      <div
-        key={key}
-        className={transition}
-        style={{
-          textAlign: "center",
-          maxWidth: 340,
-          position: "relative",
-          zIndex: 1,
-        }}
-      >
-        <div
-          className="float-anim"
-          style={{
-            fontSize: 88,
-            marginBottom: 28,
-            display: "inline-block",
-            filter: "drop-shadow(0 4px 16px rgba(0,0,0,0.4))",
-          }}
-        >
-          {fact.icon}
-        </div>
-
-        <h2
-          style={{
-            color: fact.accent,
-            fontSize: 38,
-            fontWeight: 800,
-            letterSpacing: "-0.02em",
-            marginBottom: 14,
-            lineHeight: 1.1,
-          }}
-        >
-          {words.title}
-        </h2>
-
-        <p
-          style={{
-            color: "rgba(255,255,255,0.82)",
-            fontSize: 18,
-            lineHeight: 1.55,
-            fontWeight: 400,
-            maxWidth: 300,
-            margin: "0 auto",
-          }}
-        >
-          {words.message}
-        </p>
-      </div>
-
-      {/* tap hint */}
-      <p
-        style={{
-          position: "absolute",
-          bottom: 36,
-          color: "rgba(255,255,255,0.35)",
-          fontSize: 12,
-          fontWeight: 500,
-          letterSpacing: "0.12em",
-          textTransform: "uppercase",
-          animation: "fade-in 1s ease both 1.2s",
-        }}
-      >
-        {m.idle.tap}
-      </p>
-
-      {/* Language picker. Renders nothing until a second language has been
-          reviewed by a native speaker - see the gate in lib/i18n. It stops
-          its own taps from reaching the "tap anywhere" handler above. */}
-      <div
-        style={{
-          position: "absolute",
-          bottom: 84,
-          left: 0,
-          right: 0,
-          display: "flex",
-          justifyContent: "center",
-        }}
-      >
-        <LanguageSwitcher onDark />
-      </div>
-    </div>
+          <IconHandClick aria-hidden size={52} stroke={2} />
+          {m.idle.tap}
+        </motion.p>
+      </button>
+    </KioskStage>
   );
 }
