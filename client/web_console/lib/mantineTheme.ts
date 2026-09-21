@@ -267,13 +267,13 @@ export const mantineTheme = createTheme({
     "var(--font-plex-sans), 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif",
   headings: {
     fontFamily:
-      "var(--font-space-grotesk), 'Space Grotesk', ui-sans-serif, system-ui, sans-serif",
+      "var(--font-barlow-condensed), 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif",
     fontWeight: "700",
     /* B2: at least four steps, ratio >= 1.25 (12 / 15 / 19 / 24 / 36) */
     sizes: {
-      h1: { fontSize: "2.25rem", lineHeight: "1.1" },
-      h2: { fontSize: "1.5rem", lineHeight: "1.2" },
-      h3: { fontSize: "1.1875rem", lineHeight: "1.3" },
+      h1: { fontSize: "2.65rem", lineHeight: "1.1" },
+      h2: { fontSize: "1.75rem", lineHeight: "1.2" },
+      h3: { fontSize: "1.4rem", lineHeight: "1.3" },
       h4: { fontSize: "0.9375rem", lineHeight: "1.4" },
     },
   },

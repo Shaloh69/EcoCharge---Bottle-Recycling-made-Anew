@@ -38,7 +38,8 @@
 .title {
   margin: 0;
   font-family: var(--font-heading);
-  font-size: 2.25rem;
+  font-size: calc(2.25rem * var(--ec-heading-scale));
+  letter-spacing: 0.01em;
   font-weight: 700;
   line-height: 1.1;
   color: var(--ec-heading);
@@ -71,7 +72,7 @@
   }
 
   .title {
-    font-size: 1.875rem;
+    font-size: calc(1.875rem * var(--ec-heading-scale));
   }
 
   .body {

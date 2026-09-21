@@ -144,9 +144,11 @@ async (page) => {
   await page.goto(BASE + '/dashboard/kiosks?mascot=default&status=offline&sort=name', { waitUntil: 'load' }); await page.waitForTimeout(1500);
   R.urlRestored = { cards: (await measure()).cards, order: (await measure()).order, radios: await page.evaluate(() => [...document.querySelectorAll('[role=radiogroup]')].map((g) => g.querySelector('input:checked')?.value)), sortShown: await page.getByRole('textbox', { name: 'Sort kiosks' }).inputValue() };
   // Back from a kiosk must return to the SAME view (kiosk 3 is offline, so the card is on screen)
-  await page.locator('a[href="/dashboard/kiosks/3"]').first().click(); await page.waitForTimeout(1500);
+  // wait on the URL, not a timer: the first visit to /kiosks/[id] compiles cold in `next dev`
+  await page.locator('a[href="/dashboard/kiosks/3"]').first().click();
+  await page.waitForURL('**/dashboard/kiosks/3', { timeout: 90000 }); await page.waitForTimeout(800);
   R.opened = page.url().replace(BASE, '');
-  await page.goBack(); await page.waitForTimeout(1800);
+  await page.goBack(); await page.waitForURL('**/dashboard/kiosks?**', { timeout: 30000 }); await page.waitForTimeout(1500);
   const back = await measure();
   R.afterBack = { url: back.url, cards: back.cards, order: back.order };
 

@@ -25,7 +25,8 @@
 .headline {
   margin: 0;
   font-family: var(--font-heading);
-  font-size: 1.5rem;
+  font-size: calc(1.5rem * var(--ec-heading-scale));
+  letter-spacing: 0.01em;
   font-weight: 700;
   line-height: 1.2;
   color: var(--ec-heading);
@@ -155,7 +156,8 @@
   margin: 0;
   overflow: hidden;
   font-family: var(--font-heading);
-  font-size: 1.1875rem;
+  font-size: calc(1.1875rem * var(--ec-heading-scale));
+  letter-spacing: 0.01em;
   font-weight: 700;
   line-height: 1.25;
   color: var(--ec-heading);
@@ -292,6 +294,6 @@
   }
 
   .headline {
-    font-size: 1.25rem;
+    font-size: calc(1.25rem * var(--ec-heading-scale));
   }
 }

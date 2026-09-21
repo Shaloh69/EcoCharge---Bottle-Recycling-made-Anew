@@ -1,7 +1,7 @@
 import s from "./page-header.module.css";
 
 /**
- * Every admin page opens with this: the title (Space Grotesk, the largest type
+ * Every admin page opens with this: the title (Barlow Condensed, the largest type
  * on the screen), one warm line under it, the page's actions on the right (the
  * shape shadcn-admin's page header has), and the image's organic blob bleeding
  * off the panel's top-left corner - B3's "a blob, once per screen, and big".

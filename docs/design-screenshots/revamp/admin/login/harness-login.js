@@ -38,6 +38,10 @@ async (page) => {
     await setScheme(scheme);
     await page.reload({ waitUntil: 'networkidle' });
     await page.addStyleTag({ content: 'nextjs-portal{display:none!important}' });
+    // React must have attached to the form before anything is typed or clicked: after a
+    // cold `next dev` start the bundle can take seconds, and a click before that submits
+    // the form natively (a page reload, no error alert).
+    await page.waitForFunction(() => { const f = document.querySelector('form'); return !!f && Object.keys(f).some((k) => k.startsWith('__reactProps')); }, null, { timeout: 60000 });
     await page.waitForTimeout(900);
     const g = await page.evaluate(() => ({ w: innerWidth, dpr: Math.round(devicePixelRatio * 100) / 100 }));
     if (g.w !== w || g.dpr !== 1) throw new Error('zoom guard failed ' + JSON.stringify(g));
