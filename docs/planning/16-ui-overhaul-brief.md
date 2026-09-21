@@ -115,6 +115,8 @@ narrower). Then checked by eye, rendered under the crop.
 | CTA label, step labels | **Outfit 500** (labels may want 600) | width 1.000, IoU 0.51–0.54; near-identical by eye |
 | Handwritten callout | **Traced from the image** — `brand/kiosk/callout.svg`, `callout-easter-egg.svg` | 21 hand fonts, with and without slant: best Delius + 0.12 slant at IoU 0.46. Not close, so traced per the rule below |
 
+**Headings on the ADMIN console — decided by the user 2026-09-22: Barlow Condensed 600/700**, replacing the mandate's Space Grotesk (`02-design-mandate.md` §3). One face now heads the kiosk and the console; the app and the website take it when their turn comes. Barlow Condensed is narrow: at the sizes Space Grotesk was set to it reads about a fifth smaller, so every admin heading rule multiplies its size by `--ec-heading-scale` (1.18, `client/web_console/styles/globals.css`) and adds 0.01em tracking. Do not set a heading size in plain `rem` on the admin.
+
 The candidate lists that were measured:
 
 Identified by eye as *styles*; the family must be proven, not guessed. For each
@@ -332,6 +334,10 @@ mascot still exists only in his one waist-cut image.
   that runs offline. Same clips, same events, same loudness as V3. The suit
   mascot has no video, so on the idle page his easter-egg variant is his still
   cut-out with gentle motion (bottom edge hidden, §3.2), voiced by these lines.
+  **He is named Bryle Pactoress, and his idle line is "I am Bryle Pactoress, yessir!"**
+  (user, 2026-09-22). On the idle screen that line REPLACES Buer's video for the cycle
+  he is rolled into: on screen in large type (the machine ships muted) and spoken if
+  sound is on. Buer's video never plays under him.
 
 ## 4. Theming (R13)
 

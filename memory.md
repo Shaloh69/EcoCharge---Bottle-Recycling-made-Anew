@@ -6,6 +6,21 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-22 (latest, session 5b) — Barlow Condensed for admin headings; the suit mascot is named and has a line; a reference for the kiosk detail page
+
+**The user decided two things:** admin headings are **Barlow Condensed** ("Barlow"), and the suit mascot is **Bryle Pactoress** with the idle line **"I am Bryle Pactoress, yessir!"**. Both are recorded in brief 16, the mandate and REFERENCES.md.
+
+**What the code and the docs did not say:**
+- **A condensed face is not a drop-in for a grotesque.** At Space Grotesk's sizes Barlow Condensed looked pinched and light. One token (`--ec-heading-scale` 1.18) now multiplies every heading size; two sizes inside media queries had bypassed the scale and only showed up by reading the CSS for every `font-size`, not by looking at the desktop shot.
+- **The kiosk idle screen played BUER's video whatever the mascot roll was.** The 1-in-100 suit mascot appeared only on the silent pages, under a video of the wrong character. The intro phase replaces the video for him now, and his line is on screen as text because the machine ships muted.
+- **Chatterbox with `language_id="ar"` mangles the OPENING of a line whose name it has never seen** ("And Brad Pacturus", "Embraerle Pactores", even Spanish). 14 takes, 2 passed. A whole-line word match cannot judge an invented name, so the picker judges `intro` on its fixed words ("I am" ... "yes sir") and says plainly that the name is for a person to judge. It heard the kept take as "Brayla Pactores", not "Bryle Pactoress". Do not loosen the check to make a take pass: report it.
+- **Free memory decided whether the model could run at all.** 1.9 GB free was not enough; stopping MY dev server and the Playwright browser gave 4.6 GB. Don't kill the user's Chrome.
+- **A harness that fires a click before React hydrates submits the form natively** (a page reload, no error alert) and looks like a product bug. It was not: the inputs have no `name`, so nothing leaks into the URL. Wait for `__reactProps` on the form, and wait on URLs, not timers (a cold `next dev` compile of a route took longer than my fixed 1.5 s and made the Back test fail for the wrong reason).
+- **Uptime Kuma's live demo (MIT) is usable as a reference:** `demo.kuma.pet/start-demo` is a fresh install wizard inside an iframe with a 10-minute clock. SQLite, a throwaway admin, one HTTP monitor, then capture through `page.frameLocator('iframe')`; the theme radio lives under Settings > Appearance and the SPA can be driven with `history.pushState` + a `popstate` event when a link is hidden at desktop width.
+- **The old kiosk detail page controls real hardware** (port relays, conveyor, approve/reject bottle). Testing it must mock the command endpoint and only LOOK at real data: never click a control against the live kiosk.
+
+**Left open, deliberately:** the user must listen to `brand/audio/intro-male.webm` and the candidates in `brand/audio/_candidates/` (local, git-ignored) before V4 is [x]; the kiosk detail page (`/dashboard/kiosks/[id]`) is next and NOT started in code, only its reference is captured; nothing is deployed.
+
 ## 2026-09-22 (latest, session 5) — UI redo: admin page 3, `/dashboard/kiosks`; real data now works and found its own bugs
 
 **Done:** `/dashboard/kiosks` (evidence and full findings on the checklist item). The temporary admin account exists (user id 9) and real data reaches a dev page through a Playwright route on the API host that adds the CORS headers; **delete the account and the two files in `C:\Users\Shaloh\` when the admin redo is finished.**

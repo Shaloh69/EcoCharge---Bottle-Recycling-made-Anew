@@ -136,7 +136,7 @@ Dense, monitoring-first, **dark-mode-first**. The console's actual job is watchi
 
 - **Background ramp (dark):** `#0A0F0D` app bg → `#111816` panel → `#1A2420` raised. Light mode exists but dark is default and the design target.
 - **Text:** `#E7F0EB` primary, `#8FA69B` secondary, `#5C7268` muted.
-- **Typography:** Space Grotesk (headings/nav), IBM Plex Sans (body), **IBM Plex Mono for every telemetry number** — voltage, current, watts, bin %, credits, countdowns.
+- **Typography:** ~~Space Grotesk~~ **Barlow Condensed (headings/nav; the user's decision, 2026-09-22, see brief 16 §2.4)**, IBM Plex Sans (body), **IBM Plex Mono for every telemetry number** — voltage, current, watts, bin %, credits, countdowns.
 - **Density:** compact tables (36px rows), 12–13px table text. StatsCards only for the overview aggregates, not a card-per-metric sprawl.
 - **Status colors drive everything:** kiosk online/offline badges, bin gauge (green < 80%, amber 80–94%, red ≥ 95% — thresholds match the server's real alert logic in `docs/planning/09-system-analysis.md` §8's `/alerts` endpoint exactly, don't invent separate UI thresholds), port active/idle/error, ML-review confidence flags (amber < 0.70, matching the server's real default threshold), command PENDING (amber) / ACKED (green) / FAILED/EXPIRED (red).
 - **Live data:** SSE-driven values get a 150ms background pulse (`volt-amber-400` at 15% opacity) on change. Skeletons on dashboard + analytics while SSE/queries connect.
