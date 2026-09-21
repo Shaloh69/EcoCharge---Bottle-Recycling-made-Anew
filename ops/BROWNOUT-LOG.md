@@ -29,6 +29,73 @@ Newest first. Keep each field factual and say how each claim was verified.
 
 ---
 
+## 2026-09-21 04:32 — the HOST stayed up; every tunnel died at once and nothing restarted them; fourteenth tunnel rotation
+
+- **Detected by:** the UI session on 2026-09-22 00:2x, before a deploy: every
+  tunnel hostname `curl` → `000`, and `nslookup … 1.1.1.1` → **Non-existent
+  domain** for all five. Local internet was fine (`cloudflare.com` 200).
+- **Not a brownout, and not the host.** `tailscale status` showed
+  `desktop-gklhcri` **active**; SSH by its tailnet IP worked (by name it timed
+  out — use `transfer@100.122.239.125`); `LastBootUpTime` **2026-09-18 04:32**, so
+  no reboot; ports 30010-30014 all listening.
+- **What happened:** all five `D:\EcoCharge\logs\cloudflared\*-err.log` end at
+  the **same second**, `2026-09-20T20:32:58Z` (04:32:58 local): `ERR no more
+  connections active and exiting` → `Tunnel server stopped`. Five independent
+  tunnels dying in one second is a network drop at the host, not five faults.
+  cloudflared **exits** when it loses its edge connections, and the
+  `EcoChargeTunnel*` tasks do not loop like the services' `.bat` wrappers do —
+  all five read `Ready` (not running) until this recovery started them. The
+  health watchdog probes **ports**, and every port was fine, so nothing noticed.
+- **Down for:** the whole public side — website, admin console, the phone app,
+  and the kiosk's tunnel origin — **~44 hours** (2026-09-21 04:32 → 2026-09-22
+  00:39). The services themselves never stopped.
+- **A second, separate event:** telemetry kept arriving **after** the tunnels
+  died (last `POST /telemetry` 2026-09-20T22:10:38Z = 06:10 local) — correct,
+  the bridge reaches the API over Tailscale, not a tunnel — and then stopped
+  because the **kiosk PC** (`desktop-5nrh6ug`) went offline: `tailscale
+  status` → `offline, last seen 18h ago`, SSH to 100.113.67.13 timed out. That
+  is the third time two machines have gone down close together (see
+  2026-09-18); the shared-cause question (circuit, router, UPS) stands.
+- **Came back on its own?:** services — never went down. Tunnels — **no**, needed
+  the push. Kiosk PC — no, still offline at the end of this recovery.
+- **Tunnel rotation #:** **14.** api `bones-its-perception-aircraft`, admin
+  `academics-swimming-parts-executed`, ai `limited-respective-sitemap-somebody`,
+  kiosk `shaft-scotland-jason-juvenile`, web `worldcat-explore-radar-citysearch`.
+- **Recovery, 2026-09-22 00:29-00:48 local, the runbook in order:**
+  `ops/brownout_recovery.ps1` (started all five tunnel tasks, port roll-call all
+  OK) → all five new URLs **200** from outside (api `/health`, admin `/login`,
+  ai `/health`, kiosk `/start`, web `/`) before touching anything →
+  `ops/repoint_tunnels.ps1` (BOM check `35 32 63` / `78 69 88` — no BOM; every
+  remaining trycloudflare reference a NEW host; localhost values kept) → on the
+  dev machine, both `.env.local` files and `api_service.dart` re-pointed; clean
+  rebuilds of **kiosk_web** (`pqrkgIYA31S7xUgNJ3uhf`, new host in 4 chunks, old
+  host in 0 outside `.next/cache`) and **web_console** (`MSuA05VPLfDoUugBANVuJ`,
+  new host in 14 chunks, old in 0) → both stage-then-swapped (console
+  `/login` 200, previous kept as `.next_prev_0922_0042`; kiosk live BUILD_ID
+  confirmed, previous kept as `.next_prev_20260922_004305`) → API restarted.
+- **Verified by:** a fresh `[Startup] Ready` at `2026-09-21T16:43:59Z`, 28 s after
+  the restart (**beware:** the line is `[Startup]` + ANSI colour codes + `Ready`,
+  so a plain `\[Startup\] Ready` regex does not match it — a script said "not
+  ready" while the log said ready); `GET /api/app-config` → the new
+  `download_url` and `kiosk_url`; CORS preflight from the new kiosk and admin
+  origins → `Access-Control-Allow-Origin` echoing each; kiosk
+  `/api/health-ai` → `online:true, keyConfigured:true`, `/api/health-backend` →
+  `online:true` via `http://localhost:30010`.
+- **Still open:**
+  - **The kiosk PC is offline** — telemetry cannot resume until someone checks
+    it at the machine. Needs a person.
+  - **The APK was NOT rebuilt.** Its release build bakes the API hostname, so
+    both installed apps AND the file the website serves
+    (`client/web/public/downloads/ecocharge.apk`, built 2026-09-18) point at a
+    dead host. There is **no Flutter SDK on this dev PC** (not on PATH, no
+    `FLUTTER_ROOT`, none in the usual folders); `api_service.dart` is re-pointed
+    in the repo, so it is one `flutter build apk` on a machine that has one.
+  - **The real fix is for the tunnels to restart themselves.** A cloudflared that
+    exits on a network blip, under a task that does not loop, will do this
+    again. Either wrap each tunnel in the same restart loop the services use, or
+    have `ops/health_watchdog.ps1` probe the TUNNELS too (resolve + GET), not
+    just the local ports. A permanent domain would end the rotation entirely.
+
 ## 2026-09-18 04:30 — host went down alone; the kiosk PC stayed up, so this was NOT a site-wide power event
 
 - Detected by: an SSH that had worked seconds earlier timed out mid-deploy, and

@@ -6,6 +6,14 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-22 (00:50) — The user's three decisions; the kiosk speaks; the public side had been down 44 hours
+
+**The user answered the three open kiosk questions (2026-09-20):** (1) the voice tool — *"the best quality one"* → **Chatterbox**, MIT for code AND weights; XTTS-v2 is comparable but CPML non-commercial, which a pilot could not use. (2) `/diag` sensors — *"decide which is best"* → **a device-key read proxied server-side by kiosk_web** (the kiosk's existing `apiKey`, held only in kiosk_web's server env like `AI_KEY`); a public endpoint and a technician sign-in were both rejected, reasons in the checklist. Not built — it is a server route, and these sessions are UI-only. (3) The language switcher — *"pass, document it, it was already passed"* → recorded as the user's call: English-only stands.
+
+**Voice (V3/V4):** the four source lines were found by transcription, cut, normalised and each transcribed back; the player is wired to its four events and verified by instrumenting `Audio` in the browser (muted → no audio object at all). The two generated pieces (`hello` in Buer's voice, the Arabic-accented male set) are blocked on memory: the dev PC hit Windows error 1455 ("paging file too small") twice memory-mapping 2 GB of weights with 0.7 GB of RAM free. **Lesson worth keeping:** chatterbox's watermarker (`resemble-perth`) needs `setuptools<81` — without it, perth swallows an ImportError, the class becomes `None`, and the model dies *after* loading with exit code 0.
+
+**The public side was down ~44 h and nobody knew.** All five quick tunnels exited in the same second (2026-09-21 04:32:58) on a network drop at the host; the host itself never went down (boot 2026-09-18, all ports up). cloudflared exits when it loses its edge, its tasks don't loop, and the watchdog probes ports — so the website, admin, app and kiosk tunnel were all dead with every health signal green. Recovered with the runbook (rotation #14), verified from outside; details in `ops/BROWNOUT-LOG.md`. **Two things only a person can do:** power-check the kiosk PC (offline since 06:10 that morning), and rebuild the APK on a machine that has Flutter (this one doesn't). **Also learned:** never run `next build` while `next dev` shares the same `.next` — the dev server silently serves 404 chunks and the page never hydrates, which looked exactly like a broken feature.
+
 ## 2026-09-20 (02:10) — UI redo session 3: the idle video is fixed, and the kiosk start page is the image, live
 
 **Done:** V1 (`14d6fde`) and kiosk `/start` (passed its gate, deployed to `desktop-gklhcri:30013`, zero console errors through the tap to `/auth`). Evidence on the two Phase E items. Pre-flight was clean: Playwright schemas load, audit = brief §10, host up since 2026-09-18 04:32, all five tunnels 200.

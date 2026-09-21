@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // only if the tunnel process restarts (see esp/ecocharge/include/config.h's
 // RENDER_BASE_URL comment for how to find the current URL if it ever does).
 const _base = String.fromEnvironment('API_BASE_URL',
-    defaultValue: 'https://usually-general-executed-smaller.trycloudflare.com');
+    defaultValue: 'https://bones-its-perception-aircraft.trycloudflare.com');
 
 class ApiUser {
   final int id;
