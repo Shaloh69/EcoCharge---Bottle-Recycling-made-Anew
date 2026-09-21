@@ -38,10 +38,14 @@ It also needs ~4 GB of free RAM: with 0.7 GB free the OS refused to map the
 Output goes to brand/audio/ as 48 kHz mono WAV, then the same loudnorm and
 encode as event_audio.py, so every line matches at -16 LUFS.
 
-    generate_voice.py                       all four lines, one take each
+    generate_voice.py                       all five lines, one take each
     generate_voice.py hello choose          only these
     generate_voice.py --tries 4 choose      4 seeded candidates of `choose` into
                                             brand/audio/_candidates/ (git-ignored)
+    generate_voice.py --tries 8 --from 6 --temp 0.6 intro
+                                            8 MORE candidates (seeds 6-13) so the first
+                                            six are kept, at a lower sampling temperature
+                                            (default 0.8): steadier words, less variety
 
 One take is not reliable: sampling is random, and on 2026-09-22 a single run gave
 a line whose words came back as "He selects an auction." and two that measured
@@ -63,10 +67,13 @@ FFMPEG = (
 )
 LUFS, PEAK = -16, -1.5
 
-# The four kiosk lines. `hello` is the only one the recording never said, and
-# the only one with no Buer version at all.
+# The five kiosk lines. `hello` and `intro` are the two the recording never said,
+# and the two with no Buer version at all. `intro` is the suit mascot's own
+# introduction on the idle screen (user, 2026-09-22: "I am Bryle Pactoress yessir!!!
+# thats the Line"); the comma keeps the name and the sign-off apart.
 LINES = [
     {"id": "hello", "text": "Hi, hello, how are you?"},
+    {"id": "intro", "text": "I am Bryle Pactoress, yessir!"},
     {"id": "welcome", "text": "Welcome to EcoCharge!"},
     {"id": "choose", "text": "Please select an option."},
     {"id": "goodbye", "text": "See you next time!"},
@@ -110,6 +117,16 @@ def main() -> None:
         i = args.index("--tries")
         tries = int(args[i + 1])
         del args[i : i + 2]
+    first = 0
+    if "--from" in args:
+        i = args.index("--from")
+        first = int(args[i + 1])
+        del args[i : i + 2]
+    temp = 0.8  # the model's own default
+    if "--temp" in args:
+        i = args.index("--temp")
+        temp = float(args[i + 1])
+        del args[i : i + 2]
     wanted = args or None
     known = {line["id"] for line in LINES}
     if wanted and not set(wanted) <= known:
@@ -130,12 +147,12 @@ def main() -> None:
             out_dir, name = AUDIO, stem
             if tries > 1:
                 # Candidates: a fixed seed each, so a good one can be reproduced.
-                torch.manual_seed(1000 + k)
+                torch.manual_seed(1000 + first + k)
                 out_dir = AUDIO / "_candidates"
                 out_dir.mkdir(exist_ok=True)
-                name = f"{stem}-s{k}"
+                name = f"{stem}-s{first + k}"
             # English words, Arabic conditioning: the accent the brief asks for.
-            wav = model.generate(line["text"], language_id="ar")
+            wav = model.generate(line["text"], language_id="ar", temperature=temp)
             raw = out_dir / f"_{name}.wav"
             torchaudio.save(str(raw), wav, model.sr)
             encode(raw, name, out_dir)

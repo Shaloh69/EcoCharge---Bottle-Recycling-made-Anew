@@ -4,10 +4,13 @@ import { readSound } from "@/lib/sound";
 /**
  * The kiosk's voice (brief 16 §3.5 V3, V4).
  *
- * Four lines, each cut from `event-voice-lines-source.mp4` by
- * `brand/tools/event_audio.py` and played on its own event from the K3 matrix
- * (docs/design-reference/KIOSK-EVENTS.md):
+ * Five lines. Three are cut from `event-voice-lines-source.mp4` by
+ * `brand/tools/event_audio.py`; the other two exist only in the easter-egg voice
+ * and are generated (`brand/tools/generate_voice.py`). Each plays on its own
+ * event from the K3 matrix (docs/design-reference/KIOSK-EVENTS.md):
  *
+ *   intro    the suit mascot introduces himself on the idle screen (easter-egg
+ *            voice ONLY; user, 2026-09-22)
  *   hello    the first touch on /start (the easter-egg voice ONLY)
  *   welcome  a visit has just started (the phone linked)
  *   choose   the hub, with something to choose
@@ -24,14 +27,17 @@ import { readSound } from "@/lib/sound";
  *    other 99 times it is Buer. The voice never rolls on its own - the caller
  *    passes the mascot the screen already drew.
  *
- * `hello` ("Hi, hello, how are you?") exists ONLY in the easter-egg voice
- * (user, 2026-09-22): Buer has no such line, so asking for it in her voice is a
- * no-op rather than a request for a file that does not exist. A missing file is
+ * `hello` ("Hi, hello, how are you?") and `intro` exist ONLY in the easter-egg
+ * voice (user, 2026-09-22): Buer has neither, so asking for one in her voice is
+ * a no-op rather than a request for a file that does not exist. A missing file is
  * never an error either: until a generated line exists the kiosk is simply
  * silent for it. Nothing here ever throws into a render.
  */
 
-export type LineId = "hello" | "welcome" | "choose" | "goodbye";
+/** The suit mascot's name and sign-off, exactly as generated and as shown on screen. */
+export const INTRO_TEXT = "I am Bryle Pactoress, yessir!";
+
+export type LineId = "intro" | "hello" | "welcome" | "choose" | "goodbye";
 /** Which mascot is on screen; the voice follows it, it does not choose. */
 export type Voice = "buer" | "easterEgg";
 
@@ -59,7 +65,7 @@ export function stopSpeech(): void {
  */
 export function playLine(id: LineId, voice: Voice = "buer"): void {
   if (typeof window === "undefined") return;
-  if (id === "hello" && voice === "buer") return; // her version does not exist
+  if ((id === "hello" || id === "intro") && voice === "buer") return; // hers do not exist
   const sound = readSound();
 
   if (sound.muted) return;

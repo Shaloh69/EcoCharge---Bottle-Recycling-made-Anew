@@ -23,7 +23,7 @@ import { useI18n } from "@/lib/i18n";
 import placement from "@/lib/brand/mascot-placement.json";
 import { useMascot } from "@/lib/mascot";
 import { readSound } from "@/lib/sound";
-import { stopSpeech } from "@/lib/speech";
+import { INTRO_TEXT, playLine, stopSpeech } from "@/lib/speech";
 
 /**
  * The attract loop (brief 16 §3.5 V2), shown after HOME_IDLE_MS on `/start`.
@@ -43,6 +43,12 @@ import { stopSpeech } from "@/lib/speech";
  * someone has interacted with the page, so the video starts muted and unmutes
  * only if the play call is accepted - a rejected promise would otherwise
  * leave a silent, frozen first frame, which is worse than a silent video.
+ *
+ * **The suit mascot has no video** (V4): when the 1-in-100 roll puts him on the
+ * screen, the first phase of each cycle is his introduction instead - his line in
+ * large type (the machine ships muted, so the words must be on screen) with his
+ * cut-out bobbing at the bottom edge, and his voice if sound is on. Buer's video
+ * never plays under him.
  *
  * Replaces the 2026-08-11 fact carousel: twelve emoji over twelve hard-coded
  * gradients, none of them from the palette (B2, B9). The words are kept -
@@ -75,6 +81,10 @@ const MAX_PAGES = 6;
 const VIDEO_FALLBACK_MS = 11_000;
 /** The mascot on a silent page: small, bottom-right, cut off the screen edge. */
 const MASCOT_SCALE = 0.34;
+/** The suit mascot's introduction: the line is ~2 s of speech; the rest is time to read it. */
+const INTRO_MS = 5_500;
+/** Bigger than a silent page, still clear of the hint's column (it ends at x=600). */
+const INTRO_SCALE = 0.55;
 
 /** A fresh shuffle each cycle, so the same four facts never repeat in order. */
 function pick(count: number): typeof FACTS {
@@ -102,7 +112,7 @@ export function IdleScreen({ onDismiss }: { onDismiss: () => void }) {
   const pages = useMemo(
     () =>
       pick(MIN_PAGES + Math.floor(Math.random() * (MAX_PAGES - MIN_PAGES + 1))),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [cycle],
   );
 
@@ -111,10 +121,23 @@ export function IdleScreen({ onDismiss }: { onDismiss: () => void }) {
     setPhase("facts");
   }, []);
 
-  // The video: start muted (autoplay rule), unmute only once it is playing
-  // and only if this kiosk has sound turned on.
+  // The suit mascot's introduction, in place of the video (see the header).
   useEffect(() => {
-    if (phase !== "video") return;
+    if (phase !== "video" || mascot !== "easterEgg") return;
+    playLine("intro", "easterEgg");
+    const id = setTimeout(toFacts, INTRO_MS);
+
+    return () => {
+      clearTimeout(id);
+      stopSpeech();
+    };
+  }, [phase, cycle, mascot, toFacts]);
+
+  // The video: start muted (autoplay rule), unmute only once it is playing
+  // and only if this kiosk has sound turned on. Buer's only - and not before the
+  // roll is in, or her video would start under a suit mascot about to appear.
+  useEffect(() => {
+    if (phase !== "video" || mascot !== "buer") return;
     const v = videoRef.current;
 
     if (!v) return;
@@ -148,7 +171,7 @@ export function IdleScreen({ onDismiss }: { onDismiss: () => void }) {
       clearTimeout(guard);
       v.pause();
     };
-  }, [phase, cycle, toFacts]);
+  }, [phase, cycle, mascot, toFacts]);
 
   // The silent pages, then back to the video for a fresh cycle.
   useEffect(() => {
@@ -194,36 +217,78 @@ export function IdleScreen({ onDismiss }: { onDismiss: () => void }) {
               initial={{ opacity: 0 }}
               transition={{ duration: reduce ? 0 : 0.4 }}
             >
+              {mascot === "easterEgg" && (
+                <>
+                  <img
+                    aria-hidden
+                    alt=""
+                    className="pointer-events-none absolute select-none"
+                    src="/brand/ecocharge-logo.svg"
+                    style={{ left: 60, top: 60, width: 300, height: 88 }}
+                  />
+                  <p
+                    className="absolute m-0 font-welcome text-ec-heading"
+                    style={{
+                      left: 80,
+                      top: 470,
+                      width: 920,
+                      fontSize: 196,
+                      fontWeight: 800,
+                      lineHeight: 0.98,
+                      textWrap: "balance",
+                    }}
+                  >
+                    {INTRO_TEXT}
+                  </p>
+                  <img
+                    aria-hidden
+                    alt=""
+                    className="mascot-bob pointer-events-none absolute select-none"
+                    src="/brand/mascot-easter-egg.webp"
+                    style={{
+                      right: 0,
+                      bottom: 0,
+                      width: placement.easterEgg.w * INTRO_SCALE,
+                      height: placement.easterEgg.h * INTRO_SCALE,
+                    }}
+                  />
+                </>
+              )}
               {/* The video is 1080x1920, the stage's own size, so it fills it.
                   Sized explicitly rather than `w-auto`: before the metadata
                   loads an auto width is 0, and the element measures as hidden.
                   If it is ever cropped, it crops from the LEFT - her
                   fingertips leave the frame on the right (rightEdgeFlush). */}
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                className="absolute inset-0 h-full w-full"
-                poster="/brand/video/idle-welcome-poster.webp"
-                preload="auto"
-                style={{ objectFit: "cover", objectPosition: "right bottom" }}
-              >
-                <source
-                  src="/brand/video/idle-welcome.webm"
-                  type="video/webm"
-                />
-                <source src="/brand/video/idle-welcome.mp4" type="video/mp4" />
-                {/* The machine ships muted, so for most people these captions
+              {mascot === "buer" && (
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  className="absolute inset-0 h-full w-full"
+                  poster="/brand/video/idle-welcome-poster.webp"
+                  preload="auto"
+                  style={{ objectFit: "cover", objectPosition: "right bottom" }}
+                >
+                  <source
+                    src="/brand/video/idle-welcome.webm"
+                    type="video/webm"
+                  />
+                  <source
+                    src="/brand/video/idle-welcome.mp4"
+                    type="video/mp4"
+                  />
+                  {/* The machine ships muted, so for most people these captions
                     are the only way the welcome is spoken at all. Generated
                     from the video's own speech timings. */}
-                <track
-                  default
-                  kind="captions"
-                  label="English"
-                  src="/brand/video/idle-welcome.en.vtt"
-                  srcLang="en"
-                />
-              </video>
+                  <track
+                    default
+                    kind="captions"
+                    label="English"
+                    src="/brand/video/idle-welcome.en.vtt"
+                    srcLang="en"
+                  />
+                </video>
+              )}
             </motion.div>
           ) : (
             <motion.div
@@ -235,8 +300,8 @@ export function IdleScreen({ onDismiss }: { onDismiss: () => void }) {
               transition={{ duration: reduce ? 0 : 0.5 }}
             >
               <img
-                alt=""
                 aria-hidden
+                alt=""
                 className="pointer-events-none absolute select-none"
                 src="/brand/ecocharge-logo.svg"
                 style={{ left: 60, top: 60, width: 300, height: 88 }}
@@ -282,8 +347,8 @@ export function IdleScreen({ onDismiss }: { onDismiss: () => void }) {
                   bottom edge and the cut runs off the screen. */}
               {mascot && (
                 <img
-                  alt=""
                   aria-hidden
+                  alt=""
                   className="mascot-bob pointer-events-none absolute select-none"
                   src={`/brand/${who === "buer" ? "mascot-default.webp" : "mascot-easter-egg.webp"}`}
                   style={{

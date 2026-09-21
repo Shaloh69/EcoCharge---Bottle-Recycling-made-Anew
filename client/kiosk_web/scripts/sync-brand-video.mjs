@@ -42,6 +42,7 @@ const GROUPS = [
       "goodbye.webm",
       "goodbye.m4a",
       "hello-male.webm",
+      "intro-male.webm",
       "welcome-male.webm",
       "choose-male.webm",
       "goodbye-male.webm",

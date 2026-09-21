@@ -17,7 +17,8 @@ passes both is reported FAILED and nothing is overwritten.
 
 Runs in the REPO's python (faster-whisper + numpy), not the voice venv:
 
-    python brand/tools/pick_voice.py
+    python brand/tools/pick_voice.py            # every line
+    python brand/tools/pick_voice.py intro      # just one
 """
 
 import difflib
@@ -36,6 +37,7 @@ CANDIDATES = AUDIO / "_candidates"
 
 EXPECTED = {
     "hello": "Hi, hello, how are you?",
+    "intro": "I am Bryle Pactoress, yessir!",
     "welcome": "Welcome to EcoCharge!",
     "choose": "Please select an option.",
     "goodbye": "See you next time!",
@@ -50,6 +52,25 @@ def norm(text: str) -> str:
     return text.replace(" ", "")
 
 
+def words_ok(line: str, expected: str, said: str) -> tuple[bool, float]:
+    """Do the words come back right? `intro` is judged on its fixed words only.
+
+    A name the model has never seen ("Bryle Pactoress") is transcribed by ear
+    ("Bri Pack to Rus"), so a whole-line match would fail every good take. The
+    intro must instead OPEN "I am" and END "yes sir" (both machine-checkable) and
+    match loosely overall. Whether the NAME is pronounced right is for a person.
+    """
+    ratio = difflib.SequenceMatcher(None, norm(expected), norm(said)).ratio()
+    if line != "intro":
+        return ratio >= WORDS_MIN, ratio
+    heard = norm(said)
+    opens = heard.startswith(("iam", "im"))
+    tail = heard[-8:]
+    ends = "yes" in tail and any(t in tail for t in ("sir", "ser", "sur"))
+
+    return ratio >= 0.7 and opens and ends, ratio
+
+
 def main() -> None:
     from faster_whisper import WhisperModel  # noqa: PLC0415
 
@@ -57,7 +78,10 @@ def main() -> None:
     tmp = AUDIO / "_pick.wav"
     exit_code = 0
 
+    only = sys.argv[1:]  # optional: judge just these line ids, e.g. `pick_voice.py intro`
     for line, expected in EXPECTED.items():
+        if only and line not in only:
+            continue
         files = sorted(CANDIDATES.glob(f"{line}-male-s*.webm")) if CANDIDATES.exists() else []
         current = AUDIO / f"{line}-male.webm"
         if current.exists():
@@ -73,8 +97,8 @@ def main() -> None:
             segs, _ = model.transcribe(str(tmp), language="en", vad_filter=False)
             said = " ".join(s.text.strip() for s in segs).strip()
             f0 = cv.median_f0(tmp)
-            ratio = difflib.SequenceMatcher(None, norm(expected), norm(said)).ratio()
-            ok = ratio >= WORDS_MIN and f0 is not None and f0 < MALE_MAX_HZ
+            words, ratio = words_ok(line, expected, said)
+            ok = words and f0 is not None and f0 < MALE_MAX_HZ
             scored.append((ok, ratio, f0, f, said))
             mark = "PASS" if ok else "fail"
             print(f"  {mark}  {f.name:<24} f0={f0 and round(f0):>4}Hz  words={ratio:.2f}  said={said!r}")
