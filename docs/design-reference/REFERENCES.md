@@ -25,6 +25,16 @@ EngiRent reference (`design-sparx/mantine-analytics-dashboard`,
 | Kiosk | `/diag` | none — a technician screen with no counterpart in the deck, and no template worth copying for a readings table | — | own | — | — |
 | Kiosk | `/session/result`, `/session/bin-full` | deck p.18 (the success halo badge, re-toned for warn and fault) | — | own (deck) | — | the badge on the sheet crest; the rest is K1's shape (mascot, one sentence, one action, countdown) |
 | Kiosk | `/receipt/credit`, `/receipt/charge` | deck p.18/30/32/38 (check badge, illustrated paper receipt, "Thank You") | — | own (deck) | — | the paper receipt with a torn edge, the check badge, the thank-you |
+| Admin | **shell + every page** (recorded 2026-09-22, before any admin page) | `satnaing/shadcn-admin` | shadcn-admin.netlify.app (no login) | MIT | `e16c87f`, main, 2026-06-11 (repo `pushed_at` 2026-09-10 is a branch) | **Taken:** the inset content panel floating on a tinted ground (two surface levels), the grouped-label sidebar with an account footer, a header carrying search + theme + avatar, the page header (title + one-line description left, actions right), the table toolbar (filter box + faceted "+ Status / + Role" chips + a View menu), tinted bordered status pills, and the footer with rows-per-page + "Page x of y" + numbered pagination; error pages and the settings sub-navigation. **Not taken:** its Inter face and neutral-grey palette (tokens are the brand's), and its 4-identical-stat-card row (B6 — one stat leads). Shots: `docs/design-screenshots/revamp/admin/_reference/shadcn-admin/` (14, light and dark, 1440) |
+| Admin | `/login` (2026-09-22) | `satnaing/shadcn-admin` **/sign-in-2** (the split variant; its plain /sign-in is the centred card mandate §2 bans) | shadcn-admin.netlify.app/sign-in-2 | MIT | `e16c87f` | **Taken:** the form-column-beside-a-panel structure, the label-over-input field order with a password visibility toggle, the single primary action. **Not taken:** its "Forgot password" (no backend flow - not faked), the social buttons and terms line (an internal tool), and the product-screenshot panel (replaced by Buer on a curved sheet over the image's blob, plus a REAL `/health` door status). **Mandate §2 said "no blob motifs on the admin login"; brief §3.3/B3 (which wins) puts the mascot and one big blob on it.** Shots + side-by-sides: `docs/design-screenshots/revamp/admin/login/` |
+| Admin | fleet pages (`/dashboard/kiosks`, `[id]`, `/alerts`) | `louislam/uptime-kuma` — **candidate, not yet used**: its public demo starts an EMPTY instance behind a setup wizard, so the monitor list and heartbeat bar only exist once monitors are added by hand | demo.kuma.pet/start-demo (10-minute throwaway instance) | MIT | `e62702d`, master, 2026-09-19 | recorded here when a page actually takes something from it |
+| — | rejected as the admin reference | `henrygd/beszel` (MIT, best genre match — a monitored fleet) has **no public live demo** (demo.beszel.dev does not answer; a web search found none); `thingsboard/thingsboard` (Apache-2.0) demo needs an account sign-up; `home-assistant/frontend` reports no SPDX licence | — | — | — | — |
+
+**Admin component library: kept (Mantine 7).** Brief §12 Q5 allows a switch when the
+best template needs one. shadcn-admin's patterns are layout and behaviour, which port
+to Mantine's `Table`, `Menu`, `SegmentedControl`, `Pagination` and `Modal` without
+importing Radix or Tailwind components; a switch would add a rewrite and no visible
+gain, so none is made.
 
 ## Fonts
 
@@ -33,12 +43,15 @@ EngiRent reference (`design-sparx/mantine-analytics-dashboard`,
 | Barlow Condensed 800 | kiosk "Welcome!" (brief §2.4) | SIL OFL 1.1 (Google Fonts) |
 | IBM Plex Sans 400 / Plex Mono | kiosk body; telemetry numbers | SIL OFL 1.1 |
 | Outfit 500/600 | kiosk CTA and step labels | SIL OFL 1.1 |
+| Space Grotesk 500/700 | admin headings (mandate §3; the avoid-ai-design catalog lists it as an over-used "tasteful" face, so it is paired with Plex and kept only because the mandate fixes it - a judgment call raised with the user) | SIL OFL 1.1 |
+| IBM Plex Sans 400/500/600, Plex Mono 400/600 | admin body (was Manrope; mandate §3 says Plex) and every telemetry number | SIL OFL 1.1 |
 
 ## Icons
 
 | Set | Surface | Licence |
 |---|---|---|
 | Tabler Icons (`@tabler/icons-react` 3.47) | kiosk | MIT |
+| Lucide (`lucide-react`), 1.75 stroke | admin (the family shadcn-admin also uses; one family, one weight) | ISC |
 
 ## Tools that made the brand assets
 

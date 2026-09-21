@@ -1,0 +1,306 @@
+/*
+  Admin sign-in. Colour comes only from the --ec-* tokens (lib/mantineTheme.ts).
+  Layout: a form column and a brand panel, the shape of shadcn-admin's
+  /sign-in-2 (form one side, the product on the other) - but the panel holds
+  Buer, the image's organic blob and a REAL door-status row instead of a
+  screenshot of somebody else's app.
+*/
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  min-height: 100dvh;
+  background: var(--ec-bg);
+}
+
+/* ---------------------------------------------------------------- form --- */
+
+.formCol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 32px clamp(24px, 5vw, 72px);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.formWrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  /* Top-aligned, not centred: a banner appearing must not move the fields. */
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  padding: clamp(24px, 12vh, 128px) 0 40px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.kicker {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ec-primary-text);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ec-heading);
+}
+
+.lede {
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ec-text-2);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ec-bad-text);
+  background: var(--ec-bad-soft);
+}
+
+.error svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ec-muted);
+}
+
+/* --------------------------------------------------------------- panel --- */
+
+.panel {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--ec-blob-a);
+}
+
+.blob {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.blob path {
+  fill: var(--ec-blob-b);
+}
+
+.statement {
+  position: absolute;
+  z-index: 2;
+  top: clamp(32px, 7vh, 72px);
+  left: clamp(28px, 4vw, 56px);
+  max-width: min(720px, 84%);
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: clamp(1.75rem, 2.4vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ec-heading);
+}
+
+/* Two sentences, two lines: a break is a meaning, not a width calculation. */
+.line {
+  display: block;
+}
+
+/* The disc behind her: a big soft shape, the mascot's stage. */
+.halo {
+  position: absolute;
+  z-index: 1;
+  right: 5%;
+  bottom: 80px;
+  width: min(62%, 470px, calc((100vh - 200px) * 0.9));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ec-blob-b);
+}
+
+.mascot {
+  position: absolute;
+  z-index: 2;
+  right: 2%;
+  bottom: 0;
+  /* Capped by the window's HEIGHT too, or on a short desktop window her hair
+     rides up over the headline (found at 1280x600 by the design review). */
+  width: min(90%, 800px, calc((100vh - 220px) * 1.17));
+  height: auto;
+}
+
+.mascot[data-mascot="easterEgg"] {
+  right: 9%;
+  width: min(58%, 460px, calc((100vh - 220px) * 0.86));
+}
+
+/* The sheet: hides the waist cut (both stills are cut there in the source). */
+.sheet {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 133px;
+  pointer-events: none;
+}
+
+.sheet svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sheet path {
+  fill: var(--ec-panel);
+}
+
+.status {
+  position: absolute;
+  z-index: 4;
+  right: clamp(24px, 3vw, 40px);
+  bottom: 22px;
+  left: clamp(24px, 3vw, 40px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cellLabel {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ec-text-2);
+}
+
+.cellValue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ec-text);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ec-muted);
+}
+
+.dot[data-state="ok"] {
+  background: var(--ec-primary);
+}
+
+.dot[data-state="down"] {
+  background: var(--ec-bad);
+}
+
+/* -------------------------------------------------------- responsive --- */
+
+@media (max-width: 900px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* On a phone or tablet the panel is a band above the form. */
+  .panel {
+    order: -1;
+    height: clamp(240px, 30vh, 380px);
+  }
+
+  .statement {
+    display: none;
+  }
+
+  .halo {
+    right: 0;
+    left: 0;
+    bottom: 40px;
+    width: min(64%, 300px);
+    margin-inline: auto;
+  }
+
+  /* The band is 30vh tall and the still is 0.85 x its width: cap the width so
+     her head can never rise above the band (a cut edge, brief R10). */
+  .mascot {
+    right: 0;
+    left: 0;
+    width: min(76%, 380px, calc(35vh - 19px));
+    margin-inline: auto;
+  }
+
+  .mascot[data-mascot="easterEgg"] {
+    right: 0;
+    width: min(50%, 250px);
+  }
+
+  .sheet {
+    height: 77px;
+  }
+
+  .status {
+    bottom: 12px;
+  }
+
+  .cellValue {
+    font-size: 12px;
+  }
+
+  /* 50 px controls (a phone's touch targets) need the room: the form must
+     fit a 390x844 screen without scrolling. */
+  .formCol {
+    padding-bottom: 16px;
+  }
+
+  .formWrap {
+    padding: 24px 0 16px;
+  }
+}

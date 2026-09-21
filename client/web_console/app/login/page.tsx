@@ -1,43 +1,46 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import {
-  Alert,
-  Box,
-  Button,
-  PasswordInput,
-  Text,
-  TextInput,
-  Title,
-} from "@mantine/core";
-import { AlertCircle, ArrowRight, Radio, Zap } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button, PasswordInput, TextInput } from "@mantine/core";
+import { AlertCircle, Eye, EyeOff } from "lucide-react";
 
+import s from "./login.module.css";
+
+import { Logo } from "@/components/admin/brand/Logo";
+import { Mascot } from "@/components/admin/brand/Mascot";
+import { ThemeToggle } from "@/components/admin/ThemeToggle";
 import { addToast } from "@/lib/toast";
 import { adminAuth, auth, probeApiHealth } from "@/lib/api";
 
 /**
- * Operations Console — sign in.
+ * Admin console - sign in. Redone 2026-09-22 (brief 16, admin page 1).
  *
- * Rebuilt 2026-08-11 (full redo). The previous version was a centered
- * logo-over-two-fields card, which is exactly the templated auth layout
- * docs/planning/02-design-mandate.md SS2 bans ("none of them should read as the
- * same templated 'centered card, logo, two fields, button' layout re-skinned
- * four times"). Removing the gradients from that card was never enough — the
- * layout itself was the tell.
+ * Reference: shadcn-admin's /sign-in-2 (satnaing/shadcn-admin, MIT): a form
+ * column beside a panel that shows the product. Its /sign-in is the centred
+ * logo-card-two-fields-button that mandate §2 bans, so only the field
+ * structure was taken from that one.
  *
- * The direction here is the researched 2026 split-screen admin pattern, but with
- * the brand panel doing a real job instead of carrying marketing copy: the left
- * rail is a live status board that probes the actual API `/health` endpoint
- * before you spend a login attempt. That is a genuinely useful thing for an ops
- * tool to show at the door, and it makes this screen unmistakably *this*
- * surface — dark, dense, mono telemetry — rather than a generic auth page.
+ * The panel is Buer on a curved sheet (her waist cut is hidden behind it, brief
+ * §3.2), the image's organic blob behind her, and a REAL door status: the API's
+ * `/health`, probed every 15 s, so a person sees "unreachable" before they
+ * spend a login attempt.
  *
- * Deliberately NOT here: the kiosk's wave/blob motif (SS2 assigns that to the
- * kiosk alone), any gradient, any blur panel.
+ * Failures are designed, not passed through (B7, B11): a wrong password, a
+ * non-admin account, an empty form and an unreachable server each get their own
+ * sentence, in place, and focus goes back to the field to fix.
  */
+
+/** A `fetch` that never reached a server throws a TypeError (any browser). */
+function isNetworkError(e: unknown) {
+  return e instanceof TypeError;
+}
+
 export default function LoginPage() {
   const router = useRouter();
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({ email: "", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [health, setHealth] = useState<{
@@ -46,7 +49,6 @@ export default function LoginPage() {
     ts?: string;
   } | null>(null);
 
-  // Real probe against the real backend, re-run every 15s while sitting here.
   useEffect(() => {
     let alive = true;
     const run = () =>
@@ -66,17 +68,27 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    // An empty form is a mistake to point at, not a request to send.
+    if (!form.email.trim() || !form.password) {
+      setError("Enter your email and password.");
+      (form.email.trim() ? passwordRef : emailRef).current?.focus();
+
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await adminAuth.login(form.email, form.password);
 
       if (!res.user.is_admin) {
-        setError("Access denied — admin account required");
+        setError("This account isn't an admin account.");
         addToast({
           title: "Access denied",
           description: "This account does not have admin privileges.",
           color: "danger",
         });
+        emailRef.current?.focus();
 
         return;
       }
@@ -85,353 +97,174 @@ export default function LoginPage() {
       addToast({ title: "Welcome back", color: "success" });
       router.push("/dashboard");
     } catch (e) {
-      const msg = (e as Error).message ?? "Login failed";
+      const raw = (e as Error).message ?? "";
+      /* The server's own words are terse and lowercase ("invalid credentials"),
+         and the browser's are worse ("Failed to fetch"). */
+      const msg = isNetworkError(e)
+        ? "We can't reach the server right now. Check your connection and try again."
+        : raw === "invalid credentials"
+          ? "That email and password don't match. Try again."
+          : raw || "We couldn't sign you in. Try again.";
 
       setError(msg);
-      addToast({ title: "Login failed", description: msg, color: "danger" });
+      addToast({
+        title: "Couldn't sign in",
+        description: msg,
+        color: "danger",
+      });
+      passwordRef.current?.focus();
     } finally {
       setLoading(false);
     }
   };
 
-  const statusColor = health === null ? "#8FA69B" : health.ok ? "#16A34A" : "#EF4444";
+  const state = health === null ? "probing" : health.ok ? "ok" : "down";
   const statusLabel =
-    health === null ? "PROBING" : health.ok ? "OPERATIONAL" : "UNREACHABLE";
+    state === "probing"
+      ? "Checking…"
+      : state === "ok"
+        ? "Operational"
+        : "Unreachable";
 
   return (
-    <Box
-      style={{
-        minHeight: "100vh",
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 1fr)",
-        background: "#0A0F0D",
-      }}
-    >
-      {/* ── Left rail: real system status, not marketing copy ───────────── */}
-      <Box
-        visibleFrom="md"
-        style={{
-          borderRight: "1px solid #1A2420",
-          padding: "40px clamp(32px, 5vw, 64px)",
-          display: "flex",
-          flexDirection: "column",
-          // Grouped, not spread: the brand pins to the top, the status board and
-          // the legal line sit together in the optical centre. `space-between`
-          // on a tall viewport pushed these to opposite edges and made the two
-          // halves of the screen read as unrelated.
-          gap: 40,
-          // A flat, ruled grid — reads as an instrument panel, not decoration.
-          backgroundImage:
-            "linear-gradient(#141C19 1px, transparent 1px), linear-gradient(90deg, #141C19 1px, transparent 1px)",
-          backgroundSize: "56px 56px",
-        }}
-      >
-        <div>
-          <div
-            style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}
-          >
-            <Zap color="#16A34A" size={20} strokeWidth={2.5} />
-            <Text
-              fw={700}
-              style={{
-                color: "#E7F0EB",
-                fontSize: 15,
-                letterSpacing: "0.24em",
-                fontFamily: "var(--font-mono)",
-              }}
-            >
-              ECOCHARGE
-            </Text>
-          </div>
-          <Text
-            style={{
-              color: "#5C7268",
-              fontSize: 11,
-              letterSpacing: "0.28em",
-              fontFamily: "var(--font-mono)",
-            }}
-          >
-            OPERATIONS CONSOLE
-          </Text>
+    <main className={s.page}>
+      <section className={s.formCol}>
+        <div className={s.top}>
+          <Logo height={36} />
+          <ThemeToggle />
         </div>
 
-        {/* Live status block — centred in the remaining space */}
-        <div style={{ marginTop: "auto", marginBottom: "auto" }}>
-          <Text
-            style={{
-              color: "#5C7268",
-              fontSize: 10,
-              letterSpacing: "0.2em",
-              fontFamily: "var(--font-mono)",
-              marginBottom: 14,
-            }}
+        <div className={s.formWrap}>
+          <form
+            noValidate
+            aria-labelledby="signin-title"
+            className={`${s.form} ec-stagger`}
+            onSubmit={handleLogin}
           >
-            SYSTEM STATUS
-          </Text>
+            <p className={s.kicker}>Admin console</p>
+            <h1 className={s.title} id="signin-title">
+              Sign in
+            </h1>
+            <p className={s.lede}>Sign in to see how your kiosks are doing.</p>
 
-          <div
-            style={{
-              display: "flex",
-              alignItems: "baseline",
-              gap: 14,
-              marginBottom: 18,
-            }}
-          >
-            <span
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: "50%",
-                background: statusColor,
-                flexShrink: 0,
-                alignSelf: "center",
-                boxShadow: `0 0 0 4px ${statusColor}22`,
-                transition: "background 400ms",
-              }}
-            />
-            <Text
-              fw={700}
-              style={{
-                color: statusColor,
-                fontSize: 30,
-                letterSpacing: "-0.01em",
-                fontFamily: "var(--font-mono)",
-                lineHeight: 1,
-              }}
-            >
-              {statusLabel}
-            </Text>
-          </div>
-
-          <div style={{ display: "grid", gap: 1, background: "#1A2420" }}>
-            <StatRow
-              label="API ENDPOINT"
-              value={
-                health === null
-                  ? "—"
-                  : health.ok
-                    ? `${health.ms} ms`
-                    : "no response"
-              }
-              valueColor={health?.ok ? "#E7F0EB" : "#EF4444"}
-            />
-            <StatRow
-              label="SERVER TIME"
-              value={
-                health?.ts
-                  ? new Date(health.ts).toISOString().slice(11, 19) + " UTC"
-                  : "—"
-              }
-              valueColor="#E7F0EB"
-            />
-            <StatRow label="AUTH" value="RATE-LIMITED · 10/15MIN" valueColor="#FBBF24" />
-          </div>
-        </div>
-
-        <Text
-          style={{
-            // #3F5249 failed SS0's contrast check against #0A0F0D on a real
-            // screenshot; #5C7268 is the spec's own muted token and clears it.
-            color: "#5C7268",
-            fontSize: 10,
-            lineHeight: 1.7,
-            letterSpacing: "0.08em",
-            fontFamily: "var(--font-mono)",
-          }}
-        >
-          RESTRICTED. ADMIN CREDENTIALS REQUIRED.
-          <br />
-          ALL SESSIONS AND KIOSK COMMANDS ARE LOGGED.
-        </Text>
-      </Box>
-
-      {/* ── Right: the form, left-aligned and full-height, not a floating card ── */}
-      <Box
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          padding: "48px clamp(24px, 6vw, 72px)",
-          background: "#111816",
-        }}
-      >
-        <div style={{ width: "100%", maxWidth: 400 }}>
-          {/* Compact brand mark for the small-screen case, where the rail is hidden */}
-          <Box hiddenFrom="md" mb="xl">
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Zap color="#16A34A" size={18} strokeWidth={2.5} />
-              <Text
-                fw={700}
-                style={{
-                  color: "#E7F0EB",
-                  fontSize: 13,
-                  letterSpacing: "0.22em",
-                  fontFamily: "var(--font-mono)",
-                }}
-              >
-                ECOCHARGE OPS
-              </Text>
-            </div>
-          </Box>
-
-          <Title
-            order={1}
-            style={{
-              color: "#E7F0EB",
-              fontSize: 34,
-              fontWeight: 700,
-              letterSpacing: "-0.02em",
-              marginBottom: 6,
-            }}
-          >
-            Sign in
-          </Title>
-          <Text
-            style={{
-              color: "#8FA69B",
-              fontSize: 14,
-              marginBottom: 34,
-            }}
-          >
-            Fleet monitoring, kiosk commands, and the credit ledger.
-          </Text>
-
-          <form onSubmit={handleLogin}>
             <TextInput
+              ref={emailRef}
               required
+              autoComplete="username"
               label="Email"
-              placeholder="admin@ecocharge.ph"
-              size="md"
-              styles={inputStyles}
+              placeholder="you@ecocharge.example"
+              size="lg"
               type="email"
               value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.currentTarget.value })}
+              onChange={(e) =>
+                setForm({ ...form, email: e.currentTarget.value })
+              }
             />
             <PasswordInput
+              ref={passwordRef}
               required
+              autoComplete="current-password"
               label="Password"
-              mt="lg"
-              placeholder="••••••••"
-              size="md"
-              styles={inputStyles}
+              size="lg"
               value={form.password}
+              visibilityToggleButtonProps={{
+                "aria-label": showPassword ? "Hide password" : "Show password",
+                "aria-pressed": showPassword,
+                tabIndex: 0,
+              }}
+              visibilityToggleIcon={({ reveal }) =>
+                reveal ? (
+                  <EyeOff aria-hidden size={18} strokeWidth={1.75} />
+                ) : (
+                  <Eye aria-hidden size={18} strokeWidth={1.75} />
+                )
+              }
+              visible={showPassword}
               onChange={(e) =>
                 setForm({ ...form, password: e.currentTarget.value })
               }
+              onVisibilityChange={setShowPassword}
             />
-
-            {error && (
-              <Alert
-                color="red"
-                icon={<AlertCircle size={16} />}
-                mt="lg"
-                radius="xs"
-                styles={{ message: { fontSize: 13 } }}
-                variant="light"
-              >
-                {error}
-              </Alert>
-            )}
-
-            <Button
-              fullWidth
-              color="ecoGreen"
-              loading={loading}
-              mt="xl"
-              radius="xs"
-              rightSection={!loading && <ArrowRight size={16} />}
-              size="md"
-              styles={{ root: { height: 48, fontWeight: 600 } }}
-              type="submit"
-            >
+            <Button fullWidth loading={loading} mt={8} size="lg" type="submit">
               Sign in
             </Button>
+
+            {/* Below the button, so a banner never pushes the fields (or the
+                button under the cursor) out from under a person. */}
+            {error && (
+              <div className={s.error} role="alert">
+                <AlertCircle aria-hidden size={16} strokeWidth={1.75} />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <p className={s.hint}>
+              Admin accounts only. Everyone else uses the kiosk or the app.
+            </p>
           </form>
-
-          {/* Small-screen status line — the rail is hidden there, but the
-              reachability information is the whole point, so it still shows. */}
-          <Box hiddenFrom="md" mt="xl">
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Radio color={statusColor} size={13} />
-              <Text
-                style={{
-                  color: statusColor,
-                  fontSize: 11,
-                  letterSpacing: "0.14em",
-                  fontFamily: "var(--font-mono)",
-                }}
-              >
-                API {statusLabel}
-              </Text>
-            </div>
-          </Box>
         </div>
-      </Box>
-    </Box>
+      </section>
+
+      <aside aria-label="EcoCharge and service status" className={s.panel}>
+        <svg
+          aria-hidden
+          className={s.blob}
+          focusable="false"
+          preserveAspectRatio="xMinYMin slice"
+          viewBox="0 0 720 900"
+        >
+          {/* The drift is on the path, not the svg: moving the whole box slid
+              it off its own edge and showed a strip of ground (found by the
+              design review). The path overshoots the viewBox by design. */}
+          <path
+            className="ec-drift"
+            d="M-60 -60 L520 -60 C548 70 470 160 380 206 C286 254 240 302 200 374 C150 464 40 472 -60 412 Z"
+          />
+        </svg>
+
+        <p className={`${s.statement} ec-fade`}>
+          <span className={s.line}>Watch every bottle counted.</span>{" "}
+          <span className={s.line}>Keep every kiosk in view.</span>
+        </p>
+
+        <div aria-hidden className={s.halo} />
+        <Mascot className={`${s.mascot} ec-rise`} />
+
+        <div aria-hidden className={s.sheet}>
+          <svg
+            focusable="false"
+            preserveAspectRatio="none"
+            viewBox="0 0 720 132"
+          >
+            <path d="M0 44 C150 6 330 0 360 0 C390 0 570 6 720 44 L720 132 L0 132 Z" />
+          </svg>
+        </div>
+
+        <div className={s.status}>
+          <div className={s.cell}>
+            <span className={s.cellLabel}>API</span>
+            {/* Only the state is announced; the time changes every poll. */}
+            <span aria-live="polite" className={s.cellValue}>
+              <i aria-hidden className={s.dot} data-state={state} />
+              {statusLabel}
+            </span>
+          </div>
+          <div className={s.cell}>
+            <span className={s.cellLabel}>Response</span>
+            <span className={s.cellValue}>
+              {health?.ok ? `${health.ms} ms` : "—"}
+            </span>
+          </div>
+          <div className={s.cell}>
+            <span className={s.cellLabel}>Server time</span>
+            <span className={s.cellValue}>
+              {health?.ts
+                ? `${new Date(health.ts).toISOString().slice(11, 19)} UTC`
+                : "—"}
+            </span>
+          </div>
+        </div>
+      </aside>
+    </main>
   );
 }
-
-/** One label/value row in the status board. Mono numerals per SS3. */
-function StatRow({
-  label,
-  value,
-  valueColor,
-}: {
-  label: string;
-  value: string;
-  valueColor: string;
-}) {
-  return (
-    <div
-      style={{
-        background: "#0A0F0D",
-        padding: "11px 14px",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 16,
-      }}
-    >
-      <span
-        style={{
-          color: "#5C7268",
-          fontSize: 10,
-          letterSpacing: "0.16em",
-          fontFamily: "var(--font-mono)",
-        }}
-      >
-        {label}
-      </span>
-      <span
-        style={{
-          color: valueColor,
-          fontSize: 12,
-          fontFamily: "var(--font-mono)",
-          fontWeight: 600,
-        }}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-/** Square-cornered, flat inputs — an instrument panel, not a marketing form. */
-const inputStyles = {
-  label: {
-    color: "#8FA69B",
-    fontSize: 10,
-    letterSpacing: "0.16em",
-    textTransform: "uppercase" as const,
-    fontFamily: "var(--font-mono)",
-    marginBottom: 8,
-  },
-  input: {
-    background: "#0A0F0D",
-    borderColor: "#1A2420",
-    borderRadius: 2,
-    color: "#E7F0EB",
-    height: 48,
-    fontSize: 14,
-  },
-};

@@ -58,7 +58,11 @@ async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
     },
   });
 
-  if (res.status === 401) {
+  // A 401 means "your session ended" only when a session was actually sent.
+  // Without a token it is a refusal (a wrong password is a 401 too), and
+  // hard-redirecting to /login reloaded the sign-in page and wiped the error
+  // before anyone could read it - found 2026-09-22 by exercising the failure.
+  if (res.status === 401 && tok) {
     auth.clear();
     window.location.href = "/login";
   }

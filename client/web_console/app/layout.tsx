@@ -1,5 +1,6 @@
 import "@/styles/globals.css";
-import { Metadata } from "next";
+import { Metadata, Viewport } from "next";
+import { ColorSchemeScript } from "@mantine/core";
 import clsx from "clsx";
 
 import { Providers } from "./providers";
@@ -12,26 +13,31 @@ export const metadata: Metadata = {
   icons: { icon: "/favicon.ico" },
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+};
+
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <html suppressHydrationWarning className="dark" lang="en">
-      <head />
-      <body
-        className={clsx(
-          "min-h-screen font-sans antialiased",
-          fontSans.variable,
-          fontHeading.variable,
-          fontMono.variable,
-        )}
-        style={{ background: "#0A0F0D" }}
-      >
-        <Providers themeProps={{ attribute: "class", defaultTheme: "dark" }}>
-          {children}
-        </Providers>
+    <html
+      suppressHydrationWarning
+      className={clsx(
+        fontSans.variable,
+        fontHeading.variable,
+        fontMono.variable,
+      )}
+      lang="en"
+    >
+      <head>
+        <ColorSchemeScript defaultColorScheme="dark" />
+      </head>
+      <body className="min-h-screen font-sans antialiased">
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

@@ -1,245 +1,126 @@
 @import "tailwindcss";
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is([data-mantine-color-scheme="dark"] *));
+
+/*
+  The colour tokens are NOT in this file. They live in lib/mantineTheme.ts (the
+  one token source, brief 16 §4) and reach the page as `--ec-*` variables from
+  Mantine's cssVariablesResolver, separately for light and dark. This file
+  holds only what has no colour of its own: fonts, the reset, and motion.
+*/
 
 @theme {
-  /* Inter is banned (docs/planning/02-design-mandate.md SS1) - real families
-     wired via next/font in app/layout.tsx, exposed as CSS vars here. */
-  --font-sans: var(--font-manrope), Manrope, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-space-grotesk), "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
-
-  /* ── Brand greens ── */
-  --color-eco-forest:      #051A08;
-  --color-eco-deep:        #0A2E0F;
-  --color-eco-green:       #1B5E20;
-  --color-eco-green-mid:   #2E7D32;
-  --color-eco-green-light: #4CAF50;
-  --color-eco-spring:      #22C55E;
-  --color-eco-mint:        #86EFAC;
-
-  /* ── Nature accents ── */
-  --color-eco-teal:    #14B8A6;
-  --color-eco-lime:    #84CC16;
-  --color-eco-amber:   #F59E0B;
-  --color-eco-sky:     #0EA5E9;
-  --color-eco-moss:    #4A7C59;
-  --color-eco-bark:    #92400E;
-  --color-eco-sage:    #6B9E78;
-  --color-eco-dawn:    #FCD34D;
-  --color-eco-dusk:    #7C3AED;
-  --color-eco-coral:   #FCA5A5;
-  --color-eco-lavender:#C084FC;
-  --color-eco-honey:   #FDE68A;
-  --color-eco-river:   #38BDF8;
-  --color-eco-leaf:    #BEF264;
 }
 
-/* ============================================================================
-   BASE RESET
-============================================================================ */
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; padding: 0; overflow-x: hidden; }
 
-/* Pre-hydration paint color — must match mantineTheme.ts's bgApp (#0A0F0D),
-   not the unused legacy --color-eco-forest token, or dark mode flashes the
-   wrong shade before React mounts. */
-html        { background: #0A0F0D; }
-html.light  { background: #EEF7EE; }
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+html { background: var(--ec-bg); }
 
 body {
   margin: 0;
-  font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: var(--text);
-  background: transparent !important;
   min-height: 100vh;
+  font-family: var(--font-sans);
+  color: var(--ec-text);
+  background: var(--ec-bg);
 }
 
-/* ============================================================================
-   DESIGN TOKENS  (AIRAT-NA pattern — green edition)
-============================================================================ */
-:root {
-  /* ── Full green scale ── */
-  --green-50:  #F0FDF4;
-  --green-100: #DCFCE7;
-  --green-200: #BBF7D0;
-  --green-300: #86EFAC;
-  --green-400: #4ADE80;
-  --green-500: #22C55E;
-  --green-600: #16A34A;
-  --green-700: #15803D;
-  --green-800: #166534;
-  --green-900: #14532D;
-  --green-950: #052E16;
-
-  /* ── Deep forest ── */
-  --forest-950: #051A08;
-  --forest-900: #0A2E0F;
-  --forest-800: #1B5E20;
-  --forest-700: #2E7D32;
-  --forest-600: #388E3C;
-  --forest-500: #4CAF50;
-
-  /* ── Emerald ── */
-  --emerald-400: #34D399;
-  --emerald-500: #10B981;
-  --emerald-600: #059669;
-
-  /* ── Sage ── */
-  --sage-300: #A7C4B5;
-  --sage-400: #8FB49F;
-  --sage-500: #6B9E78;
-  --sage-600: #4A7C59;
-
-  /* ── Moss ── */
-  --moss-400: #6B8C5A;
-  --moss-500: #4A6741;
-  --moss-600: #354D2F;
-
-  /* ── Teal ── */
-  --teal-300: #5EEAD4;
-  --teal-400: #2DD4BF;
-  --teal-500: #14B8A6;
-  --teal-600: #0D9488;
-  --teal-700: #0F766E;
-
-  /* ── Sky ── */
-  --sky-300: #7DD3FC;
-  --sky-400: #38BDF8;
-  --sky-500: #0EA5E9;
-  --sky-600: #0284C7;
-
-  /* ── Lime ── */
-  --lime-300: #BEF264;
-  --lime-400: #A3E635;
-  --lime-500: #84CC16;
-  --lime-600: #65A30D;
-
-  /* ── Amber ── */
-  --amber-200: #FDE68A;
-  --amber-300: #FCD34D;
-  --amber-400: #FBBF24;
-  --amber-500: #F59E0B;
-  --amber-600: #D97706;
-  --amber-700: #B45309;
-
-  /* ── Honey ── */
-  --honey-300: #FEF08A;
-  --honey-400: #FDE047;
-  --honey-500: #EAB308;
-
-  /* ── Bark / earth ── */
-  --bark-400: #C27A3A;
-  --bark-500: #92400E;
-  --bark-600: #78350F;
-
-  /* ── Coral / berry ── */
-  --coral-300: #FCA5A5;
-  --coral-400: #F87171;
-  --coral-500: #EF4444;
-
-  /* ── Lavender ── */
-  --lavender-300: #D8B4FE;
-  --lavender-400: #C084FC;
-  --lavender-500: #A855F7;
-
-  /* ── Dawn / dusk ── */
-  --dawn-300: #FDE68A;
-  --dawn-400: #FCD34D;
-  --dusk-400: #818CF8;
-  --dusk-500: #6366F1;
-
-  /* ── Dark mode surfaces (default) ── */
-  --surface-0:      transparent;
-  --surface-1:      rgba(255,255,255,0.05);
-  --surface-2:      rgba(255,255,255,0.09);
-  --surface-3:      rgba(255,255,255,0.14);
-  --surface-card:   rgba(255,255,255,0.08);
-  --surface-solid:  rgba(255,255,255,0.96);
-  --surface-green:  rgba(76,175,80,0.13);
-  --surface-teal:   rgba(20,184,166,0.13);
-  --surface-amber:  rgba(245,158,11,0.13);
-  --surface-lime:   rgba(163,230,53,0.12);
-  --surface-sky:    rgba(14,165,233,0.12);
-  --surface-moss:   rgba(74,124,89,0.18);
-
-  --text-strong: #FFFFFF;
-  --text:        #F0FDF4;
-  --text-muted:  #A7F3D0;
-  --text-faint:  #6EE7B7;
-
-  --border:        rgba(255,255,255,0.13);
-  --border-strong: rgba(255,255,255,0.22);
-  --border-accent: rgba(76,175,80,0.38);
-  --border-teal:   rgba(20,184,166,0.33);
-  --border-amber:  rgba(245,158,11,0.33);
-  --border-lime:   rgba(163,230,53,0.28);
-  --border-sky:    rgba(14,165,233,0.28);
-
-  --glass-blur:    blur(18px);
-  --shadow:        0 12px 40px rgba(0,0,0,0.40);
-  --shadow-soft:   0 8px 20px rgba(0,0,0,0.28);
-  --shadow-green:  0 8px 32px rgba(76,175,80,0.28);
-  --shadow-teal:   0 8px 32px rgba(20,184,166,0.25);
-  --shadow-amber:  0 8px 32px rgba(245,158,11,0.25);
-  --glow-green:    0 0 28px rgba(76,175,80,0.50);
-  --glow-teal:     0 0 28px rgba(20,184,166,0.45);
-  --glow-amber:    0 0 28px rgba(245,158,11,0.42);
-  --glow-lime:     0 0 28px rgba(163,230,53,0.40);
+/* Telemetry is always Plex Mono with tabular figures (mandate §3; B2). */
+.ec-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 
-/* ── Light mode token overrides (AIRAT-NA pattern) ── */
-html.light {
-  --surface-0:      rgba(255,255,255,0.50);
-  --surface-1:      rgba(255,255,255,0.68);
-  --surface-2:      rgba(255,255,255,0.82);
-  --surface-3:      rgba(255,255,255,0.94);
-  --surface-card:   rgba(255,255,255,0.75);
-  --surface-solid:  rgba(255,255,255,0.98);
-  --surface-green:  rgba(22,163,74,0.08);
-  --surface-teal:   rgba(13,148,136,0.08);
-  --surface-amber:  rgba(217,119,6,0.08);
-  --surface-lime:   rgba(101,163,13,0.08);
-  --surface-sky:    rgba(2,132,199,0.08);
-  --surface-moss:   rgba(74,124,89,0.10);
-
-  --text-strong: #0F172A;
-  --text:        #1E293B;
-  --text-muted:  #166534;
-  --text-faint:  #4A7C59;
-
-  --border:        rgba(15,23,42,0.10);
-  --border-strong: rgba(15,23,42,0.18);
-  --border-accent: rgba(22,163,74,0.30);
-  --border-teal:   rgba(13,148,136,0.25);
-  --border-amber:  rgba(217,119,6,0.25);
-  --border-lime:   rgba(101,163,13,0.22);
-  --border-sky:    rgba(2,132,199,0.22);
-
-  --shadow:        0 12px 30px rgba(15,23,42,0.12);
-  --shadow-soft:   0 8px 18px rgba(15,23,42,0.08);
-  --shadow-green:  0 8px 24px rgba(22,163,74,0.16);
-  --glass-blur:    blur(20px);
+/* Keyboard focus that is visible on both grounds (>= 3:1 via --ec-primary). */
+:focus-visible {
+  outline: 2px solid var(--ec-primary);
+  outline-offset: 2px;
 }
 
-/* ============================================================================
-   PAGE ANIMATION UTILITIES
-============================================================================ */
-@keyframes fade-in    { from { opacity: 0; }                            to { opacity: 1; }                        }
-@keyframes slide-up-in{ from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-@keyframes scale-in   { from { transform: scale(0.96); opacity: 0; }    to { transform: scale(1); opacity: 1; }   }
-@keyframes shimmer    { from { background-position: -200% center; }     to { background-position: 200% center; }  }
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0    rgba(76,175,80,0.50); }
-  50%       { box-shadow: 0 0 0 14px rgba(76,175,80,0);   }
+/* Mantine resets an input's outline and moves only its border colour, which
+   is a ~1.5:1 shift (edge -> primary): you cannot tell which field is active.
+   A real ring, on the field and on the password field's wrapper. */
+.mantine-Input-input:focus,
+.mantine-PasswordInput-input:focus-within {
+  outline: 2px solid var(--ec-primary);
+  outline-offset: 1px;
 }
 
-.page-enter { animation: slide-up-in 0.40s cubic-bezier(0.16,1,0.3,1) both; }
-.page-fade  { animation: fade-in     0.30s ease both; }
-.page-scale { animation: scale-in    0.35s cubic-bezier(0.16,1,0.3,1) both; }
-.pulse-glow { animation: pulse-glow  2.2s ease-in-out infinite; }
+/* ========================================================================
+   Motion (B8). Entrance <= 400 ms, press <= 120 ms, one ambient element.
+   Every one of these is switched off under prefers-reduced-motion below.
+======================================================================== */
+@keyframes ec-rise {
+  from { transform: translateY(12px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
 
-.shimmer {
-  background: linear-gradient(90deg, var(--surface-1) 25%, var(--surface-3) 50%, var(--surface-1) 75%);
+@keyframes ec-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes ec-shimmer {
+  from { background-position: -200% 0; }
+  to   { background-position: 200% 0; }
+}
+
+/* A live value changed: a 150 ms wash of the amber at 15% (mandate §3). */
+@keyframes ec-pulse {
+  from { background-color: color-mix(in srgb, var(--ec-warn) 15%, transparent); }
+  to   { background-color: transparent; }
+}
+
+/* The one ambient element: the header blob drifts a few pixels, slowly. */
+@keyframes ec-drift {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(10px, 6px, 0); }
+}
+
+.ec-rise  { animation: ec-rise 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.ec-fade  { animation: ec-fade 0.28s ease backwards; }
+.ec-pulse { animation: ec-pulse 0.15s ease-out; }
+.ec-drift { animation: ec-drift 14s ease-in-out infinite; }
+
+/* `backwards`, never `both`: a forwards fill would HOLD the last keyframe's
+   transform on the element forever, and an inline `transform` beats :active,
+   so a button in a stagger group could never show its press (found 2026-09-22). */
+
+/* Children of a stagger group enter one after another: the last one lands at
+   150 ms + 240 ms = 390 ms, inside B8's 400 ms. */
+.ec-stagger > * { animation: ec-rise 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.ec-stagger > *:nth-child(2) { animation-delay: 30ms; }
+.ec-stagger > *:nth-child(3) { animation-delay: 60ms; }
+.ec-stagger > *:nth-child(4) { animation-delay: 90ms; }
+.ec-stagger > *:nth-child(5) { animation-delay: 120ms; }
+.ec-stagger > *:nth-child(n+6) { animation-delay: 150ms; }
+
+/* A pressable thing answers in <= 120 ms. */
+.ec-press { transition: transform 0.1s ease, background-color 0.12s ease; }
+.ec-press:active { transform: scale(0.98); }
+
+.ec-skeleton {
+  background: linear-gradient(90deg, var(--ec-raised) 25%, var(--ec-border) 50%, var(--ec-raised) 75%);
   background-size: 200% 100%;
-  animation: shimmer 1.6s infinite;
+  animation: ec-shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .ec-drift, .ec-skeleton { animation: none !important; }
 }

@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
 import {
   ActionIcon,
   Avatar,
@@ -13,6 +12,7 @@ import {
   Text,
   ThemeIcon,
   Tooltip,
+  useMantineColorScheme,
 } from "@mantine/core";
 import {
   BarChart3,
@@ -126,7 +126,9 @@ const navGroups = [
 export function AdminSidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { colorScheme, setColorScheme } = useMantineColorScheme();
+  const resolvedTheme = colorScheme === "auto" ? "dark" : colorScheme;
+  const setTheme = setColorScheme;
 
   // Read once on the client. sessionStorage is unavailable during SSR, so
   // reading it in an effect (not inline) keeps server and client markup
