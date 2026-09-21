@@ -30,3 +30,24 @@ export function binTone(level: number | null | undefined): Tone {
 
   return "ok";
 }
+
+/** The server raises its own "offline" alert after 2 minutes of silence; the
+ *  console judges a kiosk by the same rule. */
+export const OFFLINE_AFTER_MS = 120_000;
+
+/**
+ * A kiosk's status as it should be SHOWN. The `status` column is only as fresh
+ * as whoever last wrote it: seen live on 2026-09-22, it said "online" for a
+ * kiosk last seen 22 hours earlier, while the server's own alert said "offline
+ * for more than 2 minutes" - so the overview claimed "every kiosk is up". Silence
+ * longer than the alert threshold overrides an "online" claim.
+ */
+export function shownStatus(
+  status: "online" | "offline" | "error",
+  lastSeenMs: number,
+  now = Date.now(),
+): "online" | "offline" | "error" {
+  return status === "online" && now - lastSeenMs > OFFLINE_AFTER_MS
+    ? "offline"
+    : status;
+}

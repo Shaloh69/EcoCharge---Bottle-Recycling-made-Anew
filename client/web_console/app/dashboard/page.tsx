@@ -15,7 +15,7 @@ import {
   useAdminLive,
 } from "@/components/admin/shell/AdminLive";
 import { addToast } from "@/lib/toast";
-import { timeAgo, type Tone } from "@/lib/format";
+import { shownStatus, timeAgo, type Tone } from "@/lib/format";
 import {
   admin,
   type Alert as AlertRecord,
@@ -123,6 +123,16 @@ export default function DashboardPage() {
   const [failed, setFailed] = useState(false);
   // Live bin levels from the feed, keyed by kiosk id; they win over the list.
   const [bins, setBins] = useState<Record<number, number | null>>({});
+  // When the feed last heard from each kiosk: telemetry is proof of life, and
+  // it outranks a stale `status` column (see shownStatus).
+  const [seen, setSeen] = useState<Record<number, number>>({});
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+
+    return () => clearInterval(id);
+  }, []);
 
   const load = useCallback(() => {
     setFailed(false);
@@ -149,6 +159,7 @@ export default function DashboardPage() {
         ...prev,
         [event.kioskId!]: event.binLevel ?? null,
       }));
+      setSeen((prev) => ({ ...prev, [event.kioskId!]: Date.now() }));
     }
     if (event.type === "overview") {
       setOverview((prev) =>
@@ -167,14 +178,23 @@ export default function DashboardPage() {
     }
   });
 
+  // What each kiosk shows AS: silence longer than the server's own alert
+  // threshold beats an "online" flag nobody has updated.
+  const shown = (k: Kiosk) =>
+    shownStatus(
+      k.status,
+      Math.max(Date.parse(k.last_seen_at) || 0, seen[k.id] ?? 0),
+      now,
+    );
   const total = kiosks?.length ?? 0;
-  // The live "online" count and the kiosk list arrive separately and can
-  // disagree for a moment; the fleet can never have more online than it has.
-  const online = total > 0 ? Math.min(overview?.kiosks_online ?? 0, total) : 0;
+  const online = kiosks
+    ? kiosks.filter((k) => shown(k) === "online").length
+    : 0;
   const offline = total - online;
   const open = alerts?.length ?? 0;
+  const ready = overview !== null && kiosks !== null;
 
-  const sentence = !overview
+  const sentence = !ready
     ? "Checking the fleet…"
     : total === 0
       ? "No kiosks are registered yet."
@@ -239,7 +259,7 @@ export default function DashboardPage() {
               <div className={s.heroText}>
                 <p className={s.kicker}>Fleet status</p>
                 <div className={s.bigNumber}>
-                  {overview ? (
+                  {ready ? (
                     <>
                       <span className={`${s.value} ec-num`}>
                         <Live value={online} />
@@ -340,8 +360,8 @@ export default function DashboardPage() {
                             <BinMeter level={level} />
                           </div>
                           <span className={s.pillCell}>
-                            <StatusPill tone={KIOSK_STATUS[k.status].tone}>
-                              {KIOSK_STATUS[k.status].label}
+                            <StatusPill tone={KIOSK_STATUS[shown(k)].tone}>
+                              {KIOSK_STATUS[shown(k)].label}
                             </StatusPill>
                           </span>
                         </div>
