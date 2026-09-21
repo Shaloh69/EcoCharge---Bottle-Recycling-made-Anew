@@ -6,6 +6,23 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-22 (latest) — UI redo: admin page 2, the shell and `/dashboard`; the temporary admin account was blocked
+
+**The user asked for a temporary admin account (real data for the admin revamp). The auto-mode classifier refused it ("Modify Shared Resources")** — registering an account on the live API/DB — so nothing was created (checked: no credentials file, login probe 401). Not worked around. The revamp went on with mocked API responses (the real shapes from `lib/api.ts`), which is enough to build and gate a page but is NOT real data. Finishing steps are in the checklist. Worth knowing: `prisma/seed.ts` "wipes ALL data" — it must never be used to make an admin.
+
+**Done:** the shell (sidebar, header, inset panel, mobile sheet, live badge, alert strip) and `/dashboard`, committed; evidence on the checklist item.
+
+**What the code and the docs did not say:**
+- **Two sticky bars at `top: 0` stack the wrong way round.** The alert strip (z 30) covered the header (z 20) on scroll. It only shows once you scroll with an offline kiosk, which no first screenshot has. The design-review agent's own capture found it.
+- **`overflow-x: hidden` on BOTH `html` and `body` makes `<body>` a scroll container**: `window.scrollY` never moves and sticky bars pin to the wrong thing. `overflow-x: clip` does not. This predated the shell (it came from the 2026-08 CSS).
+- **A decorative blob the same tint as the card under it dissolves the card's corner.** I had checked the blob's text contrast, not its edge against its neighbour.
+- **A shell with several `useMascot()` calls rolls several times** — one screen could show Buer and the suit mascot together. One roll per page view now (`MascotContext`).
+- **The empty state found a logic bug the populated one hid:** "-2 of 0 kiosks are offline" when the live online count and the kiosk list disagreed. Always shoot the empty and the inconsistent state.
+- **Harness traps:** the Playwright MCP sandbox has no `setTimeout` or `URL` (use `page.waitForTimeout`); a mocked long-poll that answers instantly is re-polled in a tight loop and freezes the page (hold it open ~25 s); never wait for `networkidle` on a page that long-polls. A subagent that dies on a rate limit can be RESUMED with `SendMessage` and hands over what it already found — its saved screenshots were the evidence.
+- The agent had no `browser_run_code_unsafe`, so it mocked `window.fetch` in-page; its report says which findings are seen and which are code-read.
+
+**Left open, deliberately:** real data; a screen reader; 200% zoom; the 13 admin pages after this one.
+
 ## 2026-09-22 (later) — Flutter was here all along; Buer's "hello" deleted; the Arabic voice generated; the APK built but not yet live
 
 **Three user instructions:** (1) *"This laptop has Flutter"* — it does: `D:\Projects-Shem\Flutter\flutter` (3.47.1), **not on PATH**, which is why the checklist and this assistant both said it was missing. The sibling projects' `local.properties` had the path all along (saved to persistent memory). (2) *"Check the drives"* — see below. (3) *"'Hi, hello, how are you?' for Buer is not present, delete that; that only happens with the Arabic accent"* — done: Buer has no first-touch line and is silent; the line exists only in the Arabic-accented voice. I read it that way (the alternative — that the user wanted both generated files removed — would leave the easter egg with no first-touch either, which contradicts "only happens with the Arabic accent"). Removed: `playLine("hello","buer")` is a no-op, the start page speaks it only for the suit mascot, `hello.*` is gone from the asset sync, the unused "Hi!" clip (`hi-source.*`, manifest entry, its cut) is deleted, `generate_voice.py` lost its Buer mode. Brief §3.5 V3/V4, prompt 17, the matrix (G1), REFERENCES and the checklist all say so with the date.

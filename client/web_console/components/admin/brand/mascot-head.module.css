@@ -1,0 +1,27 @@
+.head {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ec-blob-b);
+  box-shadow: 0 0 0 2px var(--ec-border);
+}
+
+/* Buer (1046x889): head and shoulders sit in the top-left 55% x 62% of the
+   still, so the image is scaled up and pulled left until that fills the circle. */
+.head img {
+  position: absolute;
+  top: 0;
+  left: -36%;
+  width: 182%;
+  max-width: none;
+  height: auto;
+}
+
+/* The suit mascot (884x1028) is portrait: his head is the top 56%. */
+.head[data-mascot="easterEgg"] img {
+  top: -4%;
+  left: -33%;
+  width: 167%;
+}

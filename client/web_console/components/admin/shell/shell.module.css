@@ -1,0 +1,344 @@
+/*
+  The console frame. Colour comes only from the --ec-* tokens.
+  Two surfaces (B5): --ec-bg behind the sidebar and header, --ec-panel for the
+  page, floating on it as an inset sheet (shadcn-admin's shell).
+*/
+
+.frame {
+  display: flex;
+  min-height: 100dvh;
+  background: var(--ec-bg);
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  flex: none;
+  width: 264px;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------- sidebar --- */
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 20px 12px 12px;
+}
+
+.brand {
+  padding: 4px 12px 20px;
+}
+
+.groups {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ec-edge) transparent;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.groupLabel {
+  margin: 0 0 4px;
+  padding: 0 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ec-text-2);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ec-text-2);
+  text-decoration: none;
+  border-radius: 10px;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.item:hover {
+  color: var(--ec-text);
+  background: var(--ec-raised);
+}
+
+.item[data-active] {
+  font-weight: 600;
+  color: var(--ec-primary-text);
+  background: var(--ec-primary-soft);
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.count {
+  min-width: 22px;
+  padding: 1px 7px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--ec-text);
+  background: var(--ec-raised);
+  border-radius: 999px;
+}
+
+.count[data-urgent] {
+  color: var(--ec-bad-text);
+  background: var(--ec-bad-soft);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  color: var(--ec-text);
+  border: 1px solid var(--ec-border);
+  border-radius: 12px;
+  background: var(--ec-panel);
+}
+
+.account:hover {
+  background: var(--ec-raised);
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ec-on-primary);
+  background: var(--ec-primary);
+  border-radius: 50%;
+}
+
+.accountText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.accountName,
+.accountEmail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.accountName {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.accountEmail {
+  font-size: 12px;
+  color: var(--ec-text-2);
+}
+
+/* -------------------------------------------------------------- header --- */
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 72px;
+  padding: 0 24px 0 8px;
+  background: var(--ec-bg);
+}
+
+.burger {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ec-text);
+  cursor: pointer;
+  border: 1px solid var(--ec-edge);
+  border-radius: 12px;
+  background: var(--ec-panel);
+}
+
+.crumb {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ec-text-2);
+}
+
+.crumbHere {
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ec-text-2);
+  border: 1px solid var(--ec-border);
+  border-radius: 999px;
+  background: var(--ec-panel);
+}
+
+.liveText {
+  white-space: nowrap;
+}
+
+.liveDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ec-muted);
+}
+
+.live[data-live] {
+  color: var(--ec-primary-text);
+}
+
+.live[data-live] .liveDot {
+  background: var(--ec-primary);
+  animation: liveBeat 2.4s ease-in-out infinite;
+}
+
+@keyframes liveBeat {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ec-primary) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--ec-primary) 0%, transparent);
+  }
+}
+
+/* ------------------------------------------------------------- content --- */
+
+.content {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin: 0 16px 16px 0;
+  overflow: hidden;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 20px;
+  box-shadow: var(--ec-shadow);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------- responsive --- */
+
+@media (max-width: 900px) {
+  .sidebar {
+    display: none;
+  }
+
+  .burger {
+    display: grid;
+  }
+
+  .header {
+    padding: 0 12px;
+  }
+
+  .item {
+    min-height: 44px;
+  }
+
+  .content {
+    margin: 0 8px 8px;
+    border-radius: 16px;
+  }
+
+  /* On a phone the header keeps the three things a person needs: the menu, the
+     live state and the theme. The breadcrumb yields the room. */
+  .crumbGroup,
+  .crumb > span[aria-hidden] {
+    display: none;
+  }
+}
+
+@media (max-width: 430px) {
+  /* Below ~430px the header cannot hold the menu, the live label, the three-way
+     theme control and the mascot: the label keeps only its dot, and stays
+     readable to a screen reader. */
+  .liveText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 600px) {
+  /* The breadcrumb is the first thing to go: the page's own title says where
+     you are, and the menu, the live state and the theme are what a phone needs. */
+  .crumb {
+    visibility: hidden;
+  }
+
+  .live {
+    padding: 0 8px;
+  }
+}

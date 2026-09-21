@@ -1,0 +1,458 @@
+/*
+  Overview. One focal element (the fleet hero, B1), then three plain lists in
+  different widths (B6) - not a row of identical stat cards. Tokens only.
+*/
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.hero {
+  grid-column: span 8;
+}
+.alerts {
+  grid-column: span 4;
+}
+.kiosks {
+  grid-column: span 7;
+}
+.bottles {
+  grid-column: span 5;
+}
+
+/* ---------------------------------------------------------------- hero --- */
+
+.heroCard {
+  position: relative;
+  min-height: 340px;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--ec-blob-a);
+  border-radius: 16px;
+}
+
+.heroBlob {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.heroBlob path {
+  fill: var(--ec-blob-b);
+}
+
+.halo {
+  position: absolute;
+  z-index: 1;
+  right: 4%;
+  bottom: 40px;
+  width: min(44%, 300px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ec-blob-b);
+}
+
+.mascot {
+  position: absolute;
+  z-index: 2;
+  right: 2%;
+  bottom: 0;
+  width: min(52%, 380px);
+  height: auto;
+}
+
+.mascot[data-mascot="easterEgg"] {
+  right: 8%;
+  width: min(34%, 250px);
+}
+
+.heroText {
+  position: relative;
+  z-index: 3;
+  max-width: 52%;
+  padding: 28px 0 0 28px;
+}
+
+.kicker {
+  margin: 0 0 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ec-primary-text);
+}
+
+.bigNumber {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  color: var(--ec-heading);
+}
+
+.bigNumber .value {
+  font-size: clamp(3.25rem, 6vw, 4.75rem);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.bigNumber .of {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ec-text);
+}
+
+.sentence {
+  margin: 12px 0 0;
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ec-heading);
+}
+
+.sheet {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 112px;
+  pointer-events: none;
+}
+
+.sheet svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sheet path {
+  fill: var(--ec-panel);
+}
+
+.stats {
+  position: absolute;
+  z-index: 4;
+  right: 24px;
+  bottom: 16px;
+  left: 24px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stat dt {
+  order: 1;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ec-text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.stat dd {
+  order: 0;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ec-text);
+  border-radius: 4px;
+}
+
+/* ---------------------------------------------------------------- cards --- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 20px;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  color: var(--ec-heading);
+}
+
+.cardLink {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ec-primary-text);
+  text-decoration: none;
+}
+
+.cardLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 10px;
+  transition: background-color 0.12s ease;
+}
+
+.row + .row {
+  border-top: 1px solid var(--ec-border);
+  border-radius: 0 0 10px 10px;
+}
+
+a.row:hover {
+  background: var(--ec-raised);
+}
+
+.rowMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowTitle {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ec-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.wrap {
+  white-space: normal;
+}
+
+.rowSub {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ec-text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rowSide {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+}
+
+.meterCell {
+  width: 150px;
+}
+
+.credits {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ec-primary-text);
+}
+
+/* An empty list is a small scene, not a blank: the mascot and one warm line. */
+.empty {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0 4px;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ec-text-2);
+}
+
+.emptyText strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 15px;
+  color: var(--ec-text);
+}
+
+.cardAction {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ec-text);
+  text-decoration: none;
+  border: 1px solid var(--ec-edge);
+  border-radius: 999px;
+}
+
+.cardAction:hover {
+  background: var(--ec-raised);
+}
+
+.failure {
+  margin: 0 0 16px;
+  color: var(--ec-bad-text);
+}
+
+.linkButton {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/* --------------------------------------------------------- responsive --- */
+
+@media (max-width: 1180px) {
+  .hero,
+  .alerts,
+  .kiosks,
+  .bottles {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 900px) {
+  .grid {
+    gap: 16px;
+  }
+
+  .heroCard {
+    min-height: 352px;
+  }
+
+  .heroText {
+    max-width: 62%;
+    padding: 20px 0 0 20px;
+  }
+
+  /* Four compact columns, not a 2x2 grid: the sheet stays short enough that
+     the mascot's head and shoulders are still above it. */
+  .sheet {
+    height: 92px;
+  }
+
+  .stats {
+    right: 14px;
+    bottom: 12px;
+    left: 14px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat dd {
+    font-size: 18px;
+  }
+
+  .stat dt {
+    font-size: 11px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  .mascot {
+    width: min(64%, 280px);
+  }
+
+  .mascot[data-mascot="easterEgg"] {
+    width: min(44%, 190px);
+  }
+
+  .halo {
+    bottom: 60px;
+    width: min(50%, 210px);
+  }
+
+  /* A kiosk row keeps its bin meter: name and status on one line, the meter
+     full-width beneath (it was hidden here, which lost the bin level). */
+  .kioskRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "main pill"
+      "meter meter";
+    gap: 8px 12px;
+    padding-block: 12px;
+  }
+
+  .kioskRow .rowMain {
+    grid-area: main;
+  }
+
+  .kioskRow .rowSide {
+    display: contents;
+  }
+
+  .kioskRow .pillCell {
+    grid-area: pill;
+  }
+
+  .kioskRow .meterCell {
+    grid-area: meter;
+    width: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  /* The hero is the focal point: on a phone it gets the height for her head,
+     shoulders, arm and bottle to show above the sheet, not just a head. */
+  .heroCard {
+    min-height: 452px;
+  }
+
+  .heroText {
+    max-width: 66%;
+  }
+
+  .mascot {
+    width: min(90%, 300px);
+  }
+
+  .mascot[data-mascot="easterEgg"] {
+    width: min(56%, 220px);
+  }
+
+  .halo {
+    width: min(66%, 240px);
+  }
+}

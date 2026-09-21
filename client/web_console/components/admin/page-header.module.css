@@ -1,0 +1,80 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 32px 32px 8px;
+}
+
+/* Positioned against .content (position: relative; overflow: hidden), not the
+   header, so the panel's own rounded corner clips it. */
+.blob {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  /* Ends above the first thing under the header: a blob the same tint as the
+     hero card ran into it and dissolved the card's corner (design review). */
+  width: min(440px, 90%);
+  height: auto;
+  pointer-events: none;
+}
+
+.blobA {
+  fill: var(--ec-blob-a);
+}
+
+.blobB {
+  fill: var(--ec-blob-b);
+}
+
+.text {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ec-heading);
+}
+
+.description {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ec-text-2);
+}
+
+.actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.body {
+  position: relative;
+  z-index: 1;
+  padding: 24px 32px 32px;
+}
+
+@media (max-width: 900px) {
+  .header {
+    padding: 24px 20px 4px;
+  }
+
+  .title {
+    font-size: 1.875rem;
+  }
+
+  .body {
+    padding: 20px 20px 24px;
+  }
+}

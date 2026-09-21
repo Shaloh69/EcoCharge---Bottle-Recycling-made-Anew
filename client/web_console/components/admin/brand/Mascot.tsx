@@ -2,11 +2,11 @@
 
 import Image from "next/image";
 
-import { useMascot } from "@/lib/mascot";
+import { useMascotRoll } from "./MascotContext";
 
 /**
  * The mascot for this appearance: Buer, or - one time in a hundred - the suit
- * mascot (brief 16 §3.4). The roll is `useMascot()`: cryptographic, once per
+ * mascot (brief 16 §3.4). The roll is `useMascotRoll()`: cryptographic, once per
  * mount, `?mascot=male` / `?mascot=default` to force it for a screenshot.
  *
  * Both stills are CUT AT THE WAIST in the source (brief §3.2), so a parent must
@@ -20,7 +20,7 @@ const SIZES = {
 } as const;
 
 export function Mascot({ className }: { className?: string }) {
-  const mascot = useMascot();
+  const mascot = useMascotRoll();
 
   if (!mascot) return null;
 

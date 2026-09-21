@@ -17,10 +17,14 @@
 * { box-sizing: border-box; }
 
 html, body {
-  height: 100%;
   margin: 0;
   padding: 0;
-  overflow-x: hidden;
+}
+
+/* `clip`, not `hidden`: hidden made <body> a scroll container of its own, so
+   window.scrollY never moved and sticky bars pinned to the wrong thing. */
+body {
+  overflow-x: clip;
 }
 
 html { background: var(--ec-bg); }
