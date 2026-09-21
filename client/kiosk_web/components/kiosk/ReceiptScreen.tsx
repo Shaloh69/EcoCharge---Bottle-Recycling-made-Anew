@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useRef } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { IconCheck, IconDoorExit } from "@tabler/icons-react";
 
@@ -8,6 +9,7 @@ import { RECEIPT_RETURN_S } from "@/hooks/useVisitEnd";
 import { leaveToStart } from "@/lib/api";
 import placement from "@/lib/brand/mascot-placement.json";
 import { useMascot } from "@/lib/mascot";
+import { playLine } from "@/lib/speech";
 
 /**
  * The end of a visit - both receipts (redo 2026-09-20). References: deck
@@ -49,6 +51,14 @@ export function ReceiptScreen({
   secondsLeft: number;
 }) {
   const mascot = useMascot();
+  const spoke = useRef(false);
+
+  // The visit is over: one goodbye, in this screen's voice (V3/V4).
+  useEffect(() => {
+    if (!mascot || spoke.current) return;
+    spoke.current = true;
+    playLine("goodbye", mascot === "easterEgg" ? "easterEgg" : "buer");
+  }, [mascot]);
   const reduce = useReducedMotion();
   const m = mascot ?? "buer";
   const box = m === "buer" ? placement.default : placement.easterEgg;

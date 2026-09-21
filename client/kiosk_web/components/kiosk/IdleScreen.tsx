@@ -23,6 +23,7 @@ import { useI18n } from "@/lib/i18n";
 import placement from "@/lib/brand/mascot-placement.json";
 import { useMascot } from "@/lib/mascot";
 import { readSound } from "@/lib/sound";
+import { stopSpeech } from "@/lib/speech";
 
 /**
  * The attract loop (brief 16 §3.5 V2), shown after HOME_IDLE_MS on `/start`.
@@ -177,7 +178,11 @@ export function IdleScreen({ onDismiss }: { onDismiss: () => void }) {
         aria-label={m.idle.tap}
         className="absolute inset-0 cursor-pointer appearance-none border-0 bg-transparent p-0 text-left outline-none"
         type="button"
-        onClick={onDismiss}
+        onClick={() => {
+          // A person is here: the machine stops talking at once (V3).
+          stopSpeech();
+          onDismiss();
+        }}
       >
         <AnimatePresence mode="wait">
           {phase === "video" ? (

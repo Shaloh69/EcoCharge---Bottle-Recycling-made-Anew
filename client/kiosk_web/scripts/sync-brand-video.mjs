@@ -1,5 +1,5 @@
-// Copies the idle video from the repo's brand/ folder into public/ so Next can
-// serve it. It runs before `dev` and before `build`.
+// Copies the idle video and the event voice lines from the repo's brand/
+// folder into public/ so Next can serve them. Runs before `dev` and `build`.
 //
 // Why a copy and not a checked-in duplicate: the three files are ~16 MB, and
 // they already live in git once under brand/video/ (the pipeline that makes
@@ -13,36 +13,63 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = join(here, "..", "..", "..", "brand", "video");
-const dest = join(here, "..", "public", "brand", "video");
-const FILES = [
-  "idle-welcome.webm",
-  "idle-welcome.mp4",
-  "idle-welcome-poster.webp",
-  "idle-welcome.json",
-  "idle-welcome.en.vtt",
+const brand = join(here, "..", "..", "..", "brand");
+const pub = join(here, "..", "public", "brand");
+/** [source folder, published folder, files]. A missing file is warned about, not fatal. */
+const GROUPS = [
+  [
+    join(brand, "video"),
+    join(pub, "video"),
+    [
+      "idle-welcome.webm",
+      "idle-welcome.mp4",
+      "idle-welcome-poster.webp",
+      "idle-welcome.json",
+      "idle-welcome.en.vtt",
+    ],
+  ],
+  [
+    join(brand, "audio"),
+    join(pub, "audio"),
+    // The generated lines (hello*, *-male) are copied when they exist; the
+    // kiosk is simply silent for a line whose file is not there yet.
+    [
+      "welcome.webm",
+      "welcome.m4a",
+      "choose.webm",
+      "choose.m4a",
+      "goodbye.webm",
+      "goodbye.m4a",
+      "hello.webm",
+      "hello.m4a",
+      "hello-male.webm",
+      "welcome-male.webm",
+      "choose-male.webm",
+      "goodbye-male.webm",
+      "event-lines.json",
+    ],
+  ],
 ];
 
-if (!existsSync(src)) {
-  // Not fatal: the idle screen falls back to its silent pages without the
-  // video, and a build on a machine without brand/ must not die here.
-  console.warn(`[brand-video] ${src} not found — skipping`);
-  process.exit(0);
-}
-
-mkdirSync(dest, { recursive: true });
 let copied = 0;
 
-for (const f of FILES) {
-  const from = join(src, f);
-  const to = join(dest, f);
-
-  if (!existsSync(from)) {
-    console.warn(`[brand-video] missing ${f}`);
+for (const [src, dest, files] of GROUPS) {
+  if (!existsSync(src)) {
+    // Not fatal: the page falls back to silence, and a build on a machine
+    // without brand/ must not die here.
+    console.warn(`[brand-assets] ${src} not found — skipping`);
     continue;
   }
-  if (existsSync(to) && statSync(to).mtimeMs >= statSync(from).mtimeMs) continue;
-  cpSync(from, to);
-  copied += 1;
+  mkdirSync(dest, { recursive: true });
+  for (const f of files) {
+    const from = join(src, f);
+    const to = join(dest, f);
+
+    if (!existsSync(from)) continue;
+    if (existsSync(to) && statSync(to).mtimeMs >= statSync(from).mtimeMs)
+      continue;
+    cpSync(from, to);
+    copied += 1;
+  }
 }
-console.log(`[brand-video] ${copied} file(s) copied into public/brand/video`);
+console.log(`[brand-assets] ${copied} file(s) copied into public/brand`);

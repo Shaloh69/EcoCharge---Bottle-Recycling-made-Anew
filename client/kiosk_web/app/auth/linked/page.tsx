@@ -9,6 +9,7 @@ import { SheetBackdrop } from "@/components/kiosk/SheetBackdrop";
 import { leaveToStart, userStore } from "@/lib/api";
 import placement from "@/lib/brand/mascot-placement.json";
 import { useMascot } from "@/lib/mascot";
+import { playLine } from "@/lib/speech";
 
 /**
  * Kiosk /auth/linked - the phone just linked; greet the person, then go on
@@ -50,6 +51,12 @@ export default function LinkedPage() {
   const [left, setLeft] = useState(AUTO_MS / 1000);
 
   useEffect(() => setUser(userStore.get()), []);
+
+  // The visit has just started: greet once, in this screen's own voice.
+  useEffect(() => {
+    if (!mascot) return;
+    playLine("welcome", mascot === "easterEgg" ? "easterEgg" : "buer");
+  }, [mascot]);
 
   useEffect(() => {
     const started = Date.now();

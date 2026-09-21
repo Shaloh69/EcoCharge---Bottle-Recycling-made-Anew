@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import {
@@ -20,6 +20,7 @@ import { usePorts } from "@/hooks/usePorts";
 import { kioskApi, user, userStore, type Tariff } from "@/lib/api";
 import placement from "@/lib/brand/mascot-placement.json";
 import { useMascot } from "@/lib/mascot";
+import { playLine } from "@/lib/speech";
 import { waitText } from "@/lib/wait";
 
 const KIOSK_ID = process.env.NEXT_PUBLIC_KIOSK_ID ?? "1";
@@ -96,6 +97,16 @@ export default function SessionPage() {
   useEffect(() => {
     if (slotsFull && availablePorts.length > 0) setSlotsFull(false);
   }, [slotsFull, availablePorts.length]);
+
+  // "Please select an option." - said once per visit to this page, and only
+  // once the mascot is settled so the voice matches the face (V4).
+  const spoke = useRef(false);
+
+  useEffect(() => {
+    if (!mascot || spoke.current) return;
+    spoke.current = true;
+    playLine("choose", mascot === "easterEgg" ? "easterEgg" : "buer");
+  }, [mascot]);
 
   const hasCredits = (credits ?? 0) > 0;
   const minutes =

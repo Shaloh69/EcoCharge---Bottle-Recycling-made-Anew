@@ -1,0 +1,39 @@
+{
+  "source": "docs/design-reference/brand/video/event-voice-lines-source.mp4",
+  "transcribed_with": "faster-whisper 1.2.1 (MIT), model small, int8 CPU",
+  "loudness": "-16 LUFS integrated, -1.5 dBTP",
+  "clips": [
+    {
+      "id": "welcome",
+      "text": "Welcome to EcoCharge!",
+      "start": 0.0,
+      "end": 2.05,
+      "event": "a visit starts (the phone has just linked)",
+      "duration": 1.87
+    },
+    {
+      "id": "choose",
+      "text": "Please select an option.",
+      "start": 2.6,
+      "end": 4.05,
+      "event": "the hub is shown, with something to choose",
+      "duration": 1.44
+    },
+    {
+      "id": "goodbye",
+      "text": "See you next time!",
+      "start": 4.6,
+      "end": 5.8,
+      "event": "a receipt - the visit is over",
+      "duration": 1.1
+    },
+    {
+      "id": "hi-source",
+      "text": "Hi!",
+      "start": 7.05,
+      "end": 8.05,
+      "event": "NOT USED - the first touch says 'Hi, hello, how are you?', which is generated",
+      "duration": 0.37
+    }
+  ]
+}

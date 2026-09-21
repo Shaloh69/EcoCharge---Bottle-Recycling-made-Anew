@@ -13,6 +13,7 @@ import {
 
 import { KioskStage, STAGE_H, STAGE_W } from "@/components/kiosk/KioskStage";
 import { useMascot, type Mascot } from "@/lib/mascot";
+import { playLine } from "@/lib/speech";
 import lockup from "@/lib/brand/logo-lockup.json";
 import placement from "@/lib/brand/mascot-placement.json";
 
@@ -97,6 +98,9 @@ export default function StartPage() {
 
   const proceed = () => {
     if (toDiag.current) return;
+    // The first touch is the one line the machine says unprompted (V3), in
+    // the voice of the mascot already on this screen (V4).
+    playLine("hello", mascot === "easterEgg" ? "easterEgg" : "buer");
     router.push("/auth");
   };
 

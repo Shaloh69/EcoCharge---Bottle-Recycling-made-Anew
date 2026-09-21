@@ -49,9 +49,23 @@ EngiRent reference (`design-sparx/mantine-analytics-dashboard`,
 | **Real-ESRGAN, `realesr-animevideov3` x2** (ncnn-vulkan build) | upscaling the idle video 720×1280 → 1080×1920 (V1) | github.com/xinntao/Real-ESRGAN, release v0.2.5.0, `realesrgan-ncnn-vulkan-20220424-windows.zip` | Real-ESRGAN and its models BSD-3-Clause; the ncnn-vulkan port MIT |
 | **RIFE v4.6** (`rife-ncnn-vulkan`) | the 5-frame bridge that closes the idle video's loop (V1) | github.com/nihui/rife-ncnn-vulkan, release 20221029 | MIT (LICENSE in the zip, © 2020 nihui); RIFE model MIT (hzwer) |
 | ffmpeg 7.1 (imageio-ffmpeg build) | frame extraction, loudness normalisation, VP9-alpha / H.264 encode | pypi.org/project/imageio-ffmpeg | LGPL/GPL build, used as a tool only — nothing of it ships |
+| **faster-whisper 1.2.1** (model `small`, int8, CPU) | reading the four event lines out of `event-voice-lines-source.mp4` so each clip could be cut at the right word (V3) | github.com/SYSTRAN/faster-whisper | MIT (model weights from OpenAI Whisper, MIT) |
+| **Chatterbox 0.1.7** (Resemble AI) | **chosen for** the lines the recording never said: "Hi, hello, how are you?" in Buer's voice (V3), and every line again in the male voice for the easter egg (V4). **Not yet run to completion** (2026-09-22): it installs and loads, but the dev PC runs out of memory mapping the weights — see the checklist | github.com/resemble-ai/chatterbox | **MIT — code and weights** |
 
 Both GPU tools run offline on the dev machine's RTX 3050 via Vulkan. Download
 URLs are in `brand/tools/idle_video.py`'s docstring so the video can be rebuilt.
+
+**Why Chatterbox and not XTTS-v2.** XTTS is the better-known cloner and its
+quality is comparable, but its licence is **CPML — non-commercial**, which a
+public pilot could not rely on; F5-TTS's code is MIT but its published weights
+are trained on a non-commercial corpus. Chatterbox is MIT for both, clones
+from a few seconds of reference audio, and runs offline on CPU (this machine's
+torch is CPU-only), so it is the best QUALITY available without a licence that
+forbids the use. It pins `torch==2.6.0`, so it is installed in a throwaway
+venv rather than the repo's Python — `brand/tools/generate_voice.py` says how.
+Buer's reference is her own three cut lines, so the generated line sits beside
+them in the same voice and the same recording.
+
 
 ## AI-generated content (credit on the about page)
 

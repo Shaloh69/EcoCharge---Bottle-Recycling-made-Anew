@@ -40,3 +40,4 @@ package-lock.json
 bun.lockb
 # the idle video, copied from repo-root brand/video by scripts/sync-brand-video.mjs
 /public/brand/video/
+/public/brand/audio/
