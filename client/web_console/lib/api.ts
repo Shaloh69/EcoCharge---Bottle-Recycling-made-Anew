@@ -201,6 +201,8 @@ export interface Kiosk {
   status: "online" | "offline" | "error";
   last_seen_at: string | null;
   bin_level: number | null;
+  /** The list endpoint returns each kiosk's device key (admin only): treat it as a credential. */
+  api_key?: string;
 }
 export interface Telemetry {
   id: number;

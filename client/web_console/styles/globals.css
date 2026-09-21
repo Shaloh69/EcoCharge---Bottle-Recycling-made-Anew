@@ -35,6 +35,11 @@ body {
 
 html { background: var(--ec-bg); }
 
+/* The sticky header (72px) and the alert strip under it (up to ~64px on a phone) cover
+   whatever a fragment link or a focus jump scrolls to the top of the viewport: the skip
+   link put the first control on the page behind them (design review, 2026-09-22). */
+html { scroll-padding-top: 148px; }
+
 body {
   margin: 0;
   min-height: 100vh;

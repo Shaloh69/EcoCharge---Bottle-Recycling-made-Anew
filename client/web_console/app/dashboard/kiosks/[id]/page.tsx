@@ -1,251 +1,223 @@
 "use client";
-import { useEffect, useState, useCallback, use } from "react";
+import { use, useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Button, Modal, Skeleton, TextInput } from "@mantine/core";
 import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Center,
-  Group,
-  Loader,
-  NativeSelect,
-  SimpleGrid,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-} from "@mantine/core";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+  Activity,
+  ArrowLeft,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  Pencil,
+  Play,
+  RefreshCw,
+  Rewind,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
 
-import { addToast } from "@/lib/toast";
+import s from "./kiosk-detail.module.css";
+
+import { GuardedButton } from "@/components/admin/kiosk/GuardedButton";
+import { HeartbeatStrip } from "@/components/admin/kiosk/HeartbeatStrip";
+import { PortCard } from "@/components/admin/kiosk/PortCard";
+import { SensorPanel } from "@/components/admin/kiosk/SensorPanel";
+import { useAdminEvents } from "@/components/admin/shell/AdminLive";
+import { PageBody, PageHeader } from "@/components/admin/PageHeader";
+import {
+  BinMeter,
+  EmptyScene,
+  StatusPill,
+} from "@/components/admin/primitives";
 import {
   admin,
-  openAdminSSE,
-  type Kiosk,
-  type KioskCommand,
   type BinStatus,
+  type KioskCommand,
   type PortStatus,
   type TelemetryPort,
   type UltrasonicFault,
   type UltrasonicReading,
 } from "@/lib/api";
-import { StatusBadge } from "@/components/admin/StatusBadge";
-import { BinGauge } from "@/components/admin/BinGauge";
-import { SensorCard } from "@/components/admin/SensorCard";
+import { binTone, timeAgo, type Tone } from "@/lib/format";
+import { judgeSensor } from "@/lib/sensors";
+import { useKioskFleet } from "@/lib/useKioskFleet";
+import { addToast } from "@/lib/toast";
 
-// Real command status -> StatusBadge mapping, per docs/planning/02-design-mandate.md
-// SS3: "command PENDING (amber) / ACKED (green) / FAILED/EXPIRED (red)".
-// This never existed before 2026-08-11 - the prior version of this page
-// only distinguished ACKED (teal) from "anything else" (amber), so FAILED
-// and EXPIRED commands rendered as if they were still pending.
-function commandStatus(status: KioskCommand["status"]) {
-  switch (status) {
-    case "ACKED":
-      return "acked" as const;
-    case "FAILED":
-      return "failed" as const;
-    case "EXPIRED":
-      return "expired" as const;
-    default:
-      return "pending" as const;
-  }
-}
-
-const METERING_TEXT: Record<NonNullable<PortStatus["metering"]>, string> = {
-  enforced: "Load limits enforced",
-  monitoring: "Monitoring only - not enforced",
-  untrusted: "Sensor not trusted - time-only billing",
+/** Everything one telemetry frame can tell us, merged over the frames before it. */
+type Frame = {
+  ports: TelemetryPort[];
+  portStatus: PortStatus[];
+  binLevel: number | null;
+  binStatus?: BinStatus;
+  ultrasonic: UltrasonicReading | null;
+  fault: UltrasonicFault | null;
+  sensorLink: boolean | null;
+  fsm?: string;
+  bottleAtEntrance?: boolean;
 };
 
-function PortCard({
-  port,
-  data,
-  status,
-  pending,
-  onActivate,
-  onDeactivate,
-  busy,
-}: {
-  port: number;
-  data?: TelemetryPort;
-  status?: PortStatus;
-  /** A command is out but the board has not reported the new state yet. */
-  pending?: "on" | "off";
-  onActivate: (port: number, duration: number) => void;
-  onDeactivate: (port: number) => void;
-  busy: boolean;
-}) {
-  const [duration, setDuration] = useState(30);
-  const on = data?.relay_on ?? false;
+const STATUS: Record<
+  "online" | "offline" | "error",
+  { tone: Tone; label: string }
+> = {
+  online: { tone: "ok", label: "Online" },
+  offline: { tone: "bad", label: "Offline" },
+  error: { tone: "warn", label: "Error" },
+};
+
+const COMMAND_NAME: Record<string, string> = {
+  activate_port: "Start port",
+  deactivate_port: "Stop port",
+  open_conveyor: "Conveyor forward",
+  close_conveyor: "Conveyor stop",
+  reverse_conveyor: "Conveyor reverse",
+  approve_bottle: "Approve bottle",
+  reject_bottle: "Reject bottle",
+  ping: "Ping",
+};
+
+/** Mandate §3: PENDING amber, ACKED green, FAILED and EXPIRED red. */
+const COMMAND_STATUS: Record<
+  KioskCommand["status"],
+  { tone: Tone; label: string }
+> = {
+  ACKED: { tone: "ok", label: "Acknowledged" },
+  PENDING: { tone: "warn", label: "Pending" },
+  FAILED: { tone: "bad", label: "Failed" },
+  EXPIRED: { tone: "bad", label: "Expired" },
+};
+
+const BIN_REASON: Record<string, string> = {
+  no_echo: "The bin sensor isn't responding.",
+  out_of_range: "The reading is outside the bin.",
+  bad_calibration: "The bin distances in Settings don't make sense.",
+};
+
+const SENSOR_NAME = {
+  entrance: "Entrance",
+  bin_top: "Bin top",
+  bin_bot: "Bin bottom",
+} as const;
+
+const SENSOR_CM = {
+  entrance: "entrance_cm",
+  bin_top: "bin_top_cm",
+  bin_bot: "bin_bot_cm",
+} as const;
+
+// Tolerates a row with no command_type: one malformed entry must not take the page down.
+const commandName = (raw: string | undefined) => {
+  const t = raw ?? "unknown command";
 
   return (
-    <Card
-      withBorder
-      bg={on ? "var(--mantine-color-voltTeal-light)" : undefined}
-      p="md"
-      radius="md"
-    >
-      <Group justify="space-between" mb="sm">
-        <div>
-          <Text fw={700} size="sm">
-            Port {port}
-          </Text>
-          {/* The relay switches in milliseconds, but its new state only
-              becomes visible on the next telemetry frame. Saying "switching"
-              immediately is honest and stops the button feeling dead. */}
-          <Text
-            c={pending ? "warningAmber" : on ? "voltTeal" : "dimmed"}
-            mt={2}
-            size="10px"
-          >
-            {pending === "on"
-              ? "SWITCHING ON…"
-              : pending === "off"
-                ? "SWITCHING OFF…"
-                : on
-                  ? "CHARGING"
-                  : "IDLE"}
-          </Text>
-        </div>
-        <Group gap={6}>
-          {/* Overcurrent outranks everything else on this card. It is the one
-              reading that means "cut power now", so it gets an unmissable
-              badge rather than another small number in the grid below. */}
-          {data?.overcurrent && (
-            <Badge color="red" size="sm" variant="filled">
-              OVERCURRENT
-            </Badge>
-          )}
-          {/* Current with the relay OPEN: the socket may be live while the
-              system believes it is off. Reported, never hidden, even though
-              power on an open relay is otherwise forced to zero. */}
-          {data?.welded_relay_suspected && (
-            <Badge color="red" size="sm" variant="filled">
-              RELAY MAY BE WELDED
-            </Badge>
-          )}
-          <div
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: "50%",
-              background: data?.overcurrent
-                ? "var(--mantine-color-red-6)"
-                : on
-                  ? "var(--mantine-color-voltTeal-6)"
-                  : "var(--mantine-color-default-border)",
-            }}
-          />
-        </Group>
-      </Group>
-
-      {data && (
-        <SimpleGrid cols={3} mb="sm" spacing={6}>
-          {[
-            {
-              label: "V",
-              // Only while the relay is closed; see voltage_valid in kiosk.ts.
-              value:
-                status && status.voltage_valid === false
-                  ? "—"
-                  : (data.voltage?.toFixed(1) ?? "—"),
-            },
-            { label: "A", value: data.current?.toFixed(2) ?? "—" },
-            {
-              // Real power when the firmware measured it; V x I otherwise,
-              // which overstates a charger's draw at typical power factors.
-              label: typeof data.watts === "number" ? "W (real)" : "W (V×I)",
-              value:
-                typeof data.watts === "number"
-                  ? data.watts.toFixed(1)
-                  : data.voltage && data.current
-                    ? (data.voltage * data.current).toFixed(1)
-                    : "—",
-            },
-          ].map(({ label, value }) => (
-            <Card
-              key={label}
-              bg="var(--mantine-color-default)"
-              p={6}
-              radius="sm"
-            >
-              <Text ff="var(--font-mono)" fw={700} size="xs" ta="center">
-                {value}
-              </Text>
-              <Text c="dimmed" size="9px" ta="center">
-                {label}
-              </Text>
-            </Card>
-          ))}
-        </SimpleGrid>
-      )}
-
-      {status && (
-        <Stack gap={4} mb="sm">
-          {status.device_label && status.metering !== "untrusted" && (
-            <Badge
-              color={status.device_class === "unsupported" ? "red" : "teal"}
-              size="sm"
-              variant="light"
-            >
-              {status.device_label}
-            </Badge>
-          )}
-          {typeof status.energy_wh === "number" &&
-            typeof status.energy_budget_wh === "number" && (
-              <Text ff="var(--font-mono)" size="10px">
-                {status.energy_wh.toFixed(2)} /{" "}
-                {status.energy_budget_wh.toFixed(1)} Wh
-                {status.remaining_seconds !== null &&
-                  ` · ${Math.ceil(status.remaining_seconds / 60)} min left`}
-              </Text>
-            )}
-          {status.metering && (
-            <Text
-              c={status.metering === "untrusted" ? "orange" : "dimmed"}
-              size="10px"
-            >
-              {METERING_TEXT[status.metering]}
-            </Text>
-          )}
-        </Stack>
-      )}
-
-      <Group gap="xs" wrap="nowrap">
-        <NativeSelect
-          data={[15, 30, 60, 120, 300, 600, 900, 1800, 3600].map((s) => ({
-            value: String(s),
-            label: s < 60 ? `${s}s` : `${s / 60}m`,
-          }))}
-          disabled={on || busy}
-          size="xs"
-          style={{ flex: 1 }}
-          value={duration}
-          onChange={(e) => setDuration(Number(e.currentTarget.value))}
-        />
-        {on ? (
-          <Button
-            color="dangerRed"
-            disabled={busy}
-            size="xs"
-            onClick={() => onDeactivate(port)}
-          >
-            Stop
-          </Button>
-        ) : (
-          <Button
-            color="voltTeal"
-            disabled={busy}
-            size="xs"
-            onClick={() => onActivate(port, duration)}
-          >
-            Activate
-          </Button>
-        )}
-      </Group>
-    </Card>
+    COMMAND_NAME[t] ??
+    t.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())
   );
+};
+
+function payloadText(p: Record<string, unknown> | null | undefined) {
+  if (!p) return "";
+  const parts: string[] = [];
+
+  if (typeof p.port === "number") parts.push(`port ${p.port}`);
+  if (typeof p.duration_seconds === "number") {
+    const d = p.duration_seconds;
+
+    parts.push(d < 60 ? `${d} s` : `${Math.round(d / 60)} min`);
+  }
+  if (parts.length) return parts.join(" · ");
+  const raw = Object.keys(p).length ? JSON.stringify(p) : "";
+
+  return raw.length > 60 ? `${raw.slice(0, 57)}…` : raw;
+}
+
+/** One thing on this kiosk that needs a person, with where to look. */
+type Attention = { key: string; tone: Tone; text: string; href: string };
+
+/**
+ * The faults spread across four cards, gathered in one place: an operator should
+ * not have to hunt for an overcurrent port among small pills (design review).
+ */
+function needsALook(frame: Frame, level: number | null): Attention[] {
+  const out: Attention[] = [];
+
+  for (const p of frame.ports) {
+    if (p.overcurrent)
+      out.push({
+        key: `oc${p.port}`,
+        tone: "bad",
+        text: `Port ${p.port}: overcurrent`,
+        href: "#ports-h",
+      });
+    if (p.welded_relay_suspected)
+      out.push({
+        key: `wr${p.port}`,
+        tone: "bad",
+        text: `Port ${p.port}: relay may be welded`,
+        href: "#ports-h",
+      });
+  }
+  for (const st of frame.portStatus) {
+    if (st.device_class === "unsupported")
+      out.push({
+        key: `ud${st.port}`,
+        tone: "bad",
+        text: `Port ${st.port}: unsupported device`,
+        href: "#ports-h",
+      });
+  }
+  if (frame.sensorLink === false)
+    out.push({
+      key: "link",
+      tone: "bad",
+      text: "The link between the two boards is down",
+      href: "#connection",
+    });
+  for (const k of ["entrance", "bin_top", "bin_bot"] as const) {
+    const v = judgeSensor(frame.ultrasonic?.[SENSOR_CM[k]], frame.fault?.[k]);
+
+    if (v.state !== "ok")
+      out.push({
+        key: `s-${k}`,
+        tone: "warn",
+        text: `${SENSOR_NAME[k]} sensor: ${v.label.toLowerCase()}`,
+        href: "#sensors-h",
+      });
+  }
+  if (level != null && Math.round(level) >= 95)
+    out.push({
+      key: "bin",
+      tone: "bad",
+      text: "Bin full: empty it now",
+      href: "#bin-h",
+    });
+  else if (level != null && Math.round(level) >= 80)
+    out.push({
+      key: "bin",
+      tone: "warn",
+      text: `Bin filling up (${Math.round(level)}%)`,
+      href: "#bin-h",
+    });
+
+  return out.sort(
+    (a, b) => Number(b.tone === "bad") - Number(a.tone === "bad"),
+  );
+}
+
+/** A clock that ticks, so "3 s ago" and the heartbeat strip stay true. */
+function useNow(ms: number) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), ms);
+
+    return () => clearInterval(id);
+  }, [ms]);
+
+  return now;
 }
 
 export default function KioskDetailPage({
@@ -254,481 +226,786 @@ export default function KioskDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id: idStr } = use(params);
-  const kioskId = parseInt(idStr);
+  const kioskId = parseInt(idStr, 10);
   const router = useRouter();
+  const fleet = useKioskFleet();
+  const kiosk = fleet.kiosks?.find((k) => k.id === kioskId) ?? null;
 
-  const [kiosk, setKiosk] = useState<(Kiosk & { api_key?: string }) | null>(
-    null,
-  );
-  const [ports, setPorts] = useState<TelemetryPort[]>([]);
-  const [portStatus, setPortStatus] = useState<PortStatus[]>([]);
+  const now = useNow(1000);
+  const [since] = useState(() => Date.now());
+  const [frame, setFrame] = useState<Frame | null>(null);
+  const [arrivals, setArrivals] = useState<number[]>([]);
   // port -> the state we asked for, cleared when telemetry confirms it.
   const [pending, setPending] = useState<Record<number, "on" | "off">>({});
-  // null, not 0: an unmeasurable bin must not render as an empty one.
-  const [binLevel, setBinLevel] = useState<number | null>(null);
-  // The shared type, not a copied union - a copy is exactly how this drifted
-  // when "bad_calibration" was added.
-  const [binStatus, setBinStatus] = useState<BinStatus | undefined>(undefined);
-  const [ultrasonic, setUltrasonic] = useState<UltrasonicReading | null>(null);
-  const [usFault, setUsFault] = useState<UltrasonicFault | null>(null);
-  const [sensorLink, setSensorLink] = useState<boolean | null>(null);
-  const [fsmState, setFsmState] = useState<string>("—");
-  const [bottleAtEntrance, setBottleAtEntrance] = useState(false);
-  const [commands, setCommands] = useState<KioskCommand[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const [editing, setEditing] = useState(false);
+  const [commands, setCommands] = useState<KioskCommand[] | null>(null);
+  const [commandsFailed, setCommandsFailed] = useState(false);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editLocation, setEditLocation] = useState("");
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [nameError, setNameError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [keyShown, setKeyShown] = useState(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [kiosks, hist] = await Promise.all([
-        admin.kiosks(),
-        admin.commandHistory(kioskId, 30),
-      ]);
-      const found = kiosks.find((k) => k.id === kioskId);
+  // Every kiosk had the same tab title; a person with three tabs open could not tell them apart.
+  const kioskName = kiosk?.name;
 
-      if (found) {
-        setKiosk(found as Kiosk & { api_key?: string });
-        setEditName(found.name);
-        setEditLocation(found.location);
-      }
-      setCommands(hist);
-    } catch {
-      addToast({ title: "Failed to load kiosk", color: "danger" });
+  useEffect(() => {
+    if (!kioskName) return;
+    const before = document.title;
+
+    document.title = `${kioskName} · EcoCharge Admin`;
+
+    return () => {
+      document.title = before;
+    };
+  }, [kioskName]);
+
+  const loadCommands = useCallback(() => {
+    setCommandsFailed(false);
+
+    return (
+      admin
+        .commandHistory(kioskId, 30)
+        // Defensive: a non-array body must not take the whole page down.
+        .then((c) => setCommands(Array.isArray(c) ? c : []))
+        .catch(() => setCommandsFailed(true))
+    );
+  }, [kioskId]);
+
+  useEffect(() => {
+    void loadCommands();
+  }, [loadCommands]);
+
+  useAdminEvents((ev) => {
+    if (ev.kioskId !== kioskId) return;
+    if (ev.type === "unsupportedLoad") {
+      addToast({
+        title: `Port ${ev.port}: unsupported device cut off`,
+        description: `${Math.round(ev.watts ?? 0)} W exceeds the ${ev.maxWatts} W limit. ${ev.refundedCredits ?? 0} credit(s) refunded.`,
+        color: "danger",
+      });
+
+      return;
     }
-  }, [kioskId]);
+    if (ev.type !== "telemetry") return;
+    const t = Date.now();
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+    setArrivals((prev) => [...prev.filter((x) => t - x < 200_000), t]);
+    setFrame((prev) => ({
+      ports: ev.portData ?? prev?.ports ?? [],
+      portStatus: ev.portStatus ?? prev?.portStatus ?? [],
+      binLevel:
+        "binLevel" in ev ? (ev.binLevel ?? null) : (prev?.binLevel ?? null),
+      binStatus: ev.binStatus ?? prev?.binStatus,
+      ultrasonic:
+        "ultrasonic" in ev
+          ? (ev.ultrasonic ?? null)
+          : (prev?.ultrasonic ?? null),
+      fault:
+        "ultrasonicFault" in ev
+          ? (ev.ultrasonicFault ?? null)
+          : (prev?.fault ?? null),
+      sensorLink:
+        "sensorLink" in ev
+          ? (ev.sensorLink ?? null)
+          : (prev?.sensorLink ?? null),
+      fsm: ev.fsmState ?? prev?.fsm,
+      bottleAtEntrance: ev.bottleAtEntrance ?? prev?.bottleAtEntrance,
+    }));
+    // Clear "switching" once the board reports the state we asked for.
+    if (ev.portData) {
+      setPending((prev) => {
+        const next = { ...prev };
+        let changed = false;
 
-  useEffect(() => {
-    // Shared long-poll helper (lib/api.ts). This page used to open its own
-    // EventSource, which through a Cloudflare quick tunnel never delivers an
-    // event - so every port card stayed empty.
-    return openAdminSSE((ev) => {
-      try {
-        if (ev.type === "unsupportedLoad" && ev.kioskId === kioskId) {
-          addToast({
-            title: `Port ${ev.port}: unsupported device cut off`,
-            description: `${Math.round(ev.watts ?? 0)} W exceeds the ${ev.maxWatts} W limit. ${ev.refundedCredits ?? 0} credit(s) refunded.`,
-            color: "danger",
-          });
-        }
-        if (ev.type === "telemetry" && ev.kioskId === kioskId) {
-          if (ev.portData) {
-            setPorts(ev.portData);
-            // Clear "switching" once the board reports the state we asked for.
-            setPending((prev) => {
-              const next = { ...prev };
-              let changed = false;
-              for (const p of ev.portData ?? []) {
-                const want = next[p.port];
-                if (want && p.relay_on === (want === "on")) {
-                  delete next[p.port];
-                  changed = true;
-                }
-              }
-              return changed ? next : prev;
-            });
+        for (const p of ev.portData ?? []) {
+          const want = next[p.port];
+
+          if (want && p.relay_on === (want === "on")) {
+            delete next[p.port];
+            changed = true;
           }
-          if (ev.portStatus) setPortStatus(ev.portStatus);
-          if ("binLevel" in ev) setBinLevel(ev.binLevel ?? null);
-          if (ev.binStatus) setBinStatus(ev.binStatus);
-          if ("ultrasonic" in ev) setUltrasonic(ev.ultrasonic ?? null);
-          if ("ultrasonicFault" in ev) setUsFault(ev.ultrasonicFault ?? null);
-          if ("sensorLink" in ev) setSensorLink(ev.sensorLink ?? null);
-          if (ev.fsmState) setFsmState(ev.fsmState);
-          if (ev.bottleAtEntrance !== undefined)
-            setBottleAtEntrance(ev.bottleAtEntrance);
         }
-      } catch {
-        /* ignore */
-      }
-    });
-  }, [kioskId]);
+
+        return changed ? next : prev;
+      });
+    }
+  });
 
   const send = useCallback(
     async (type: string, payload?: object) => {
       setBusy(true);
       try {
         await admin.sendCommand(kioskId, type, payload);
-        addToast({ title: `Command sent: ${type}`, color: "success" });
-        setTimeout(refresh, 2500);
+        addToast({ title: `Sent: ${commandName(type)}`, color: "success" });
+        setTimeout(() => void loadCommands(), 2500);
       } catch (err) {
         addToast({ title: (err as Error).message, color: "danger" });
       } finally {
         setBusy(false);
       }
     },
-    [kioskId, refresh],
+    [kioskId, loadCommands],
   );
 
-  const saveEdit = async () => {
+  const openEdit = () => {
+    setEditName(kiosk?.name ?? "");
+    setEditLocation(kiosk?.location ?? "");
+    setNameError("");
+    setEditOpen(true);
+  };
+
+  const saveEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    // A name of only spaces used to do nothing at all: no message, no error state.
+    if (!editName.trim()) {
+      setNameError("Give the kiosk a name.");
+
+      return;
+    }
+    setSaving(true);
     try {
       await admin.updateKiosk(kioskId, {
-        name: editName,
-        location: editLocation,
+        name: editName.trim(),
+        location: editLocation.trim(),
       });
       addToast({ title: "Kiosk updated", color: "success" });
-      setEditing(false);
-      refresh();
+      setEditOpen(false);
+      void fleet.reload();
     } catch (err) {
       addToast({ title: (err as Error).message, color: "danger" });
+    } finally {
+      setSaving(false);
     }
   };
 
   const deleteKiosk = async () => {
+    setSaving(true);
     try {
       await admin.deleteKiosk(kioskId);
       addToast({ title: "Kiosk deleted", color: "success" });
       router.push("/dashboard/kiosks");
     } catch (err) {
       addToast({ title: (err as Error).message, color: "danger" });
+      setSaving(false);
     }
   };
 
-  if (!kiosk) {
+  const copyKey = async () => {
+    try {
+      await navigator.clipboard.writeText(kiosk?.api_key ?? "");
+      addToast({ title: "Device key copied", color: "success" });
+    } catch {
+      addToast({
+        title: "Couldn't copy. Select it and copy by hand.",
+        color: "danger",
+      });
+    }
+  };
+
+  // ---- loading, failure, and "no such kiosk" --------------------------------
+  const back = (
+    <Link className={s.back} href="/dashboard/kiosks">
+      <ArrowLeft aria-hidden size={16} strokeWidth={1.75} />
+      All kiosks
+    </Link>
+  );
+
+  if (fleet.kiosks === null) {
     return (
-      <Center p="xl">
-        <Loader color="ecoGreen" />
-      </Center>
+      <>
+        <PageHeader
+          title={fleet.failed ? "Couldn't load this kiosk" : "Kiosk"}
+        />
+        <PageBody>
+          {back}
+          {fleet.failed ? (
+            <EmptyScene
+              action={
+                <Button onClick={() => void fleet.reload()}>Try again</Button>
+              }
+              title="We couldn't load this kiosk."
+            >
+              The server didn&apos;t send the kiosk list. Try again in a moment.
+            </EmptyScene>
+          ) : (
+            <div aria-busy className={s.skeletons}>
+              <Skeleton height={148} radius="lg" />
+              <Skeleton height={96} radius="lg" />
+              <Skeleton height={260} radius="lg" />
+            </div>
+          )}
+        </PageBody>
+      </>
     );
   }
 
+  if (!kiosk) {
+    return (
+      <>
+        <PageHeader title="Kiosk not found" />
+        <PageBody>
+          {back}
+          <EmptyScene title="We can't find that kiosk.">
+            It may have been deleted, or the address is wrong.
+          </EmptyScene>
+        </PageBody>
+      </>
+    );
+  }
+
+  // ---- what to show ---------------------------------------------------------
+  const shown = fleet.shown(kiosk);
+  const lastSeen = fleet.lastSeen(kiosk);
+  const waiting = frame === null;
+  const offline = shown === "offline";
+  const neverSeen = !lastSeen && arrivals.length === 0;
+  // No reading and either offline or never connected: silence is the EXPECTED state, so
+  // say it once, in one scene, instead of dashes and "Waiting" on every card.
+  const quiet = waiting && (offline || neverSeen);
+  const st = neverSeen
+    ? { tone: "muted" as Tone, label: "Not connected yet" }
+    : STATUS[shown];
+  const level = waiting ? fleet.level(kiosk) : frame.binLevel;
+  const tone = binTone(level);
+  const binNote = waiting
+    ? level == null
+      ? offline
+        ? "No reading yet."
+        : "Waiting for the first reading."
+      : `Last reading: ${Math.round(level)}%`
+    : level == null
+      ? (BIN_REASON[frame.binStatus ?? ""] ?? "No reading.")
+      : tone === "bad"
+        ? "Full: empty it now."
+        : tone === "warn"
+          ? "Filling up."
+          : "Room to spare.";
+  const binSensorProblem =
+    !waiting &&
+    (["bin_top", "bin_bot"] as const).some(
+      (k) =>
+        judgeSensor(frame.ultrasonic?.[SENSOR_CM[k]], frame.fault?.[k])
+          .state !== "ok",
+    );
+  const fsmText = waiting
+    ? "—"
+    : frame.fsm
+      ? frame.fsm.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())
+      : "Not reported";
+  const bottleText = waiting
+    ? "—"
+    : frame.bottleAtEntrance === undefined
+      ? "Not reported"
+      : frame.bottleAtEntrance
+        ? "Yes"
+        : "No";
+  const attention = waiting ? [] : needsALook(frame, level);
+  const key = kiosk.api_key ?? "";
+  const maskedKey = key ? `${"•".repeat(20)}${key.slice(-4)}` : "";
+  const lastBin = fleet.level(kiosk);
+
   return (
-    <Stack gap="lg" maw={960} p={{ base: "md", md: "xl" }}>
-      <Group align="flex-start" justify="space-between" wrap="nowrap">
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <Button
-            color="gray"
-            leftSection={<ArrowLeft size={14} />}
-            mb="xs"
-            size="xs"
-            variant="subtle"
-            onClick={() => router.push("/dashboard/kiosks")}
-          >
-            Back to kiosks
-          </Button>
-          {editing ? (
-            <Stack gap="xs">
-              <TextInput
-                placeholder="Kiosk name"
-                value={editName}
-                onChange={(e) => setEditName(e.currentTarget.value)}
-              />
-              <TextInput
-                placeholder="Location"
-                value={editLocation}
-                onChange={(e) => setEditLocation(e.currentTarget.value)}
-              />
-              <Group gap="xs">
-                <Button color="voltTeal" size="xs" onClick={saveEdit}>
-                  Save
-                </Button>
-                <Button
-                  color="gray"
-                  size="xs"
-                  variant="default"
-                  onClick={() => setEditing(false)}
-                >
-                  Cancel
-                </Button>
-              </Group>
-            </Stack>
-          ) : (
-            <>
-              <Title order={2}>{kiosk.name}</Title>
-              <Text c="dimmed" size="sm">
-                📍 {kiosk.location}
-              </Text>
-            </>
-          )}
-        </div>
-        {!editing && (
-          <Group gap="xs" wrap="nowrap">
-            <StatusBadge status={kiosk.status} />
-            <Button
-              color="gray"
-              size="xs"
-              variant="default"
-              onClick={() => setEditing(true)}
-            >
+    <>
+      <PageHeader
+        actionsFill
+        actions={
+          <div aria-label="Kiosk actions" className={s.actionBar} role="group">
+            <button type="button" onClick={openEdit}>
+              <Pencil aria-hidden size={16} strokeWidth={1.75} />
               Edit
-            </Button>
-            <Button
-              color="dangerRed"
-              size="xs"
-              variant="light"
-              onClick={() => setShowDeleteConfirm(true)}
+            </button>
+            <button
+              data-danger
+              type="button"
+              onClick={() => setDeleteOpen(true)}
             >
+              <Trash2 aria-hidden size={16} strokeWidth={1.75} />
               Delete
-            </Button>
-          </Group>
-        )}
-      </Group>
-
-      {showDeleteConfirm && (
-        <Alert color="red" title="Confirm delete" variant="light">
-          <Group justify="space-between">
-            <Text size="sm">
-              Delete <strong>{kiosk.name}</strong>? This cannot be undone.
-            </Text>
-            <Group gap="xs">
-              <Button color="dangerRed" size="xs" onClick={deleteKiosk}>
-                Yes, delete
-              </Button>
-              <Button
-                color="gray"
-                size="xs"
-                variant="default"
-                onClick={() => setShowDeleteConfirm(false)}
-              >
-                Cancel
-              </Button>
-            </Group>
-          </Group>
-        </Alert>
-      )}
-
-      <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
-        {[
-          { label: "Kiosk ID", value: `#${kiosk.id}` },
-          { label: "FSM State", value: fsmState },
-          {
-            label: "Bottle at Entrance",
-            value: bottleAtEntrance ? "YES" : "No",
-          },
-          {
-            label: "Last Seen",
-            value: kiosk.last_seen_at
-              ? new Date(kiosk.last_seen_at).toLocaleTimeString()
-              : "Never",
-          },
-        ].map(({ label, value }) => (
-          <Card key={label} withBorder p="sm" radius="md">
-            <Text
-              c="dimmed"
-              fw={600}
-              size="10px"
-              style={{ letterSpacing: "0.06em" }}
-              tt="uppercase"
-            >
-              {label}
-            </Text>
-            <Text ff="var(--font-mono)" fw={700} mt={4} size="sm">
-              {value}
-            </Text>
-          </Card>
-        ))}
-      </SimpleGrid>
-
-      <Card withBorder p="lg" radius="md">
-        <Group justify="space-between" mb="sm">
-          <Text fw={600} size="sm">
-            Bin Level
-          </Text>
-          <Text
-            c={
-              binLevel === null
-                ? "dimmed"
-                : binLevel >= 95
-                  ? "dangerRed"
-                  : binLevel >= 80
-                    ? "warningAmber"
-                    : "successLime"
-            }
-            ff="var(--font-mono)"
-            fw={700}
-            size="xs"
-          >
-            {binLevel === null ? "—" : `${binLevel}%`}
-          </Text>
-        </Group>
-        <BinGauge level={binLevel} status={binStatus} />
-      </Card>
-
-      {/* The machine's own sensors. Sits under the bin card because the bin
-          percentage is DERIVED from the distances above it - when the gauge
-          reads "—", this is where the reason is. */}
-      <SensorCard
-        fault={usFault}
-        fsmState={fsmState}
-        sensorLink={sensorLink}
-        ultrasonic={ultrasonic}
+            </button>
+          </div>
+        }
+        description={`#${String(kiosk.id).padStart(3, "0")} · ${kiosk.location || "No location set"}`}
+        title={kiosk.name}
       />
 
-      <div>
-        <Text c="dimmed" fw={600} mb="sm" size="sm">
-          Charging Ports
-        </Text>
-        <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
-          {[1, 2, 3, 4].map((port) => (
-            <PortCard
-              key={port}
-              busy={busy}
-              data={ports.find((p) => p.port === port)}
-              port={port}
-              pending={pending[port]}
-              status={portStatus.find((p) => p.port === port)}
-              onActivate={(p, dur) => {
-                setPending((s) => ({ ...s, [p]: "on" }));
-                send("activate_port", { port: p, duration_seconds: dur });
-              }}
-              onDeactivate={(p) => {
-                setPending((s) => ({ ...s, [p]: "off" }));
-                send("deactivate_port", { port: p });
-              }}
-            />
-          ))}
-        </SimpleGrid>
-      </div>
+      <PageBody>
+        {back}
 
-      <Card withBorder p="lg" radius="md">
-        <Text c="dimmed" fw={600} mb="md" size="sm">
-          Conveyor & Bottle Controls
-        </Text>
-        <Group gap="xs" mb="sm">
-          <Button
-            color="voltTeal"
-            disabled={busy}
-            size="xs"
-            onClick={() => send("open_conveyor")}
+        <section aria-label="Connection" className={s.status} id="connection">
+          <div className={s.statusMain}>
+            <p className={s.eyebrow}>Readings from this kiosk</p>
+            <HeartbeatStrip
+              arrivals={arrivals}
+              now={now}
+              quiet={quiet}
+              since={since}
+            />
+            <p aria-live="polite" className={s.caption}>
+              {arrivals.length
+                ? `Last reading ${timeAgo(new Date(arrivals[arrivals.length - 1]).toISOString(), now)}.`
+                : lastSeen
+                  ? `Nothing has arrived since you opened this page. Last heard ${timeAgo(lastSeen, now)}.`
+                  : "Never heard from this kiosk."}
+            </p>
+          </div>
+          <div className={s.statusSide}>
+            <span className={s.big} data-tone={st.tone}>
+              {st.label}
+            </span>
+          </div>
+        </section>
+
+        {attention.length > 0 && (
+          <section
+            aria-labelledby="attn-h"
+            className={s.attention}
+            data-tone={attention.some((a) => a.tone === "bad") ? "bad" : "warn"}
           >
-            ▶ Conveyor Forward
-          </Button>
-          <Button
-            color="warningAmber"
-            disabled={busy}
-            size="xs"
-            onClick={() => send("close_conveyor")}
+            <h2 className={s.attnTitle} id="attn-h">
+              Needs a look
+            </h2>
+            <ul className={s.chips}>
+              {attention.map((a) => (
+                <li key={a.key}>
+                  <a className={s.chip} href={a.href}>
+                    <StatusPill tone={a.tone}>{a.text}</StatusPill>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {quiet ? (
+          <EmptyScene
+            action={
+              <Button
+                component={Link}
+                href="/dashboard/alerts"
+                variant="default"
+              >
+                See alerts
+              </Button>
+            }
+            title={
+              neverSeen
+                ? "This kiosk hasn't connected yet."
+                : "No readings from this kiosk."
+            }
           >
-            ■ Conveyor Stop
-          </Button>
+            {neverSeen
+              ? "Its readings show here after its first report. Check that it is powered and on the network."
+              : `Last heard ${lastSeen ? timeAgo(lastSeen, now) : "a while ago"}${lastBin != null ? `, when its bin was ${Math.round(lastBin)}% full` : ""}. Readings show here the moment it reports again.`}
+          </EmptyScene>
+        ) : (
+          <>
+            <dl className={s.tiles}>
+              <div>
+                <dt>Machine state</dt>
+                <dd>{fsmText}</dd>
+              </div>
+              <div>
+                <dt>Bottle at entrance</dt>
+                <dd>{bottleText}</dd>
+              </div>
+              <div>
+                <dt>Link between the two boards</dt>
+                <dd>
+                  {waiting ? (
+                    "—"
+                  ) : frame.sensorLink === null ? (
+                    <StatusPill tone="muted">Unknown</StatusPill>
+                  ) : frame.sensorLink ? (
+                    <StatusPill tone="ok">Up</StatusPill>
+                  ) : (
+                    <StatusPill tone="bad">Down</StatusPill>
+                  )}
+                </dd>
+              </div>
+            </dl>
+
+            <section aria-labelledby="ports-h" className={s.section}>
+              <h2 className={s.h2} id="ports-h">
+                Charging ports
+              </h2>
+              <div className={s.ports}>
+                {[1, 2, 3, 4].map((port) => (
+                  <PortCard
+                    key={port}
+                    busy={busy}
+                    data={frame?.ports.find((p) => p.port === port)}
+                    pending={pending[port]}
+                    port={port}
+                    status={frame?.portStatus.find((p) => p.port === port)}
+                    waiting={waiting}
+                    onActivate={(p, seconds) => {
+                      setPending((x) => ({ ...x, [p]: "on" }));
+                      void send("activate_port", {
+                        port: p,
+                        duration_seconds: seconds,
+                      });
+                    }}
+                    onDeactivate={(p) => {
+                      setPending((x) => ({ ...x, [p]: "off" }));
+                      void send("deactivate_port", { port: p });
+                    }}
+                  />
+                ))}
+              </div>
+            </section>
+
+            <div className={s.cols}>
+              <section aria-labelledby="bin-h" className={s.card}>
+                <h2 className={s.h2} id="bin-h">
+                  Bin
+                </h2>
+                {level != null && (
+                  <p className={s.binBig} data-dim={waiting || undefined}>
+                    <span className="ec-num">{Math.round(level)}</span>
+                    <span aria-hidden>%</span>
+                  </p>
+                )}
+                <BinMeter dim={waiting} level={level} showValue={false} />
+                <p className={s.binNote} data-tone={waiting ? "muted" : tone}>
+                  {binNote}
+                  {!waiting && frame.binStatus === "bad_calibration" && (
+                    <>
+                      {" "}
+                      <Link href="/dashboard/settings">Open settings</Link>
+                    </>
+                  )}
+                </p>
+                {binSensorProblem && (
+                  <p className={s.binHint}>
+                    A bin sensor is reporting a problem. See{" "}
+                    <a href="#sensors-h">Sensors</a>.
+                  </p>
+                )}
+              </section>
+
+              <section aria-labelledby="sensors-h" className={s.card}>
+                <h2 className={s.h2} id="sensors-h">
+                  Sensors
+                </h2>
+                <SensorPanel
+                  fault={frame?.fault ?? null}
+                  ultrasonic={frame?.ultrasonic ?? null}
+                  waiting={waiting}
+                />
+              </section>
+            </div>
+          </>
+        )}
+
+        <section aria-labelledby="controls-h" className={s.card}>
+          <h2 className={s.h2} id="controls-h">
+            Conveyor and bottle controls
+          </h2>
+          {offline && (
+            <p className={s.warnNote} role="status">
+              This kiosk is offline. A command sent now waits for it and may
+              expire.
+            </p>
+          )}
+          <div className={s.controlGroups}>
+            <div>
+              <p className={s.groupLabel}>Conveyor</p>
+              <div className={s.buttons}>
+                <GuardedButton
+                  leftSection={<Play size={16} strokeWidth={1.75} />}
+                  locked={busy}
+                  styles={{ root: { height: 44 } }}
+                  onClick={() => void send("open_conveyor")}
+                >
+                  Forward
+                </GuardedButton>
+                <GuardedButton
+                  leftSection={<Square size={16} strokeWidth={1.75} />}
+                  locked={busy}
+                  styles={{ root: { height: 44 } }}
+                  variant="default"
+                  onClick={() => void send("close_conveyor")}
+                >
+                  Stop
+                </GuardedButton>
+                <GuardedButton
+                  leftSection={<Rewind size={16} strokeWidth={1.75} />}
+                  locked={busy}
+                  styles={{ root: { height: 44 } }}
+                  variant="default"
+                  onClick={() => void send("reverse_conveyor")}
+                >
+                  Reverse
+                </GuardedButton>
+              </div>
+            </div>
+            <div>
+              <p className={s.groupLabel}>Bottle</p>
+              <div className={s.buttons}>
+                <GuardedButton
+                  leftSection={<Check size={16} strokeWidth={1.75} />}
+                  locked={busy}
+                  styles={{ root: { height: 44 } }}
+                  onClick={() => void send("approve_bottle")}
+                >
+                  Approve
+                </GuardedButton>
+                <GuardedButton
+                  color="dangerRed"
+                  leftSection={<X size={16} strokeWidth={1.75} />}
+                  locked={busy}
+                  styles={{ root: { height: 44 } }}
+                  variant="light"
+                  onClick={() => void send("reject_bottle")}
+                >
+                  Reject
+                </GuardedButton>
+                <GuardedButton
+                  leftSection={<Activity size={16} strokeWidth={1.75} />}
+                  locked={busy}
+                  styles={{ root: { height: 44 } }}
+                  variant="default"
+                  onClick={() => void send("ping")}
+                >
+                  Ping
+                </GuardedButton>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="log-h" className={s.card}>
+          <div className={s.cardHead}>
+            <h2 className={s.h2} id="log-h">
+              Command log
+            </h2>
+            <Button
+              leftSection={<RefreshCw size={16} strokeWidth={1.75} />}
+              styles={{ root: { height: 44 } }}
+              variant="subtle"
+              onClick={() => void loadCommands()}
+            >
+              Refresh
+            </Button>
+          </div>
+          {commandsFailed && (
+            <div className={s.failRow} role="alert">
+              <p>
+                {commands && commands.length > 0
+                  ? "We couldn't refresh the log, so this is the last list we had."
+                  : "We couldn't load the command log."}
+              </p>
+              <Button
+                styles={{ root: { height: 44 } }}
+                variant="default"
+                onClick={() => void loadCommands()}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+          {commands === null && !commandsFailed ? (
+            <Skeleton height={120} radius="md" />
+          ) : commands && commands.length === 0 ? (
+            <EmptyScene
+              action={
+                <GuardedButton
+                  leftSection={<Activity size={16} strokeWidth={1.75} />}
+                  locked={busy}
+                  styles={{ root: { height: 44 } }}
+                  variant="default"
+                  onClick={() => void send("ping")}
+                >
+                  Send a ping
+                </GuardedButton>
+              }
+              title="No commands sent yet."
+            >
+              Anything you send from this page shows up here, with whether the
+              kiosk acknowledged it.
+            </EmptyScene>
+          ) : commands ? (
+            <div className={s.tableWrap}>
+              <table className={s.table}>
+                <caption className={s.srOnly}>
+                  Commands sent to this kiosk, newest first
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Command</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Sent</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {commands.map((cmd) => {
+                    const cs = COMMAND_STATUS[cmd.status] ?? {
+                      tone: "muted" as Tone,
+                      label: cmd.status,
+                    };
+                    const detail = payloadText(cmd.payload);
+
+                    return (
+                      <tr key={cmd.id}>
+                        <td>
+                          <span className={s.cmd}>
+                            {commandName(cmd.command_type)}
+                          </span>
+                          {detail && (
+                            <span className={`${s.detail} ec-num`}>
+                              {detail}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <StatusPill tone={cs.tone}>{cs.label}</StatusPill>
+                        </td>
+                        <td>
+                          <time
+                            dateTime={cmd.created_at}
+                            title={new Date(cmd.created_at).toLocaleString()}
+                          >
+                            {timeAgo(cmd.created_at, now)}
+                          </time>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+
+        <section aria-labelledby="key-h" className={s.card}>
+          <h2 className={s.h2} id="key-h">
+            Device key
+          </h2>
+          {key ? (
+            <>
+              <div className={s.keyRow}>
+                <code className={s.key}>{keyShown ? key : maskedKey}</code>
+                {/* The label flips Show/Hide; that is the one signal (no aria-pressed too). */}
+                <Button
+                  leftSection={
+                    keyShown ? (
+                      <EyeOff size={16} strokeWidth={1.75} />
+                    ) : (
+                      <Eye size={16} strokeWidth={1.75} />
+                    )
+                  }
+                  styles={{ root: { height: 44 } }}
+                  variant="default"
+                  onClick={() => setKeyShown((v) => !v)}
+                >
+                  {keyShown ? "Hide" : "Show"}
+                </Button>
+                <Button
+                  leftSection={<Copy size={16} strokeWidth={1.75} />}
+                  styles={{ root: { height: 44 } }}
+                  variant="default"
+                  onClick={() => void copyKey()}
+                >
+                  Copy
+                </Button>
+              </div>
+              <p className={s.hint}>
+                Flash this as DEVICE_API_KEY in the ESP firmware. Anyone with it
+                can speak as this kiosk, so it is hidden until you ask.
+              </p>
+            </>
+          ) : (
+            <p className={s.hint}>The key isn&apos;t available here.</p>
+          )}
+        </section>
+      </PageBody>
+
+      <Modal
+        centered
+        returnFocus
+        closeButtonProps={{ "aria-label": "Close", size: "xl" }}
+        opened={editOpen}
+        radius="lg"
+        title="Edit kiosk"
+        onClose={() => setEditOpen(false)}
+      >
+        <form noValidate className={s.modalForm} onSubmit={saveEdit}>
+          <TextInput
+            data-autofocus
+            required
+            error={nameError || undefined}
+            label="Name"
+            size="md"
+            styles={{ input: { height: 44 } }}
+            value={editName}
+            onChange={(e) => {
+              setEditName(e.currentTarget.value);
+              if (nameError) setNameError("");
+            }}
+          />
+          <TextInput
+            label="Location"
+            size="md"
+            styles={{ input: { height: 44 } }}
+            value={editLocation}
+            onChange={(e) => setEditLocation(e.currentTarget.value)}
+          />
+          <div className={s.modalActions}>
+            <Button
+              styles={{ root: { height: 44 } }}
+              variant="default"
+              onClick={() => setEditOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              loading={saving}
+              styles={{ root: { height: 44 } }}
+              type="submit"
+            >
+              Save
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        centered
+        returnFocus
+        closeButtonProps={{ "aria-label": "Close", size: "xl" }}
+        opened={deleteOpen}
+        radius="lg"
+        title={`Delete ${kiosk.name}?`}
+        onClose={() => setDeleteOpen(false)}
+      >
+        <p className={s.modalText}>
+          This removes the kiosk from the console and cannot be undone. If it
+          still has sessions attached, the server may refuse and say why.
+        </p>
+        <div className={s.modalActions}>
           <Button
-            color="gray"
-            disabled={busy}
-            size="xs"
+            data-autofocus
+            styles={{ root: { height: 44 } }}
             variant="default"
-            onClick={() => send("reverse_conveyor")}
+            onClick={() => setDeleteOpen(false)}
           >
-            ◀ Conveyor Reverse
-          </Button>
-        </Group>
-        <Group
-          gap="xs"
-          pt="sm"
-          style={{ borderTop: "1px solid var(--mantine-color-default-border)" }}
-        >
-          <Button
-            color="voltTeal"
-            disabled={busy}
-            size="xs"
-            onClick={() => send("approve_bottle")}
-          >
-            ✓ Approve Bottle
+            Keep it
           </Button>
           <Button
             color="dangerRed"
-            disabled={busy}
-            size="xs"
-            onClick={() => send("reject_bottle")}
+            loading={saving}
+            styles={{ root: { height: 44 } }}
+            onClick={() => void deleteKiosk()}
           >
-            ✕ Reject Bottle
+            Delete kiosk
           </Button>
-          <Button
-            color="gray"
-            disabled={busy}
-            size="xs"
-            variant="default"
-            onClick={() => send("ping")}
-          >
-            ⟳ Ping
-          </Button>
-        </Group>
-      </Card>
-
-      <Card withBorder p="lg" radius="md">
-        <Text fw={600} mb="sm" size="sm">
-          Device API Key
-        </Text>
-        <Text
-          ff="var(--font-mono)"
-          p="xs"
-          size="xs"
-          style={{
-            wordBreak: "break-all",
-            background: "var(--mantine-color-default)",
-            borderRadius: 8,
-          }}
-        >
-          {(kiosk as Kiosk & { api_key?: string }).api_key ??
-            "Hidden — reload to see"}
-        </Text>
-        <Text c="dimmed" mt="xs" size="10px">
-          Flash this key as DEVICE_API_KEY in the ESP firmware.
-        </Text>
-      </Card>
-
-      <Card withBorder p="lg" radius="md">
-        <Group justify="space-between" mb="md">
-          <Text fw={600} size="sm">
-            Command Log
-          </Text>
-          <Button
-            color="gray"
-            leftSection={<RefreshCw size={12} />}
-            size="xs"
-            variant="subtle"
-            onClick={refresh}
-          >
-            Refresh
-          </Button>
-        </Group>
-        {commands.length === 0 ? (
-          <Text c="dimmed" py="md" size="xs" ta="center">
-            No commands sent yet
-          </Text>
-        ) : (
-          <Stack gap={6} mah={300} style={{ overflowY: "auto" }}>
-            {commands.map((cmd) => (
-              <Group
-                key={cmd.id}
-                justify="space-between"
-                p="xs"
-                style={{
-                  borderRadius: 10,
-                  background: "var(--mantine-color-default)",
-                }}
-                wrap="nowrap"
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Text fw={600} size="xs">
-                    {cmd.command_type}
-                  </Text>
-                  {Object.keys(cmd.payload ?? {}).length > 0 && (
-                    <Text truncate c="dimmed" mt={2} size="10px">
-                      {JSON.stringify(cmd.payload)}
-                    </Text>
-                  )}
-                </div>
-                <Stack align="flex-end" gap={2}>
-                  <StatusBadge
-                    label={cmd.status}
-                    status={commandStatus(cmd.status)}
-                  />
-                  <Text c="dimmed" size="9px">
-                    {new Date(cmd.created_at).toLocaleTimeString()}
-                  </Text>
-                </Stack>
-              </Group>
-            ))}
-          </Stack>
-        )}
-      </Card>
-    </Stack>
+        </div>
+      </Modal>
+    </>
   );
 }

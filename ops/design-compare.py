@@ -33,6 +33,17 @@ def font(size):
     return ImageFont.load_default()
 
 
+def fit(draw, text, fnt, max_w):
+    """Shorten a caption with an ellipsis until it fits its own panel (a phone-width
+    panel is only 390 px, and two long captions used to print over each other)."""
+    if draw.textlength(text, font=fnt) <= max_w:
+        return text
+    while len(text) > 1 and draw.textlength(text + "...", font=fnt) > max_w:
+        text = text[:-1]
+
+    return text + "..."
+
+
 def compose(ref_path, ours_path, out_path, ref_label, ours_label):
     ref = Image.open(ref_path).convert("RGB")
     ours = Image.open(ours_path).convert("RGB")
@@ -43,7 +54,7 @@ def compose(ref_path, ours_path, out_path, ref_label, ours_label):
     f = font(18)
     x = PAD
     for img, label in ((ref, ref_label), (ours, ours_label)):
-        d.text((x, PAD + 6), label, fill=INK, font=f)
+        d.text((x, PAD + 6), fit(d, label, f, img.width), fill=INK, font=f)
         sheet.paste(img, (x, PAD + BAR))
         x += img.width + GAP
     sheet.save(out_path)

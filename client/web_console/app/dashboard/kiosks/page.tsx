@@ -3,7 +3,7 @@ import type { Kiosk } from "@/lib/api";
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   SegmentedControl,
@@ -71,8 +71,17 @@ function Kiosks() {
   const urlQuery = params.get("q") ?? "";
   const [text, setText] = useState(urlQuery);
 
+  // The query as last REQUESTED, not as last committed: router.replace is async, so a
+  // second change made before the first lands ("All", then a sort a moment later) used to
+  // start from the OLD params and quietly bring the old filter back.
+  const wanted = useRef(params.toString());
+
+  useEffect(() => {
+    wanted.current = params.toString();
+  }, [params]);
+
   const setParam = (key: string, value: string) => {
-    const p = new URLSearchParams(params.toString());
+    const p = new URLSearchParams(wanted.current);
 
     if (
       !value ||
@@ -85,6 +94,7 @@ function Kiosks() {
     }
     const qs = p.toString();
 
+    wanted.current = qs;
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
@@ -174,6 +184,7 @@ function Kiosks() {
   const filtered = urlQuery.trim() !== "" || filter !== "all";
   const clear = () => {
     setText("");
+    wanted.current = "";
     router.replace(pathname, { scroll: false });
   };
 
@@ -246,7 +257,7 @@ function Kiosks() {
             }
             title="We couldn't reach the fleet."
           >
-            Check your connection. The kiosks themselves are not affected.
+            The server didn&apos;t send the kiosk list. Try again in a moment.
           </EmptyScene>
         ) : (
           <>

@@ -31,8 +31,11 @@ export function StatusPill({
 export function BinMeter({
   level,
   dim = false,
+  showValue = true,
 }: {
   level: number | null | undefined;
+  /** False when the number is printed larger elsewhere (the kiosk detail's bin card). */
+  showValue?: boolean;
   /** An old reading (the kiosk is not reporting): shown, but visibly past. */
   dim?: boolean;
 }) {
@@ -41,12 +44,14 @@ export function BinMeter({
 
   return (
     <div
-      aria-label={
-        has ? `Bin ${Math.round(level)} percent full` : "No bin reading"
-      }
+      aria-label={has ? "Bin level" : "No bin reading"}
+      aria-valuemax={has ? 100 : undefined}
+      aria-valuemin={has ? 0 : undefined}
+      aria-valuenow={has ? Math.round(level) : undefined}
+      aria-valuetext={has ? `${Math.round(level)} percent full` : undefined}
       className={s.meter}
       data-dim={dim || undefined}
-      role="img"
+      role={has ? "meter" : "img"}
     >
       <span className={s.track}>
         <span
@@ -55,9 +60,11 @@ export function BinMeter({
           style={{ width: has ? `${Math.min(100, Math.max(0, level))}%` : 0 }}
         />
       </span>
-      <span className={`${s.level} ec-num`}>
-        {has ? `${Math.round(level)}%` : "—"}
-      </span>
+      {showValue && (
+        <span className={`${s.level} ec-num`}>
+          {has ? `${Math.round(level)}%` : "—"}
+        </span>
+      )}
     </div>
   );
 }

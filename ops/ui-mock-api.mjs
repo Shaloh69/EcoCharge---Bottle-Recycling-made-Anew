@@ -1,0 +1,124 @@
+// A mock of the EcoCharge admin API, for design review of the admin console.
+//
+//   node ops/ui-mock-api.mjs            # listens on 127.0.0.1:3199
+//
+// then start a SECOND dev server that talks to it (never the live API):
+//
+//   cd client/web_console
+//   NEXT_PUBLIC_API_URL=http://127.0.0.1:3199 NODE_OPTIONS=--dns-result-order=ipv4first \
+//     npx next dev -p 3113 -H 127.0.0.1
+//
+// and sign in without a password by seeding a session on http://127.0.0.1:3113 :
+//   sessionStorage.admin_token = 'mock'
+//   sessionStorage.admin_user  = JSON.stringify({id:1,name:'Ada Reyes',email:'ada@ecocharge.example',is_admin:true})
+//   document.cookie = 'admin_authed=1; path=/'
+//
+// Why it exists: the live API allows only the deployed origins (CORS), and the design-review
+// agent cannot script network routes. This is a real HTTP server, so anything can drive it.
+// NOTHING here can reach a kiosk: commands are recorded and SIMULATED (a "start port" flips
+// that port's relay in the next telemetry frame; nothing leaves this process).
+//
+// It simulates ONE live kiosk (id 1) that emits a frame every ~4 s, plus an offline kiosk (3)
+// and a never-seen one (4). Every write is printed to stdout as `WRITE <method> <path> <body>`.
+// Extend FIXTURES per page as the redo proceeds; keep the shapes identical to client/web_console/lib/api.ts.
+
+import http from "node:http";
+
+const PORT = 3199;
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+
+const kiosks = [
+  { id: 1, name: "Kiosk-001", location: "UC Lapu-Lapu and Mandaue campus, main gate", status: "online", bin_level: 88, api_key: "ec_test_NOT-A-REAL-KEY_7f3a91c2d4e6" },
+  { id: 2, name: "Kiosk-002", location: "Library", status: "online", bin_level: 40, api_key: "ec_test_other" },
+  { id: 3, name: "Kiosk-003 (Staging)", location: "Engineering annex", status: "offline", bin_level: null, api_key: "ec_test_third", seenMinAgo: 190 },
+  { id: 4, name: "Kiosk-004", location: "", status: "online", bin_level: null },
+];
+const lastSeen = { 1: Date.now(), 2: Date.now(), 3: Date.now() - 190 * 60000, 4: null };
+
+const commands = [
+  { id: 12, command_type: "activate_port", payload: { port: 2, duration_seconds: 900 }, status: "ACKED", created_at: ago(3), acked_at: ago(3) },
+  { id: 11, command_type: "reject_bottle", payload: {}, status: "FAILED", created_at: ago(40) },
+  { id: 10, command_type: "ping", payload: {}, status: "PENDING", created_at: ago(0.2) },
+  { id: 9, command_type: "open_conveyor", payload: {}, status: "EXPIRED", created_at: ago(700) },
+];
+let nextCommandId = 100;
+
+// the simulated kiosk's relays: port -> on?
+const relays = { 1: false, 2: true, 3: false, 4: true };
+let seq = 1;
+
+const frame = () => ({
+  type: "telemetry", kioskId: 1, fsmState: "awaiting_approval", bottleAtEntrance: true, binLevel: 88, binStatus: "ok",
+  ultrasonic: { entrance_cm: 483.2, bin_top_cm: 400, bin_bot_cm: 61.4 },
+  ultrasonicFault: { entrance: "ok", bin_top: "no_echo_start", bin_bot: "ok", idle_high: "0,0,0/20" },
+  sensorLink: true,
+  portData: [1, 2, 3, 4].map((p) => ({
+    port: p, relay_on: relays[p],
+    voltage: relays[p] ? 219 + Math.random() : 0.4, current: relays[p] ? (p === 4 ? 16.2 : 1.1) : 0.02,
+    ...(relays[p] ? { watts: p === 4 ? 3500 : 214.6 } : {}),
+    ...(p === 4 ? { overcurrent: true } : {}), ...(p === 3 ? { welded_relay_suspected: true } : {}),
+  })),
+  portStatus: [1, 2, 3, 4].map((p) => ({
+    port: p, available: !relays[p], relay_on: relays[p], watts: relays[p] ? 214.6 : 0, voltage_valid: relays[p],
+    remaining_seconds: relays[p] ? 840 : null, elapsed_seconds: relays[p] ? 60 : null,
+    ...(p === 2 ? { device_class: "laptop", device_label: "Laptop", energy_wh: 3.2, energy_budget_wh: 60, metering: "enforced" } : {}),
+    ...(p === 3 ? { metering: "untrusted" } : {}), ...(p === 4 ? { device_class: "unsupported", device_label: "Unsupported device", metering: "monitoring" } : {}),
+  })),
+});
+
+const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+const send = (res, body, status = 200) => { res.writeHead(status, { ...cors, "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+const readBody = (req) => new Promise((ok) => { let s = ""; req.on("data", (c) => (s += c)); req.on("end", () => { try { ok(JSON.parse(s || "{}")); } catch { ok({}); } }); });
+const write = (m, p, b) => console.log(`WRITE ${m} ${p} ${b === undefined ? "" : JSON.stringify(b)}`);
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  const path = url.pathname;
+  if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+  if (path === "/health") return send(res, { status: "ok", ts: new Date().toISOString() });
+
+  if (path === "/api/admin/events") {
+    // Long-poll: the first call answers at once with the current frame; later calls wait ~4 s.
+    const first = url.searchParams.get("after") === "-1";
+    if (!first) await new Promise((r) => setTimeout(r, 4000));
+    lastSeen[1] = Date.now();
+    seq += 1;
+    return send(res, { seq, events: [frame()] });
+  }
+  if (path === "/api/admin/alerts") {
+    return send(res, [{ type: "kiosk_offline", kiosk_id: 3, kiosk_name: "Kiosk-003 (Staging)", message: "Kiosk-003 (Staging) has not reported in 3 hours", severity: "high", timestamp: ago(190) }]);
+  }
+  const cmdList = path.match(/^\/api\/admin\/kiosks\/(\d+)\/commands$/);
+  if (cmdList) return send(res, commands);
+  const cmdPost = path.match(/^\/api\/admin\/kiosks\/(\d+)\/command$/);
+  if (cmdPost && req.method === "POST") {
+    const body = await readBody(req);
+    write("POST", path, body);
+    const c = { id: nextCommandId++, command_type: body.command_type, payload: body.payload ?? {}, status: "PENDING", created_at: new Date().toISOString() };
+    commands.unshift(c);
+    // simulate the kiosk: it acknowledges after 2 s and the relay follows
+    setTimeout(() => {
+      c.status = "ACKED"; c.acked_at = new Date().toISOString();
+      if (body.command_type === "activate_port") relays[body.payload.port] = true;
+      if (body.command_type === "deactivate_port") relays[body.payload.port] = false;
+    }, 2000);
+    return send(res, { command_id: c.id, command_type: c.command_type, queued: true });
+  }
+  const one = path.match(/^\/api\/admin\/kiosks\/(\d+)$/);
+  if (one && req.method === "PUT") {
+    const body = await readBody(req); write("PUT", path, body);
+    const k = kiosks.find((x) => x.id === Number(one[1]));
+    if (k) Object.assign(k, body);
+    return send(res, k ?? {});
+  }
+  if (one && req.method === "DELETE") {
+    write("DELETE", path);
+    const i = kiosks.findIndex((x) => x.id === Number(one[1]));
+    if (i >= 0) kiosks.splice(i, 1);
+    return send(res, { deleted: true });
+  }
+  if (path === "/api/admin/kiosks") {
+    return send(res, kiosks.map((k) => ({ ...k, last_seen_at: lastSeen[k.id] ? new Date(lastSeen[k.id]).toISOString() : null })));
+  }
+  return send(res, { items: [], total: 0, pages: 1, page: 1 });
+}).listen(PORT, "127.0.0.1", () => console.log(`ui-mock-api on http://127.0.0.1:${PORT}`));

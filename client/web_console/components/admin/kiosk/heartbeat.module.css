@@ -1,0 +1,62 @@
+/* The heartbeat strip. Tokens only. */
+
+.strip {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+  height: 36px;
+}
+
+/* Every bar carries the same 1px border, so filled and hollow bars are the same width
+   (a border-box flex item with basis 0 otherwise grows by its border). */
+.bar {
+  flex: 1;
+  min-width: 3px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--ec-raised);
+}
+
+/* A reading arrived in this five seconds. */
+.bar[data-state="got"] {
+  background: var(--ec-primary);
+}
+
+/* We were listening and nothing came. Amber, not red: silence is a question. The
+   warn TEXT token, mixed toward the card, because the plain warn fill at partial
+   opacity measured 1.53:1 on the light card (a meaningful graphic needs 3:1). */
+.bar[data-state="missed"] {
+  background: color-mix(in srgb, var(--ec-warn-text) 80%, var(--ec-panel));
+}
+
+/* Before this page was open: hollow, because we were not looking. */
+.bar[data-state="before"] {
+  background: transparent;
+  border: 1px dashed var(--ec-border);
+}
+
+/* The bar still filling. */
+.bar[data-state="now"] {
+  background: transparent;
+  border: 1px solid var(--ec-edge);
+}
+
+/* 36 bars at 3px plus 4px gaps need 248px; a phone at 320 has 214. */
+@media (max-width: 420px) {
+  .strip {
+    gap: 2px;
+  }
+
+  .bar {
+    min-width: 2px;
+    border-radius: 3px;
+  }
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ec-text-2);
+}

@@ -65,6 +65,8 @@ export type EcTokens = {
   warnSoft: string;
   warnText: string;
   bad: string;
+  /** label on a solid bad fill (a confirmed delete) */
+  onBad: string;
   badSoft: string;
   badText: string;
   info: string;
@@ -95,6 +97,7 @@ export const darkTokens: EcTokens = {
   warnSoft: "#363318",
   warnText: "#FBBF24",
   bad: "#F87171",
+  onBad: "#2A0A0A",
   badSoft: "#362625",
   badText: "#F87171",
   info: "#60A5FA",
@@ -124,6 +127,7 @@ export const lightTokens: EcTokens = {
   warnSoft: "#FEF5E7",
   warnText: "#996206",
   bad: "#DC2626",
+  onBad: "#FFFFFF",
   badSoft: "#FCE9E9",
   badText: "#CF2121",
   info: "#2563EB",
@@ -259,6 +263,25 @@ export const mantineTheme = createTheme({
       };
     }
 
+    /* The same for danger: a tinted "Stop" / "Delete" and a solid confirm, both
+       through the tokens so light and dark each get their own pair. */
+    if (input.color === "dangerRed" && input.variant === "light") {
+      return {
+        ...base,
+        background: "var(--ec-bad-soft)",
+        hover: "color-mix(in srgb, var(--ec-bad) 16%, var(--ec-bad-soft))",
+        color: "var(--ec-bad-text)",
+      };
+    }
+    if (input.color === "dangerRed" && input.variant === "filled") {
+      return {
+        ...base,
+        background: "var(--ec-bad)",
+        hover: "color-mix(in srgb, var(--ec-bad) 85%, var(--ec-text))",
+        color: "var(--ec-on-bad)",
+      };
+    }
+
     return base;
   },
   black: "#06140C",
@@ -294,6 +317,18 @@ export const mantineTheme = createTheme({
       styles: { root: { fontWeight: 600 } },
     },
     Badge: { defaultProps: { radius: "xl" } },
+    /* A dialog's title is a heading: same face and scale as every page title. */
+    Modal: {
+      styles: {
+        title: {
+          fontFamily: "var(--font-heading)",
+          fontSize: "calc(1.1875rem * var(--ec-heading-scale))",
+          fontWeight: 700,
+          letterSpacing: "0.01em",
+          color: "var(--ec-heading)",
+        },
+      },
+    },
     Paper: { defaultProps: { radius: "lg" } },
     Card: { defaultProps: { radius: "lg" } },
   },
@@ -320,6 +355,7 @@ function ecVars(t: EcTokens): Record<string, string> {
     "--ec-warn-soft": t.warnSoft,
     "--ec-warn-text": t.warnText,
     "--ec-bad": t.bad,
+    "--ec-on-bad": t.onBad,
     "--ec-bad-soft": t.badSoft,
     "--ec-bad-text": t.badText,
     "--ec-info": t.info,

@@ -60,6 +60,7 @@ for scheme in ("darkTokens", "lightTokens"):
         for g in ("blobA", "blobB"):
             pairs.append((fg, g, BODY))
     pairs.append(("onPrimary", "primary", BODY))
+    pairs.append(("onBad", "bad", BODY))
     pairs.append(("onPrimary", "primaryHover", BODY))
     for g in grounds:
         pairs.append(("edge", g, UI))

@@ -1,0 +1,585 @@
+/*
+  One kiosk. Reference: Uptime Kuma's monitor page (MIT) - a status header, the
+  heartbeat strip beside a big status pill, a row of stats that becomes a list on
+  a phone, and an events table - filled with this machine's own content: ports
+  first (they are the actionable part), then the bin and sensors, then controls.
+  Tokens only.
+*/
+
+.back {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 44px;
+  margin: -8px 0 8px -4px;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ec-text-2);
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.back:hover {
+  color: var(--ec-text);
+}
+
+/* ------------------------------------------------- the pill action bar --- */
+
+.actionBar {
+  display: inline-flex;
+  padding: 4px;
+  background: var(--ec-raised);
+  border: 1px solid var(--ec-border);
+  border-radius: 999px;
+}
+
+.actionBar button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ec-text);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  transition: background-color 0.12s ease;
+}
+
+.actionBar button:hover {
+  background: var(--ec-panel);
+}
+
+.actionBar button:active {
+  transform: translateY(1px);
+}
+
+.actionBar button[data-danger] {
+  color: var(--ec-bad-text);
+}
+
+.actionBar button[data-danger]:hover {
+  background: var(--ec-bad-soft);
+}
+
+/* ------------------------------------------------------- the status card --- */
+
+.status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px 40px;
+  align-items: center;
+  padding: 20px 24px;
+  margin-bottom: 20px;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ec-text-2);
+}
+
+.caption {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.statusSide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* The one loud element on the page: whether the machine is up. */
+.big {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 148px;
+  padding: 6px 32px;
+  font-family: var(--font-heading);
+  font-size: calc(1.75rem * var(--ec-heading-scale));
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ec-text-2);
+  background: var(--ec-raised);
+  border-radius: 999px;
+}
+
+.big[data-tone="ok"] {
+  color: var(--ec-primary-text);
+  background: var(--ec-primary-soft);
+}
+
+.big[data-tone="warn"] {
+  color: var(--ec-warn-text);
+  background: var(--ec-warn-soft);
+}
+
+.big[data-tone="bad"] {
+  color: var(--ec-bad-text);
+  background: var(--ec-bad-soft);
+}
+
+/* -------------------------------------------------- what needs a person --- */
+
+/* The faults are spread over four cards as small pills; this puts them in one
+   place, first, leaning toward the worst of them (design review, 2026-09-22). */
+.attention {
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  background: color-mix(in srgb, var(--ec-warn) 7%, var(--ec-panel));
+  border: 1px solid color-mix(in srgb, var(--ec-warn) 45%, var(--ec-border));
+  border-radius: 16px;
+}
+
+.attention[data-tone="bad"] {
+  background: color-mix(in srgb, var(--ec-bad) 7%, var(--ec-panel));
+  border-color: color-mix(in srgb, var(--ec-bad) 45%, var(--ec-border));
+}
+
+.attnTitle {
+  margin: 0 0 10px;
+  font-family: var(--font-heading);
+  font-size: calc(1.1875rem * var(--ec-heading-scale));
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ec-heading);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* A pill is 24px tall; the link's hit area is grown to 44px without moving anything. */
+.chip {
+  position: relative;
+  display: inline-flex;
+  text-decoration: none;
+}
+
+.chip::after {
+  position: absolute;
+  inset: -10px -4px;
+  content: "";
+}
+
+/* ------------------------------------------------------------- stat row --- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
+.tiles > div {
+  padding: 14px 16px;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 14px;
+}
+
+.tiles dt {
+  font-size: 12px;
+  color: var(--ec-text-2);
+}
+
+.tiles dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+/* ---------------------------------------------------------- sections --- */
+
+.section {
+  margin-top: 28px;
+}
+
+.h2 {
+  margin: 0 0 14px;
+  font-family: var(--font-heading);
+  font-size: calc(1.1875rem * var(--ec-heading-scale));
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ec-heading);
+}
+
+.ports {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.card {
+  min-width: 0;
+  padding: 20px;
+  margin-top: 16px;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+}
+
+.cols .card {
+  margin-top: 0;
+}
+
+.cardHead {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.cardHead .h2 {
+  margin-bottom: 0;
+}
+
+/* The bin's number is the hero of its card, not a 13px label beside a thin bar. */
+.binBig {
+  display: flex;
+  gap: 2px;
+  align-items: baseline;
+  margin: 0 0 12px;
+  font-family: var(--font-heading);
+  font-size: calc(2.5rem * var(--ec-heading-scale));
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ec-heading);
+}
+
+.binBig span:last-child {
+  font-size: 0.55em;
+  color: var(--ec-text-2);
+}
+
+.binBig[data-dim] {
+  opacity: 0.55;
+}
+
+.binHint {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ec-warn-text);
+}
+
+.binNote {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.binNote[data-tone="bad"] {
+  color: var(--ec-bad-text);
+}
+
+.binNote[data-tone="warn"] {
+  color: var(--ec-warn-text);
+}
+
+.binNote[data-tone="muted"] {
+  font-weight: 500;
+  color: var(--ec-text-2);
+}
+
+.warnNote {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--ec-warn-text);
+}
+
+/* -------------------------------------------------------------- controls --- */
+
+.controlGroups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 32px;
+}
+
+.groupLabel {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ec-text-2);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------- command log --- */
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ec-text-2);
+  background: var(--ec-raised);
+}
+
+.table th:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+.table th:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.table td {
+  padding: 12px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ec-border);
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.cmd {
+  display: block;
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ec-text-2);
+}
+
+.table time {
+  white-space: nowrap;
+  color: var(--ec-text-2);
+}
+
+/* The log's load failure: the sentence and a real 44px button, not an 18px text link. */
+.failRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+  color: var(--ec-bad-text);
+}
+
+.failRow p {
+  margin: 0;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.linkButton {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/* ------------------------------------------------------------ device key --- */
+
+.keyRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.key {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ec-text);
+  background: var(--ec-raised);
+  border-radius: 10px;
+}
+
+.hint {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ec-text-2);
+}
+
+.skeletons {
+  display: grid;
+  gap: 16px;
+}
+
+/* ---------------------------------------------------------------- modals --- */
+
+.modalForm {
+  display: grid;
+  gap: 14px;
+}
+
+.modalText {
+  margin: 0 0 20px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ec-text);
+}
+
+.modalActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ---------------------------------------------------------- responsive --- */
+
+@media (max-width: 900px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .actionBar {
+    display: flex;
+    width: 100%;
+  }
+
+  .actionBar button {
+    flex: 1;
+  }
+
+  .status {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .statusSide {
+    align-items: flex-start;
+  }
+
+  /* Uptime Kuma's phone pattern: the stat row becomes a list, label left, value right. */
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    overflow: hidden;
+    background: var(--ec-panel);
+    border: 1px solid var(--ec-border);
+    border-radius: 14px;
+  }
+
+  .tiles > div {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--ec-border);
+    border-radius: 0;
+  }
+
+  .tiles > div:last-child {
+    border-bottom: 0;
+  }
+
+  .tiles dd {
+    margin: 0;
+  }
+
+  .ports {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .controlGroups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .key {
+    flex-basis: 100%;
+  }
+
+  /* The table turns into stacked rows: a scrolling table on a phone hides the status. */
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--ec-border);
+  }
+
+  .table td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .table td:last-child {
+    grid-column: 1 / -1;
+  }
+}

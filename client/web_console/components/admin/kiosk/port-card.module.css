@@ -1,0 +1,140 @@
+/* One charging port. Tokens only. */
+
+.card {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  padding: 18px;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+  transition:
+    border-color 0.12s ease,
+    background-color 0.12s ease;
+}
+
+/* A port that is charging leans green; one with a fault leans red. */
+.card[data-state="on"] {
+  background: color-mix(in srgb, var(--ec-primary) 7%, var(--ec-panel));
+  border-color: color-mix(in srgb, var(--ec-primary) 45%, var(--ec-border));
+}
+
+.card[data-state="alert"] {
+  background: color-mix(in srgb, var(--ec-bad) 7%, var(--ec-panel));
+  border-color: var(--ec-bad);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: calc(1.1875rem * var(--ec-heading-scale));
+  letter-spacing: 0.01em;
+  font-weight: 700;
+  color: var(--ec-heading);
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Three readings, each a small tile: the numbers are the point of the card. */
+.readouts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.readouts > div {
+  padding: 10px 8px;
+  text-align: center;
+  background: var(--ec-raised);
+  border-radius: 10px;
+}
+
+.readouts dt {
+  font-size: 11px;
+  color: var(--ec-text-2);
+}
+
+.readouts dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.note[data-tone="warn"] {
+  color: var(--ec-warn-text);
+}
+
+.note[data-tone="bad"] {
+  color: var(--ec-bad-text);
+}
+
+.controls {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.duration {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A running session: the time left, where the duration picker was. */
+.left {
+  flex: 1;
+  align-self: center;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+/* A narrow card (a phone at 320 px): three tiles cannot hold "3500.0", so the
+   readings become rows, the way the stat row does on a phone. */
+@container (max-width: 300px) {
+  .readouts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .readouts > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    text-align: left;
+  }
+
+  .readouts dd {
+    margin: 0;
+  }
+}

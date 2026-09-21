@@ -253,6 +253,7 @@
 }
 
 .linkButton {
+  position: relative;
   padding: 0;
   font: inherit;
   color: inherit;
@@ -260,6 +261,13 @@
   cursor: pointer;
   background: none;
   border: 0;
+}
+
+/* An inline text button is ~18px tall; this grows the hit area to 44px without moving the text. */
+.linkButton::after {
+  position: absolute;
+  inset: -13px -8px;
+  content: "";
 }
 
 /* --------------------------------------------------------- responsive --- */

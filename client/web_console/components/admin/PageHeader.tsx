@@ -13,10 +13,13 @@ export function PageHeader({
   title,
   description,
   actions,
+  actionsFill = false,
 }: {
   title: string;
   description?: string;
   actions?: React.ReactNode;
+  /** On a phone, stretch the actions across the row (a pill bar of two buttons). */
+  actionsFill?: boolean;
 }) {
   return (
     <header className={s.header}>
@@ -39,7 +42,11 @@ export function PageHeader({
         <h1 className={s.title}>{title}</h1>
         {description && <p className={s.description}>{description}</p>}
       </div>
-      {actions && <div className={s.actions}>{actions}</div>}
+      {actions && (
+        <div className={s.actions} data-fill={actionsFill || undefined}>
+          {actions}
+        </div>
+      )}
     </header>
   );
 }

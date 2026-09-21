@@ -60,6 +60,16 @@
   gap: 8px;
 }
 
+@media (max-width: 600px) {
+  .actions[data-fill] {
+    width: 100%;
+  }
+
+  .actions[data-fill] > * {
+    flex: 1;
+  }
+}
+
 .body {
   position: relative;
   z-index: 1;
