@@ -161,7 +161,7 @@ the other 99 times it is Buer. The voice never rolls for itself.
 
 | ID | Line | Said on | Source | Verified |
 |---|---|---|---|---|
-| G1 | "Hi, hello, how are you?" | the first touch on `/start` | **generated** — the recording only ever says "Hi!" (0.37 s) | `play()` is called with `hello.webm` (harness `speech-events.js`), **but the file is not generated yet**, so the first touch is silent until it is |
+| G1 | "Hi, hello, how are you?" | the first touch on `/start`, **only with the suit mascot up** | **generated**, the Arabic-accented voice ONLY — Buer has no such line (user, 2026-09-22); the recording only ever says "Hi!" | at 1080×1920 with `Audio` instrumented: Buer → no Audio object, lands on `/auth`; suit mascot → one `hello-male.webm`, `play()` called; the file serves 200 (29,395 B); `hello.webm` is 404 by design. **The accent itself is unheard by any script.** |
 | G2 | "Welcome to EcoCharge!" | `/auth/linked` — the phone has just linked | cut from `event-voice-lines-source.mp4` 0.00–1.88 | same, plus transcribed back word-for-word after the cut |
 | G3 | "Please select an option." | `/session`, the hub | cut 2.18–3.76 | same |
 | G4 | "See you next time!" | either receipt — the visit is over | cut 4.48–5.58 | same |

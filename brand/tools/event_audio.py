@@ -16,9 +16,10 @@ silenceremove, loudness-normalised to the same -16 LUFS / -1.5 dBTP as the
 idle video (so no line jumps out against it), and written twice: Opus in WebM
 (what Edge actually plays) and AAC in M4A (a fallback that costs 20 kB).
 
-"Hi!" is cut and kept, but the kiosk does not use it: the first-touch line is
-"Hi, hello, how are you?", which the source never says. That one is generated
-- see REFERENCES.md for the tool and its licence.
+The source's fourth line, "Hi!", is NOT cut (user, 2026-09-22): Buer has no
+first-touch line. "Hi, hello, how are you?" exists only in the Arabic-accented
+easter-egg voice, which is generated (brand/tools/generate_voice.py) - see
+REFERENCES.md for the tool and its licence.
 
 Run:  python brand/tools/event_audio.py
 Out:  brand/audio/<id>.webm, <id>.m4a, and event-lines.json
@@ -60,13 +61,6 @@ WHISPERED = [
         "start": 4.60,
         "end": 5.80,
         "event": "a receipt - the visit is over",
-    },
-    {
-        "id": "hi-source",
-        "text": "Hi!",
-        "start": 7.05,
-        "end": 8.05,
-        "event": "NOT USED - the first touch says 'Hi, hello, how are you?', which is generated",
     },
 ]
 

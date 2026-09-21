@@ -31,8 +31,9 @@ const GROUPS = [
   [
     join(brand, "audio"),
     join(pub, "audio"),
-    // The generated lines (hello*, *-male) are copied when they exist; the
-    // kiosk is simply silent for a line whose file is not there yet.
+    // The generated lines (*-male, the Arabic-accented voice) are copied when
+    // they exist; the kiosk is simply silent for a line whose file is not
+    // there yet. There is no Buer "hello" - only the easter egg says it.
     [
       "welcome.webm",
       "welcome.m4a",
@@ -40,8 +41,6 @@ const GROUPS = [
       "choose.m4a",
       "goodbye.webm",
       "goodbye.m4a",
-      "hello.webm",
-      "hello.m4a",
       "hello-male.webm",
       "welcome-male.webm",
       "choose-male.webm",

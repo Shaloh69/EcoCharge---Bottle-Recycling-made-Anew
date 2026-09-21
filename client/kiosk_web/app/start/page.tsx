@@ -98,9 +98,11 @@ export default function StartPage() {
 
   const proceed = () => {
     if (toDiag.current) return;
-    // The first touch is the one line the machine says unprompted (V3), in
-    // the voice of the mascot already on this screen (V4).
-    playLine("hello", mascot === "easterEgg" ? "easterEgg" : "buer");
+    // The first touch is the one line the machine says unprompted, and only
+    // the suit mascot says it, in his Arabic-accented voice (user, 2026-09-22:
+    // "Hi, hello, how are you?" happens only with the Arabic accent; Buer has
+    // no such line and stays silent here).
+    if (mascot === "easterEgg") playLine("hello", "easterEgg");
     router.push("/auth");
   };
 

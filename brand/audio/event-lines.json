@@ -26,14 +26,6 @@
       "end": 5.8,
       "event": "a receipt - the visit is over",
       "duration": 1.1
-    },
-    {
-      "id": "hi-source",
-      "text": "Hi!",
-      "start": 7.05,
-      "end": 8.05,
-      "event": "NOT USED - the first touch says 'Hi, hello, how are you?', which is generated",
-      "duration": 0.37
     }
   ]
 }

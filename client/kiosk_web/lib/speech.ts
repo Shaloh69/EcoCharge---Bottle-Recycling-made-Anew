@@ -8,7 +8,7 @@ import { readSound } from "@/lib/sound";
  * `brand/tools/event_audio.py` and played on its own event from the K3 matrix
  * (docs/design-reference/KIOSK-EVENTS.md):
  *
- *   hello    the first touch on /start
+ *   hello    the first touch on /start (the easter-egg voice ONLY)
  *   welcome  a visit has just started (the phone linked)
  *   choose   the hub, with something to choose
  *   goodbye  a receipt - the visit is over
@@ -24,9 +24,11 @@ import { readSound } from "@/lib/sound";
  *    other 99 times it is Buer. The voice never rolls on its own - the caller
  *    passes the mascot the screen already drew.
  *
- * A missing file is not an error: `hello-*.webm` is generated rather than cut
- * (the source only says "Hi!"), and until it exists the first touch is simply
- * silent. Nothing here ever throws into a render.
+ * `hello` ("Hi, hello, how are you?") exists ONLY in the easter-egg voice
+ * (user, 2026-09-22): Buer has no such line, so asking for it in her voice is a
+ * no-op rather than a request for a file that does not exist. A missing file is
+ * never an error either: until a generated line exists the kiosk is simply
+ * silent for it. Nothing here ever throws into a render.
  */
 
 export type LineId = "hello" | "welcome" | "choose" | "goodbye";
@@ -57,6 +59,7 @@ export function stopSpeech(): void {
  */
 export function playLine(id: LineId, voice: Voice = "buer"): void {
   if (typeof window === "undefined") return;
+  if (id === "hello" && voice === "buer") return; // her version does not exist
   const sound = readSound();
 
   if (sound.muted) return;

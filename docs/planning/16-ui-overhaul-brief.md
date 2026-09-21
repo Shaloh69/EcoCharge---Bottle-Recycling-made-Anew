@@ -269,11 +269,12 @@ Three things to know before using it:
   | 0–2 s | "Welcome to EcoCharge!" | account linked / session start |
   | 2–4 s | "Please select an option." | session hub |
   | 4–6 s | "See you next time!" | session end |
-  | 6–8 s | "Hi!" → **replaced by "Hi, hello, how are you?"** (user, 2026-09-19) | first touch on the start screen |
-  The source has only "Hi!", so the new line is **generated**: in Buer's voice
-  (match the source voice as closely as a licensed voice tool allows — record
-  tool, voice and licence), and separately in the easter-egg voice (V4). The old
-  "Hi!" clip is not used, which also retires the worry about the corrupt tail.
+  | 6–8 s | "Hi!" → **not used.** The first-touch line is "Hi, hello, how are you?" (user, 2026-09-19) and it **exists ONLY in the Arabic-accented easter-egg voice** (user, 2026-09-22: Buer's version "is not present — delete that; that only happens with the Arabic accent") | first touch on the start screen, only when the suit mascot is on it |
+  The source has only "Hi!", so the line is **generated** (V4's voice only —
+  record tool, voice and licence). **Buer has no first-touch line and stays
+  silent on the first touch** (user, 2026-09-22; the earlier instruction to
+  generate it in Buer's voice is withdrawn). The old "Hi!" clip is not used or
+  kept, which also retires the worry about the corrupt tail.
   ffmpeg reports **corrupt AAC data near the end** ("Invalid data found when
   processing input") — check that "Hi!" is not clipped; the video frames also
   flash app icons top-right (a screen recording), irrelevant since only the
@@ -309,9 +310,10 @@ mascot still exists only in his one waist-cut image.
   B1–B11 apply), then return to the video; or let the video interrupt the
   silent pages **at a random moment** (crypto random, like the easter egg). The
   count (4–6) is rolled each cycle. A touch anywhere leaves the idle cycle.
-- **V3 — Event audio.** Cut the four lines from `event-voice-lines-source.mp4`
+- **V3 — Event audio.** Cut the THREE lines Buer says from `event-voice-lines-source.mp4`
   into separate clips, loudness-normalised (≈ −16 LUFS, no clipping), and play
-  each on its event from the K3 matrix. Never overlap two clips; the idle
+  each on its event from the K3 matrix (the fourth, "Hi, hello, how are you?",
+  is V4's alone — user, 2026-09-22). Never overlap two clips; the idle
   video's audio stops the moment a person touches the screen. Provide a mute /
   volume setting on `/diag`. **Autoplay:** Edge blocks audio until a user gesture
   unless launched with `--autoplay-policy=no-user-gesture-required`; add that to

@@ -307,3 +307,8 @@ esp/esp32_sensor/.pio/
 .claude/settings.local.json
 
 ops/__pycache__/
+
+# Voice-generation scratch: seeded candidates before pick_voice.py promotes one
+brand/audio/_candidates/
+brand/audio/_check.wav
+brand/audio/_pick.wav
