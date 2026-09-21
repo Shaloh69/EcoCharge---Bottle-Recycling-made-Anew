@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-22 (latest, session 5) — UI redo: admin page 3, `/dashboard/kiosks`; real data now works and found its own bugs
+
+**Done:** `/dashboard/kiosks` (evidence and full findings on the checklist item). The temporary admin account exists (user id 9) and real data reaches a dev page through a Playwright route on the API host that adds the CORS headers; **delete the account and the two files in `C:\Users\Shaloh\` when the admin redo is finished.**
+
+**What the code and the docs did not say:**
+- **The schema says `last_seen_at` is nullable (`DateTime?`); the client type said `string`.** A kiosk that has never reported would have made `Date.parse(null)` = NaN inside a sort comparator, which quietly corrupts the order. The mock fleet had no null until I added one. Check a client type against `schema.prisma`, not against the last response you saw.
+- **An effect that sets state leaves one render where the input has changed and the output has not.** Setting the sorted order in `useEffect` made the page say "No kiosk matches that" for a frame after the list loaded. `useMemo` derives it in the same render.
+- **A card that keeps a stale number states a claim.** Under an offline kiosk, "Room to spare" (from the last bin reading, hours old) asserted something nobody has observed. It now says "Last reading: 20%" and the meter is dimmed.
+- **Sorting by urgency live makes cards move under the reader.** Order is decided when the list loads, refreshes or the view changes; values still update live. Verified with a mocked telemetry event: the note changed, the order did not.
+- **The real fleet is a fleet of one, and it is offline.** Every layout decision that only shows with many healthy kiosks (the toolbar, the sort, the summary) had to be reconsidered for 1-3 kiosks; the toolbar is hidden below 4.
+- **Two of my own checks were vacuous and I only saw it because I read the numbers:** the "Back restores the view" test clicked a card the filter had hidden (the click threw, `goBack` went somewhere else), and a `radiogroup input:checked` selector matched the THEME toggle, not the status control. A check that cannot fail is not a check; write down which output would distinguish pass from fail.
+- **11 sidebar links precede the page for a keyboard user;** the shell had no skip link. Added once for all pages.
+- The Tab-order, frozen-order and URL-state checks live in `docs/design-screenshots/revamp/admin/kiosks/harness-kiosks.js`; `ops/design-compare.py` builds the composites.
+
+**Left open, deliberately:** the 11 pages after the kiosk detail; a screen reader; 200% zoom; nothing is deployed (the kiosk_web and admin batch waits for the kiosk PC to be brought up, per the user); Space Grotesk vs Barlow Condensed is still the user's call.
+
 ## 2026-09-22 (latest) — UI redo: admin page 2, the shell and `/dashboard`; the temporary admin account was blocked
 
 **The user asked for a temporary admin account (real data for the admin revamp). The auto-mode classifier refused it ("Modify Shared Resources")** — registering an account on the live API/DB — so nothing was created (checked: no credentials file, login probe 401). Not worked around. The revamp went on with mocked API responses (the real shapes from `lib/api.ts`), which is enough to build and gate a page but is NOT real data. Finishing steps are in the checklist. Worth knowing: `prisma/seed.ts` "wipes ALL data" — it must never be used to make an admin.

@@ -162,6 +162,11 @@ function Frame({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={s.frame}>
+      {/* Eleven sidebar links come before the page; the first Tab stop lets a
+          keyboard user step over them. */}
+      <a className={s.skip} href="#main">
+        Skip to content
+      </a>
       <aside aria-label="Navigation" className={s.sidebar}>
         <SidebarNav />
       </aside>
@@ -206,7 +211,7 @@ function Frame({ children }: { children: React.ReactNode }) {
 
         <StickyAlertStrip />
 
-        <main className={s.content} id="main">
+        <main className={s.content} id="main" tabIndex={-1}>
           {children}
         </main>
       </div>

@@ -37,6 +37,7 @@ export const auth = {
   getUser: (): User | null => {
     if (typeof window === "undefined") return null;
     const raw = sessionStorage.getItem("admin_user");
+
     if (!raw) return null;
     try {
       return JSON.parse(raw) as User;
@@ -198,7 +199,7 @@ export interface Kiosk {
   name: string;
   location: string;
   status: "online" | "offline" | "error";
-  last_seen_at: string;
+  last_seen_at: string | null;
   bin_level: number | null;
 }
 export interface Telemetry {

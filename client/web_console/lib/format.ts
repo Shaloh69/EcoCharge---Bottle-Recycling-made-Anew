@@ -25,8 +25,10 @@ export type Tone = "ok" | "warn" | "bad" | "muted";
  */
 export function binTone(level: number | null | undefined): Tone {
   if (level == null) return "muted";
-  if (level >= 95) return "bad";
-  if (level >= 80) return "warn";
+  const pct = Math.round(level);
+
+  if (pct >= 95) return "bad";
+  if (pct >= 80) return "warn";
 
   return "ok";
 }

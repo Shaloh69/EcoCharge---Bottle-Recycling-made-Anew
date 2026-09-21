@@ -15,7 +15,8 @@ import {
   useAdminLive,
 } from "@/components/admin/shell/AdminLive";
 import { addToast } from "@/lib/toast";
-import { shownStatus, timeAgo, type Tone } from "@/lib/format";
+import { useKioskFleet } from "@/lib/useKioskFleet";
+import { timeAgo, type Tone } from "@/lib/format";
 import {
   admin,
   type Alert as AlertRecord,
@@ -118,27 +119,15 @@ function Card({
 export default function DashboardPage() {
   const { alerts } = useAdminLive();
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [kiosks, setKiosks] = useState<Kiosk[] | null>(null);
+  const fleet = useKioskFleet();
+  const { kiosks, shown, level, lastSeen } = fleet;
   const [deposits, setDeposits] = useState<Deposit[] | null>(null);
   const [failed, setFailed] = useState(false);
-  // Live bin levels from the feed, keyed by kiosk id; they win over the list.
-  const [bins, setBins] = useState<Record<number, number | null>>({});
-  // When the feed last heard from each kiosk: telemetry is proof of life, and
-  // it outranks a stale `status` column (see shownStatus).
-  const [seen, setSeen] = useState<Record<number, number>>({});
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000);
-
-    return () => clearInterval(id);
-  }, []);
 
   const load = useCallback(() => {
     setFailed(false);
     Promise.allSettled([
       admin.overview().then(setOverview),
-      admin.kiosks().then(setKiosks),
       admin.deposits(1).then((r) => setDeposits(r.items.slice(0, 5))),
     ]).then((results) => {
       if (results.some((r) => r.status === "rejected")) {
@@ -153,14 +142,12 @@ export default function DashboardPage() {
 
   useEffect(load, [load]);
 
+  const refresh = useCallback(() => {
+    load();
+    void fleet.reload();
+  }, [load, fleet]);
+
   useAdminEvents((event) => {
-    if (event.type === "telemetry" && event.kioskId != null) {
-      setBins((prev) => ({
-        ...prev,
-        [event.kioskId!]: event.binLevel ?? null,
-      }));
-      setSeen((prev) => ({ ...prev, [event.kioskId!]: Date.now() }));
-    }
     if (event.type === "overview") {
       setOverview((prev) =>
         prev
@@ -178,14 +165,6 @@ export default function DashboardPage() {
     }
   });
 
-  // What each kiosk shows AS: silence longer than the server's own alert
-  // threshold beats an "online" flag nobody has updated.
-  const shown = (k: Kiosk) =>
-    shownStatus(
-      k.status,
-      Math.max(Date.parse(k.last_seen_at) || 0, seen[k.id] ?? 0),
-      now,
-    );
   const total = kiosks?.length ?? 0;
   const online = kiosks
     ? kiosks.filter((k) => shown(k) === "online").length
@@ -220,7 +199,7 @@ export default function DashboardPage() {
           <Button
             leftSection={<RefreshCw size={16} strokeWidth={1.75} />}
             variant="default"
-            onClick={load}
+            onClick={refresh}
           >
             Refresh
           </Button>
@@ -230,11 +209,11 @@ export default function DashboardPage() {
       />
 
       <PageBody>
-        {failed && (
+        {(failed || fleet.failed) && (
           <p className={s.failure} role="alert">
             We couldn&apos;t reach the server for part of this page. What loaded
             is shown;{" "}
-            <button className={s.linkButton} type="button" onClick={load}>
+            <button className={s.linkButton} type="button" onClick={refresh}>
               try again
             </button>
             .
@@ -340,8 +319,6 @@ export default function DashboardPage() {
             ) : (
               <ul className={s.list}>
                 {kiosks.map((k) => {
-                  const level = k.id in bins ? bins[k.id] : k.bin_level;
-
                   return (
                     <li key={k.id}>
                       <Link
@@ -351,13 +328,15 @@ export default function DashboardPage() {
                         <div className={s.rowMain}>
                           <span className={s.rowTitle}>{k.name}</span>
                           <span className={s.rowSub}>
-                            {k.location || "No location"} · seen{" "}
-                            {timeAgo(k.last_seen_at)}
+                            {k.location || "No location"} ·{" "}
+                            {lastSeen(k)
+                              ? `seen ${timeAgo(lastSeen(k))}`
+                              : "never seen"}
                           </span>
                         </div>
                         <div className={s.rowSide}>
                           <div className={s.meterCell}>
-                            <BinMeter level={level} />
+                            <BinMeter level={level(k)} />
                           </div>
                           <span className={s.pillCell}>
                             <StatusPill tone={KIOSK_STATUS[shown(k)].tone}>

@@ -41,6 +41,10 @@
   min-width: 0;
 }
 
+.meter[data-dim] {
+  opacity: 0.55;
+}
+
 .track {
   position: relative;
   flex: 1;
@@ -74,4 +78,44 @@
   font-weight: 600;
   text-align: right;
   color: var(--ec-text);
+}
+
+.scene {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  max-width: 560px;
+  margin: 24px auto;
+  padding: 24px;
+}
+
+.sceneText {
+  min-width: 0;
+}
+
+.sceneTitle {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ec-heading);
+}
+
+.sceneBody {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ec-text-2);
+}
+
+.sceneAction {
+  margin-top: 16px;
+}
+
+@media (max-width: 600px) {
+  .scene {
+    flex-direction: column;
+    text-align: center;
+  }
 }

@@ -1,3 +1,4 @@
+import { MascotHead } from "./brand/MascotHead";
 import s from "./primitives.module.css";
 
 import { binTone, type Tone } from "@/lib/format";
@@ -27,7 +28,14 @@ export function StatusPill({
  * Mono. `null` is "no reading" and renders as an explicit dash, never as an
  * empty bin: an unread sensor must not look like a bin with room in it.
  */
-export function BinMeter({ level }: { level: number | null | undefined }) {
+export function BinMeter({
+  level,
+  dim = false,
+}: {
+  level: number | null | undefined;
+  /** An old reading (the kiosk is not reporting): shown, but visibly past. */
+  dim?: boolean;
+}) {
   const tone = binTone(level);
   const has = level != null;
 
@@ -37,6 +45,7 @@ export function BinMeter({ level }: { level: number | null | undefined }) {
         has ? `Bin ${Math.round(level)} percent full` : "No bin reading"
       }
       className={s.meter}
+      data-dim={dim || undefined}
       role="img"
     >
       <span className={s.track}>
@@ -49,6 +58,31 @@ export function BinMeter({ level }: { level: number | null | undefined }) {
       <span className={`${s.level} ec-num`}>
         {has ? `${Math.round(level)}%` : "—"}
       </span>
+    </div>
+  );
+}
+
+/**
+ * An empty list is a small scene, never a bare "No data" (B7): the mascot, one
+ * warm sentence, and one clear thing to do about it.
+ */
+export function EmptyScene({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children?: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className={s.scene}>
+      <MascotHead size={88} />
+      <div className={s.sceneText}>
+        <p className={s.sceneTitle}>{title}</p>
+        {children && <p className={s.sceneBody}>{children}</p>}
+        {action && <div className={s.sceneAction}>{action}</div>}
+      </div>
     </div>
   );
 }
