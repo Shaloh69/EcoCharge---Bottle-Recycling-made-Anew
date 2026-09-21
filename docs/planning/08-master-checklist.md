@@ -352,7 +352,61 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 > palettes exist in none of the four surfaces. **The live items for the redo are these:**
 
 - [x] **Brand assets — done 2026-09-19, in `brand/` (README there).** Logo: one clean SVG, no raster, no mask — the deck's wordmark outlines at 1:1 plus a vtracer trace of the mark (IoU 0.993 vs source), re-spaced to the image (leaf fitted by overlap; rendered over the image's own logo, ink IoU 0.968), in light and on-dark variants (on-dark fills the bolt so it is not a black gap), plus mark-only files for favicon/launcher. Mascots: isnet-anime segmentation, clipped at the measured sheet edge, background-colour and halo cleanup, opaque core; the repo script reproduces the reviewed files pixel for pixel. **Checks run:** `check-image-edges.py` passes on all eight files (mascots `--allow bottom`); 2× crops on light and dark of hair, fingers, bottle, neck gaps, waist cut and bolt. Three defects were found by looking and fixed before commit: a hill ghost beside the suit mascot's fingertip, a light rim on line-art edges (model alpha 0.89 where 0.51 was right), and two holes in the on-dark bolt backing. Page-level check (step 3) happens per page.
-> **RESUME HERE — UPDATED 2026-09-20 ~02:10 (UI session 3 ended at a clean
+> **RESUME HERE — UPDATED 2026-09-22 ~01:00. THE KIOSK SURFACE IS DONE; START
+> THE ADMIN CONSOLE.** All 14 kiosk pages are redone, gated and live (`/start`,
+> `/`, `/auth`, `/auth/linking`, `/auth/linked`, `/session`, `/session/deposit`,
+> `/session/result`, `/session/bin-full`, `/session/credits`, `/session/charging`,
+> `/receipt/credit`, `/receipt/charge`, `/diag`), plus the idle cycle (V2), K1-K4,
+> the event matrix, and the kiosk's `ui-audit` rows at **0 / 0**. Live BUILD_ID
+> `pqrkgIYA31S7xUgNJ3uhf`. Voice (V3): three of four lines live and wired;
+> `hello` and the V4 male set are **[!] blocked on memory** (see those items).
+>
+> **Next, in order (brief §7, §4):** (1) the admin's **token layer first** —
+> `client/web_console/lib/mantineTheme.ts`, light AND dark authored separately
+> (T2/T4; the admin today has a dark ramp only), greens lifted for dark grounds,
+> every text pair ≥ 4.5:1; keep its existing theme switcher (T5). (2) **Pick and
+> RECORD one real template** in `docs/design-reference/REFERENCES.md` before any
+> page: live demo, MIT/Apache-2.0/BSD, commits within a year, genre-matched (a
+> device-fleet / IoT operations console), and **NOT** an EngiRent reference —
+> `design-sparx/mantine-analytics-dashboard`, `qqharry21/nextjs-mantine-dashboard`
+> and TailAdmin are banned. Q5: the admin MAY switch component library if the best
+> template needs it. (3) The 14 admin pages one at a time through the §5 gate,
+> `/login` first, light AND dark shots at every listed viewport. Two admin fixes
+> already found belong in those pages: `SensorCard` must read the telemetry
+> `fault` field (brief §11 — the kiosk half is done), and must say "waiting for
+> the kiosk…" rather than MISSING before the first frame (Phase E item). Mascots on
+> the admin: login (large), empty states, error/404, a small mark in the header
+> (brief §3). Then the app (with the rename, G9 release rules) and the website.
+>
+> **Working notes, learned the hard way this stretch:**
+> - **Never run `next build` in a folder whose `next dev` is running** — they share
+>   `.next`; the dev server then serves 404 chunks, the page never hydrates, and it
+>   looks exactly like a broken feature (it cost an hour on 2026-09-20).
+> - Stopping a background `next dev` with TaskStop kills the wrapper, NOT node —
+>   free the port by its owning PID (`Get-NetTCPConnection -LocalPort N`).
+> - The Playwright MCP browser's per-host zoom came back (127.0.0.2 at 33%); the
+>   DPR guard catches it — clear `partition.per_host_zoom_levels` in
+>   `%LOCALAPPDATA%\ms-playwright-mcp\mcp-chrome-91aa3ab\Default\Preferences`
+>   with the browser closed. `addInitScript` stacks across runs on the same page.
+> - Harness scripts that reproduce every kiosk state sit beside the shots:
+>   `docs/design-screenshots/revamp/kiosk/*/harness-*.js` — the pattern (route
+>   mocks, seed on the `/__seed` 404 page, synthetic camera, instrumented `Audio`)
+>   carries straight over to the admin.
+> - SSH to the host **by tailnet IP**: `transfer@100.122.239.125` (by name it timed
+>   out on 2026-09-22). Get the CURRENT tunnel URLs from the host
+>   (`C:\Users\transfer\show_urls.ps1`), never from a doc — rotation #14 happened
+>   while nobody was looking (`ops/BROWNOUT-LOG.md`).
+> - The API's `[Startup] Ready` line has ANSI colour codes between the two words;
+>   match on both words separately.
+> - To finish V3/V4 once ~4 GB of RAM is free: recreate the venv exactly as
+>   `brand/tools/generate_voice.py`'s docstring says (`chatterbox-tts` +
+>   `setuptools<81`; the 2.6 GB of weights are already cached in
+>   `~/.cache/huggingface`), build the reference by concatenating
+>   `brand/audio/{welcome,choose,goodbye}.m4a` to a 24 kHz mono wav, run
+>   `... buer` then `none male`, then `python brand/tools/check_voice.py
+>   brand/audio/*.webm`, and a person listens to the male set once.
+>
+> **Previous RESUME — UPDATED 2026-09-20 ~02:10 (UI session 3 ended at a clean
 > boundary for `/clear`).** Done this session: V1 (idle video, `14d6fde`), the
 > kiosk token layer + fonts, and **kiosk `/start` — passed its gate and deployed
 > live** (items below). **Next, in order:** (1) **K3, the event matrix**
