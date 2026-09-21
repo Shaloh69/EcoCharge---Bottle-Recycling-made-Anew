@@ -6,6 +6,25 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-22 (latest, session 5c) — UI redo: admin page 4, `/dashboard/kiosks/[id]`; a review found three things my harness could not
+
+**Done:** the kiosk detail page (evidence and the full finding list on its checklist item). Reference: Uptime Kuma's monitor page, captured from the project's own 10-minute demo.
+
+**What the code and the docs did not say:**
+- **A native `disabled` button cannot hold focus.** Pressing Enter on "Forward" disabled it for the length of the request and focus fell to `<body>`; the Start/Stop pair also re-enabled Start while the pill said "Switching on", so a fast second press sent a second command to real hardware. `GuardedButton` (aria-disabled, click swallowed) fixes both. My own harness clicked with a mouse and never noticed; the review agent used a keyboard.
+- **A skip link scrolls its target to y=0, which is UNDER the sticky header and alert strip.** It looked fine until a focus jump landed there. `html { scroll-padding-top }` fixes every page.
+- **Meaningful graphics need 3:1 too.** The "missed" heartbeat bars were amber at 55% opacity: 4.05:1 on the dark card but **1.53:1 on the light one**. I computed it before trusting my eyes, then measured the rendered bars on both themes (3.50 / 7.25).
+- **A headed browser window covered by other windows throttles animation frames to ~1/s** while `document.visibilityState` says `visible`. A Mantine dialog then takes 2-3 s to close and every timing lies (215 ms in front, 2.8 s covered, six of six each). `page.bringToFront()`.
+- **A mocked long-poll that outlives its page steals the next page's events.** Number each page load and abort a handler from an older one.
+- **`page.route` stubs persist on the shared MCP page.** The review agent inherited mine (one fake kiosk, no frames) and had to close the page to get real behaviour.
+- **A template with secret placeholders in its COMMENTS is a leak:** a global replace filled the comments too and the tool output printed the session token. Fill each marker on its own code line. (4-hour temp-admin session; the file was deleted at once.)
+- **A mock that answers every `/kiosks...` URL with the fleet crashed the page** on one malformed command row. The page now tolerates it; the mock is fixed. Robust mocks return the right shape per sub-resource.
+- **`router.replace` is asynchronous, so a second URL change built from the hook's snapshot starts from OLD params:** "All" then a sort a moment later brought the old filter back (page 3). Keep a ref of the latest REQUESTED query. My harness only showed it once the machine was slow enough for the two clicks to collide: a race that passes on a fast machine is still a race.
+- **Redundancy was the real weakness of the offline state,** not any single element: the same fact ("no reading") was on ~25 elements, and a wall of amber bars for a kiosk already labelled Offline manufactured an alarm the pill had raised. One scene, hollow bars, one action.
+- **The design-review agent found what scripts cannot again** (keyboard focus, double press, the skip link, the estimate beside a dash). It has now found real defects on every page it reviewed: keep running it.
+
+**Left open, deliberately:** the agent was not re-run on the fixed page; the 10 admin pages after this one; nothing is deployed; the user must listen to `brand/audio/intro-male.webm` before V4 is [x]; `ops/ui-mock-api.mjs` and a dev server on :3113 exist for the next reviews.
+
 ## 2026-09-22 (latest, session 5b) — Barlow Condensed for admin headings; the suit mascot is named and has a line; a reference for the kiosk detail page
 
 **The user decided two things:** admin headings are **Barlow Condensed** ("Barlow"), and the suit mascot is **Bryle Pactoress** with the idle line **"I am Bryle Pactoress, yessir!"**. Both are recorded in brief 16, the mandate and REFERENCES.md.

@@ -51,6 +51,8 @@ async (page) => {
       await page.waitForTimeout(25000); return r.fulfill(json({ seq: 2, events: [] }));
     }
     if (mode === 'slow') await page.waitForTimeout(2500);
+    // a kiosk's own sub-resources (its command log) are not the fleet list: answering them with it once crashed the detail page
+    if (/\/kiosks\/\d+\/commands/.test(u)) return r.fulfill(json([]));
     if (u.includes('/api/admin/kiosks')) return SETS[mode] === null ? r.fulfill(json({ error: 'boom' }, 500)) : r.fulfill(json(SETS[mode]));
     if (u.includes('/alerts')) return r.fulfill(json([{ type: 'kiosk_offline', kiosk_id: 3, kiosk_name: 'Kiosk-003 (Staging)', message: 'Kiosk-003 (Staging) has not reported in 3 hours', severity: 'high', timestamp: ago(190) }]));
     return r.fulfill(json({ items: [], total: 0, pages: 1, page: 1 }));

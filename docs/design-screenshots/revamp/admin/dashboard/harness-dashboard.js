@@ -94,6 +94,7 @@ async (page) => {
   R.drawer = { links: await page.locator('[role=dialog] a').count(), activePage: await page.locator('[role=dialog] a[aria-current=page]').innerText() };
   await page.locator('[role=dialog] a[href="/dashboard/kiosks"]').click();
   R.drawerClosedAfterNav = await page.waitForSelector('[role=dialog]', { state: 'detached', timeout: 8000 }).then(() => true).catch(() => false);
+  await page.waitForURL('**/dashboard/kiosks**', { timeout: 30000 }).catch(() => {}); // the drawer closes before the route lands: wait on the URL, not the dialog
   R.navigatedTo = page.url().replace(BASE, '');
 
   // desktop keyboard + hit-test + rendered contrast of the active nav item
@@ -134,7 +135,7 @@ async (page) => {
   }
   // the bin meter survives on a phone; the drawer's close button is named and 44px
   await load('?mascot=default', 'dark', 390, 844);
-  R.meterAt390 = await page.evaluate(() => [...document.querySelectorAll('section[aria-label=Kiosks] [role=img]')].map((e) => { const b = e.getBoundingClientRect(); return e.getAttribute('aria-label') + ' ' + Math.round(b.width) + 'x' + Math.round(b.height); }));
+  R.meterAt390 = await page.evaluate(() => [...document.querySelectorAll('section[aria-label=Kiosks] [role=img], section[aria-label=Kiosks] [role=meter]')].map((e) => { const b = e.getBoundingClientRect(); return (e.getAttribute('aria-valuetext') || e.getAttribute('aria-label')) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height); }));
   await page.getByRole('button', { name: 'Open navigation' }).click(); await page.waitForSelector('[role=dialog] a', { timeout: 8000 }); await page.waitForTimeout(400);
   R.drawerClose =await page.evaluate(() => { const b = document.querySelector('[role=dialog] button.mantine-Drawer-close, [role=dialog] .mantine-CloseButton-root'); if (!b) return null; const r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), size: Math.round(r.width) + 'x' + Math.round(r.height) }; });
   R.drawerLinkHeights = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role=dialog] a')].map((a) => Math.round(a.getBoundingClientRect().height)))]);

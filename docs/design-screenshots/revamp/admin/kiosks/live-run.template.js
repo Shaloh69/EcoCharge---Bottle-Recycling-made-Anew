@@ -7,14 +7,16 @@
 // CORS headers the deployed origins get natively. No server change.
 //
 // To use: copy this file to the git-IGNORED .playwright-mcp/ (the MCP only loads
-// scripts from inside the repo), fill the three placeholders below, run it with
-// browser_run_code_unsafe { filename }, then DELETE the filled copy (it holds a
-// session token). Screenshots land in .playwright-mcp/live/ (also git-ignored):
-// copy into docs/ only pages with no personal data (no user emails or names).
-//   __API_URL__     current API tunnel URL (C:\Users\transfer\show_urls.ps1 on the host)
-//   __ADMIN_TOKEN__ a fresh login of the temporary admin (POST /api/auth/login with the
-//                   creds in C:\Users\Shaloh\.ecocharge-ui-temp-admin.json)
-//   __PAGE_PATH__   the page under test, e.g. /dashboard/kiosks
+// scripts from inside the repo), fill the three markers in the CODE below (the LIVE
+// and PAGE_PATH lines), run it with browser_run_code_unsafe { filename }, then DELETE
+// the filled copy. Fill each marker on its own code line only: a global replace also
+// rewrites comments, and an earlier one printed the session token into the tool output.
+// Screenshots land in .playwright-mcp/live/ (also git-ignored): copy into docs/ only
+// pages with no personal data (no user emails or names).
+//   the API marker    the current API tunnel URL (show_urls.ps1 on the host)
+//   the token marker  a fresh login of the temporary admin (POST /api/auth/login with
+//                     the creds in the user-profile temp-admin file); it lasts 4 hours
+//   the page marker   the page under test, e.g. /dashboard/kiosks
 async (page) => {
   const LIVE = { api: '__API_URL__', token: '__ADMIN_TOKEN__', user: { id: 9, name: 'UI redo (temporary)', email: 'ui-redo-tmp-20260922@ecocharge.test', is_admin: true } };
   const PAGE_PATH = '__PAGE_PATH__';
