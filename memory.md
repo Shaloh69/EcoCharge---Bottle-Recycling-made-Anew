@@ -16,6 +16,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-22 (session 8, continued further) — UI redo: admin `/dashboard/ml-review` retokened (lighter pass, third of 5); a real pagination bug, not just cosmetic; DataTable/StatusBadge deleted
+
+**Done:** `/dashboard/ml-review`, third of 5. Swapped `DataTable`/`StatusBadge` for `RecordTable`/`Pagination`/`StatusPill`/`EmptyScene` — this was their LAST caller, so both old components are now deleted (`components/admin/DataTable.tsx`, `StatusBadge.tsx`; zero references confirmed with a project-wide `tsc --noEmit` after removal).
+
+**A real bug, not just a retoken:** `admin.mlReview()` has always returned `Paginated<Deposit>` — read `server_main/src/routes/admin.ts`'s `/ml-review` route directly and confirmed real server-side pagination, 50 rows/page. The OLD client page did `.then(r => setDeposits(r.items))` and never looked at `.pages`/`.total`, and never rendered any next-page control. Any review queue past the first 50 low-confidence deposits was silently unreachable — no error, no "showing 50 of N" text, nothing suggesting more existed. This is the same bug SHAPE as the project's known history (`Paginated<T>` keys read incorrectly at runtime), but the opposite direction: here the pagination data was real and simply never consumed. Fixed by wiring the same requested-page/shownPage split the four gated ledger pages use. Verified with a purpose-built 47-row/3-page mock fixture (not the shared `ui-mock-api.mjs`'s smaller sets, which wouldn't have exercised more than one page) — paged through and counted exactly 47 rows across pages of 20/20/7, proving every row is now reachable.
+
+**Left open:** 1 page remains in the lighter pass, `/dashboard/analytics` — needs the `dataviz` skill loaded first (brief's own table says so) since it's the only page in this whole admin redo that charts anything. After that, `/` (site root) just needs a checklist mark, no code — it's already a bare `redirect("/login")`. That closes the admin console's Phase E scope at 14/14.
+
+---
+
 ## 2026-09-22 (session 8) — UI redo: admin `/dashboard/settings` retokened (lighter pass, first of the 5 post-scope-split pages); the kiosk PC is back online
 
 **The user confirmed the kiosk PC is back online** (was offline since 2026-09-21 06:10; the checklist's one `[!]` BLOCKED item is now `[x]`, but not independently re-verified in this UI-only session — recorded on the user's word for the debugging/physical-testing phase to confirm with real output).
