@@ -395,29 +395,50 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 > brownout/deployment rules. Flag it for whoever does the next deploy pass: old
 > installs will otherwise never be told to fetch the renamed app.
 >
-> **A real environment blocker to fix before the 12-screen work starts:**
-> `flutter build web` fails in THIS environment on
-> `Flutter failed to delete a directory at ".../flutter_web_sdk"` - reproduced
-> repeatedly (fresh terminal, after killing stray `dart` processes, after
-> `flutter clean`, after a 15s wait for antivirus scan locks to clear - none of
-> those fixed it). **Confirmed NOT a simple file lock**: a plain PowerShell
-> `Rename-Item` on the same directory succeeds instantly, so something inside
-> Flutter's own recursive-delete path is failing specifically (plausibly a long-
-> path issue in the cached CanvasKit files, unconfirmed). A forced recursive
-> delete of the SDK cache was correctly refused by the auto-mode classifier as
-> irreversible destruction outside repo scope, and rightly so - don't try to
-> force it again without the user's explicit go-ahead. **This matters because
-> the per-page loop for kiosk/admin relied on `next dev`/Playwright, and the
-> equivalent for these 12 Flutter screens is almost certainly `flutter build
-> web` + Playwright** (there's no Android emulator or iOS toolchain in this
-> environment either) - so this needs to be resolved (try `flutter upgrade`
-> first - a newer version was available when this was hit - or a from-scratch
-> SDK reinstall) before screen-by-screen verification can start the same way it
-> did for admin. This session's verification instead used `flutter analyze`/
-> `flutter test` (both clean), a real signed `flutter build apk --release`
-> inspected with `apksigner`/`aapt2`, and a Pillow render using the exact same
-> crop math as the Dart widget - solid for THIS pass, but not a substitute for
-> actually seeing a screen rendered once real page work starts.
+> **RESOLVED 2026-09-23: a real Android-emulator verification pipeline now
+> works, and is the path for the 12-screen work (not `flutter build web`,
+> which is still broken - see below).** `flutter run -d emulator-5554 --debug`
+> was crashing every build with `Daemon compilation failed: null` ->
+> `IllegalArgumentException: this and base files have different roots` - the
+> real root cause (found by reading the FULL stack trace, not just the
+> "Daemon compilation failed" headline): Kotlin's incremental-compiler cache
+> calls `File.relativeTo()` between the project (`D:\Projects-Shem\...`) and
+> the pub cache (`C:\Users\...\Pub\Cache\...`), and Windows has no relative
+> path between two different drive letters. **Fixed with `kotlin.incremental=false`
+> in `android/gradle.properties`** (commit `034063e`) - sidesteps the code path
+> entirely, costs some rebuild speed, not correctness. A stale Gradle daemon
+> (`java.exe` under the Android Studio JBR) was also holding file locks on
+> `build/` from the crashed run and had to be killed before `build/` and
+> `android/.gradle` could be cleaned; the several VS Code Java-LSP `java.exe`
+> processes are unrelated and were left alone. **Verified for real afterward**:
+> `flutter emulators --launch MediumPhone` (Android 16 image, already
+> configured), then `flutter run -d emulator-5554 --debug` built, installed and
+> launched successfully - confirmed via `adb exec-out screencap` screenshots,
+> not just the "Flutter run key commands" prompt. Caught the real Dart
+> `SplashScreen` (not just the native OS splash, which shows first and needed
+> a couple of retries with different `sleep` durations to get past) mid-render:
+> `EcoMascot` shows a clean circular head-and-shoulders crop of Buer with no
+> hint of the waist cut, exactly matching the Pillow preview used to pick the
+> crop rectangle. **Going forward: `flutter run -d emulator-5554` (kept
+> running - hot reload with `r`/`R` avoids a full rebuild per screen) +
+> `adb -s emulator-5554 exec-out screencap -p` is the verification method for
+> each of the 12 screens**, the emulator-native equivalent of the
+> `next dev` + Playwright loop admin/kiosk used. Screens with a client-side
+> auto-navigate timer (splash's 2 s dwell) need `am force-stop` +
+> `am start -n io.github.shaloh69.ecocharge/.MainActivity` and a tuned `sleep`
+> to land the screenshot inside the window - budget a few throwaway attempts.
+>
+> **Still separately broken, but no longer blocking:** `flutter build web`
+> fails on `Flutter failed to delete a directory at ".../flutter_web_sdk"` -
+> reproduced repeatedly (killing stray `dart` processes, `flutter clean`,
+> waiting out antivirus locks - none fixed it; confirmed NOT a simple lock,
+> since a plain PowerShell `Rename-Item` on the same directory succeeds
+> instantly). Different root cause from the Kotlin issue above (this is a pure
+> Dart-tool cache operation, no Gradle/Kotlin involved) and NOT investigated
+> further once the emulator path proved out - not worth the time now that a
+> working alternative exists. Revisit only if a web build is specifically
+> needed later (e.g. for the website surface's own tooling, unrelated to this
+> app).
 >
 > **NEXT: the 12 app screens** (brief §7: splash, onboarding, login, register,
 > home, scan kiosk, charging, credit balance, deposit history, kiosk list,
