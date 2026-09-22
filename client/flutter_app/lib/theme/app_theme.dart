@@ -110,6 +110,8 @@ class AppColors {
   // it must not vary with ColorScheme.onPrimary.
   static const Color onFixedSurface = Colors.white;
   static const Color onFixedSurfaceMuted = Color(0xE6FFFFFF); // white, 90%
+  static const Color onFixedSurfaceFaint = Color(0x33FFFFFF); // white, 20% - badge/dot fills
+  static const Color onFixedSurfaceFainter = Color(0x61FFFFFF); // white, 38% - inactive dots
 }
 
 // ============================================================================
