@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:flutter_app/theme/app_theme.dart';
-import 'package:flutter_app/widgets/eco_mascot.dart';
+import 'package:ecocharge/theme/app_theme.dart';
+import 'package:ecocharge/widgets/eco_mascot.dart';
 
 /// Hard-block "Update Required" screen.
 ///
@@ -81,7 +81,7 @@ class UpdateRequiredScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Center(
-                    child: EcoMascot(mood: MascotMood.sad, size: 120),
+                    child: EcoMascot(size: 120),
                   ),
                   const SizedBox(height: 32),
                   Text(

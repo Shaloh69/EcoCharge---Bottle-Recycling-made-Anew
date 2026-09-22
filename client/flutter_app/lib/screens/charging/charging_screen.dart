@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter_app/services/api_service.dart';
-import 'package:flutter_app/theme/app_theme.dart';
+import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/theme/app_theme.dart';
 
 class ChargingScreen extends StatefulWidget {
   final int sessionId;

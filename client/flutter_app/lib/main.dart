@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter_app/theme/app_theme.dart';
-import 'package:flutter_app/screens/splash_screen.dart';
-import 'package:flutter_app/screens/onboarding_screen.dart';
-import 'package:flutter_app/screens/update_required_screen.dart';
-import 'package:flutter_app/services/app_version_service.dart';
-import 'package:flutter_app/screens/auth/login_screen.dart';
-import 'package:flutter_app/screens/auth/register_screen.dart';
-import 'package:flutter_app/screens/auth/scan_kiosk_screen.dart';
-import 'package:flutter_app/screens/home/home_screen.dart';
-import 'package:flutter_app/screens/history/deposit_history_screen.dart';
-import 'package:flutter_app/screens/credits/credit_balance_screen.dart';
-import 'package:flutter_app/screens/kiosks/kiosk_list_screen.dart';
-import 'package:flutter_app/screens/profile/profile_screen.dart';
-import 'package:flutter_app/screens/charging/charging_screen.dart';
+import 'package:ecocharge/theme/app_theme.dart';
+import 'package:ecocharge/screens/splash_screen.dart';
+import 'package:ecocharge/screens/onboarding_screen.dart';
+import 'package:ecocharge/screens/update_required_screen.dart';
+import 'package:ecocharge/services/app_version_service.dart';
+import 'package:ecocharge/screens/auth/login_screen.dart';
+import 'package:ecocharge/screens/auth/register_screen.dart';
+import 'package:ecocharge/screens/auth/scan_kiosk_screen.dart';
+import 'package:ecocharge/screens/home/home_screen.dart';
+import 'package:ecocharge/screens/history/deposit_history_screen.dart';
+import 'package:ecocharge/screens/credits/credit_balance_screen.dart';
+import 'package:ecocharge/screens/kiosks/kiosk_list_screen.dart';
+import 'package:ecocharge/screens/profile/profile_screen.dart';
+import 'package:ecocharge/screens/charging/charging_screen.dart';
 
 void main() => runApp(const EcoChargeApp());
 

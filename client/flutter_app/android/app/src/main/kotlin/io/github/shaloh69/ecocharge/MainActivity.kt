@@ -1,4 +1,4 @@
-package com.example.flutter_app
+package io.github.shaloh69.ecocharge
 
 import io.flutter.embedding.android.FlutterActivity
 

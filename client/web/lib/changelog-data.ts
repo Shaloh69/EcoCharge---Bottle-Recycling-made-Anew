@@ -13,6 +13,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-09-23",
+    title: "The app is now called EcoCharge — a fresh install, with a real icon and a real signature",
+    items: [
+      "The app finally carries its own name and icon everywhere you see it — the app switcher, the home screen, the install prompt — instead of the placeholder \"Flutter App\" name and icon it launched with.",
+      "This is a new app identity on your phone, not an update: Android sees a name change like this as a different app. You'll need to install this version fresh; your account and credits live on the server, not on your phone, so nothing is lost.",
+      "Every release from here on is signed with a real, permanent signing key instead of a temporary development one, so future updates can install over this one without asking you to reinstall again.",
+      "The mascot now appears as her real character art instead of a placeholder emoji.",
+    ],
+  },
+  {
     date: "2026-09-18",
     title: "Scan to start — the kiosk now links to your account, and guest mode is gone",
     items: [

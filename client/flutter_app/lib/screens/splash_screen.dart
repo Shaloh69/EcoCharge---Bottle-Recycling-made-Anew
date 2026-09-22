@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter_app/theme/app_theme.dart';
-import 'package:flutter_app/widgets/eco_mascot.dart';
-import 'package:flutter_app/services/api_service.dart';
-import 'package:flutter_app/services/app_version_service.dart';
+import 'package:ecocharge/theme/app_theme.dart';
+import 'package:ecocharge/widgets/eco_mascot.dart';
+import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/services/app_version_service.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -53,7 +53,7 @@ class _SplashScreenState extends State<SplashScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Spacer(),
-            const EcoMascot(mood: MascotMood.idle, size: 140),
+            const EcoMascot(size: 140),
             const SizedBox(height: 24),
             const Text('EcoCharge', style: TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),

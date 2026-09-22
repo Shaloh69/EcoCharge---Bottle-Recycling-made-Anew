@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:flutter_app/theme/app_theme.dart';
+import 'package:ecocharge/theme/app_theme.dart';
 
 /// Home's hero number, per docs/planning/02-design-mandate.md SS5: "Credit
 /// balance is the hero number on Home — mono-tabular numerals, animated

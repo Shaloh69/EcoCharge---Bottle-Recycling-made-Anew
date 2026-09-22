@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_app/services/api_service.dart';
-import 'package:flutter_app/services/app_version_service.dart';
-import 'package:flutter_app/theme/app_theme.dart';
+import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/services/app_version_service.dart';
+import 'package:ecocharge/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 

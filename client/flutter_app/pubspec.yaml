@@ -1,7 +1,7 @@
-name: flutter_app
+name: ecocharge
 description: "EcoCharge - Recycle bottles. Earn charging credits."
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.9.2
@@ -34,11 +34,33 @@ dependencies:
   rive: ^0.13.20             # state-driven: live charging countdown + port-status ring
   flutter_animate: ^4.5.2    # list/card entrance transitions
   cached_network_image: ^3.4.1  # avatars, any bottle-photo display
+  flutter_svg: ^2.0.10+1     # the logo lockup/mark ship as SVG (brand/logo/), same files web_console and kiosk_web use
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.3
+
+# docs/planning/16-ui-overhaul-brief.md §8: launcher icon from the logo mark,
+# on the brand cream background. adaptive_icon_foreground is the leaf alone
+# on transparent with safe-zone margin (Android crops/masks it); image_path
+# is the same mark pre-flattened onto the cream square, used for iOS, web and
+# any legacy (non-adaptive) Android launcher. Regenerate with:
+#   dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/brand/icon-flat-1024.png"
+  adaptive_icon_background: "#FCF9F3"
+  adaptive_icon_foreground: "assets/brand/icon-foreground-transparent.png"
+  web:
+    generate: true
+    image_path: "assets/brand/icon-flat-1024.png"
+    background_color: "#FCF9F3"
+    theme_color: "#16A34A"
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/brand/

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:flutter_app/services/api_service.dart';
-import 'package:flutter_app/services/kiosk_qr.dart';
-import 'package:flutter_app/theme/app_theme.dart';
+import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/services/kiosk_qr.dart';
+import 'package:ecocharge/theme/app_theme.dart';
 
 class ScanKioskScreen extends StatefulWidget {
   const ScanKioskScreen({super.key});

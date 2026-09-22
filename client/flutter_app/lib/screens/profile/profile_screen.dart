@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:flutter_app/services/api_service.dart';
-import 'package:flutter_app/theme/app_theme.dart';
+import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/theme/app_theme.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});

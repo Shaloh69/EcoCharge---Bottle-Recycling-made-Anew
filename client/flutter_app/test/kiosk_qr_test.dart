@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_app/services/kiosk_qr.dart';
+import 'package:ecocharge/services/kiosk_qr.dart';
 
 /// The first automated test in this Flutter app.
 ///

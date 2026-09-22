@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_app/services/api_service.dart';
-import 'package:flutter_app/theme/app_theme.dart';
-import 'package:flutter_app/widgets/slot_strip.dart';
+import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/theme/app_theme.dart';
+import 'package:ecocharge/widgets/slot_strip.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Nearby kiosks, with live charging-slot availability.

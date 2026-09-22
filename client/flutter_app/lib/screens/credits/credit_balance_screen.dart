@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_app/services/api_service.dart';
-import 'package:flutter_app/theme/app_theme.dart';
-import 'package:flutter_app/widgets/credit_balance_card.dart';
+import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/theme/app_theme.dart';
+import 'package:ecocharge/widgets/credit_balance_card.dart';
 
 class CreditBalanceScreen extends StatefulWidget {
   const CreditBalanceScreen({super.key});
