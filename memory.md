@@ -6,6 +6,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-22 (session 8, continued) — UI redo: admin `/dashboard/users` retokened (lighter pass, second of 5); DataTable/StatusBadge down to one caller
+
+**Done:** `/dashboard/users`, second of the 5 lighter-pass pages. Swapped `DataTable`/`StatusBadge` for `RecordTable`/`StatusPill`/`Pagination`/`EmptyScene` — the RESUME note's open judgment call (patch `DataTable`'s colours vs. swap to `RecordTable`) landed on the swap, since this page is exactly the "list of records" shape the shared table was built for and swapping was less work than patching. Added a name/email filter and 15-row pagination (neither existed before). Same failed/loading/empty three-way split and `useRefocusGuard` wiring as every other page this session. Verified live against synthetic `test.userN@example.invalid` fixtures (never real PII): clean at 390/768/1440 both themes, focus survives Pagination and retry, sort confirmed correct on Joined with a full desc/asc/desc cycle — an initial Balance-column check read `sortChanged: false`, traced to a coincidental tie in the fixture data (same false-alarm shape as Charging's Port and Credits' Amount/Balance-After earlier this session, not a real `useSort` bug). `ui-audit.sh` web_console count unchanged at 20.
+
+**One thing worth remembering:** `/dashboard/ml-review` is now the ONLY remaining caller of `components/admin/DataTable.tsx`/`StatusBadge.tsx`. Once it's retoken, both old components have zero callers and should be deleted as a wrap-up step — don't delete them before then, and don't forget to once it's done.
+
+**Left open:** 2 pages remain in the lighter pass (`ml-review`, `analytics` — the latter needs the `dataviz` skill loaded first, per the brief's own table), plus marking `/` (site root) done, which needs no code — it's already just `redirect("/login")`.
+
+---
+
 ## 2026-09-22 (session 8) — UI redo: admin `/dashboard/settings` retokened (lighter pass, first of the 5 post-scope-split pages); the kiosk PC is back online
 
 **The user confirmed the kiosk PC is back online** (was offline since 2026-09-21 06:10; the checklist's one `[!]` BLOCKED item is now `[x]`, but not independently re-verified in this UI-only session — recorded on the user's word for the debugging/physical-testing phase to confirm with real output).
