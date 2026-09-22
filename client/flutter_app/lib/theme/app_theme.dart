@@ -142,6 +142,15 @@ class AppTheme {
   /// `AppTheme.light` so nothing else there picks up a dark scheme either.
   static const Color fixedCardSurface = Colors.white;
 
+  /// Text on `CreditBalanceCard`'s green gradient (Home) - the gradient is a
+  /// deliberate always-green hero, same reasoning as the auth screens' fixed
+  /// surfaces, just inverted (light text on a permanent dark-ish fill instead
+  /// of dark text on a permanent white one), so the text needs its own
+  /// theme-independent tokens rather than `colorScheme.onSurface`.
+  static const Color onBrandGradient = Colors.white;
+  static const Color onBrandGradientMuted = Colors.white70;
+  static const Color onBrandGradientFaint = Colors.white60;
+
   // ── Light theme ──────────────────────────────────────────────────────────
   static ThemeData get light => _build(Brightness.light);
 

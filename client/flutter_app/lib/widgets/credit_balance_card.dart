@@ -37,56 +37,83 @@ class _CreditBalanceCardState extends State<CreditBalanceCard> {
     final loaded = widget.creditBalance != null;
 
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primaryGreen, AppTheme.midGreen],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryGreen.withAlpha(_flashUp ? 140 : 76),
-            blurRadius: _flashUp ? 28 : 16,
-            offset: const Offset(0, 4),
+          width: double.infinity,
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AppTheme.brandPrimary, AppTheme.midGreen],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.brandPrimary.withAlpha(_flashUp ? 140 : 76),
+                blurRadius: _flashUp ? 28 : 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Current Credit Balance',
-              style: TextStyle(color: Colors.white70, fontSize: 14)),
-          const SizedBox(height: 8),
-          loaded
-              ? TweenAnimationBuilder<double>(
-                  tween: Tween(begin: _displayed.toDouble(), end: target.toDouble()),
-                  duration: const Duration(milliseconds: 650),
-                  curve: Curves.easeOutCubic,
-                  onEnd: () => _displayed = target,
-                  builder: (context, value, _) {
-                    return Text(
-                      '${value.round()} min',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Current Credit Balance',
+                style: TextStyle(
+                  color: AppTheme.onBrandGradientMuted,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 8),
+              loaded
+                  ? TweenAnimationBuilder<double>(
+                      tween: Tween(
+                        begin: _displayed.toDouble(),
+                        end: target.toDouble(),
+                      ),
+                      duration: const Duration(milliseconds: 650),
+                      curve: Curves.easeOutCubic,
+                      onEnd: () => _displayed = target,
+                      builder: (context, value, _) {
+                        return Text(
+                          '${value.round()} min',
+                          style: AppTheme.monoStyle(
+                            context,
+                            fontSize: 36,
+                            fontWeight: FontWeight.w700,
+                            color: _flashUp
+                                ? AppTheme.lightGreen
+                                : AppTheme.onBrandGradient,
+                          ),
+                        );
+                      },
+                    )
+                  : Text(
+                      '— min',
                       style: AppTheme.monoStyle(
                         context,
                         fontSize: 36,
-                        fontWeight: FontWeight.w700,
-                        color: _flashUp ? AppTheme.lightGreen : Colors.white,
+                        color: AppTheme.onBrandGradientMuted,
                       ),
-                    );
-                  },
-                )
-              : Text('— min', style: AppTheme.monoStyle(context, fontSize: 36, color: Colors.white70)),
-          const SizedBox(height: 4),
-          const Text('Available charging time',
-              style: TextStyle(color: Colors.white60, fontSize: 12)),
-        ],
-      ),
-    )
+                    ),
+              const SizedBox(height: 4),
+              const Text(
+                'Available charging time',
+                style: TextStyle(
+                  color: AppTheme.onBrandGradientFaint,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        )
         .animate()
         .fadeIn(duration: 400.ms)
-        .slideY(begin: 0.08, end: 0, duration: 400.ms, curve: Curves.easeOutCubic);
+        .slideY(
+          begin: 0.08,
+          end: 0,
+          duration: 400.ms,
+          curve: Curves.easeOutCubic,
+        );
   }
 }
