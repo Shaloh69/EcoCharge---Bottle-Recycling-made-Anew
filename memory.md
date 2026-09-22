@@ -6,6 +6,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-23 (session 9, autonomous loop tick) — App surface: `deposit history` through the gate (9 of 12) — the same reused template a fourth time, and a search-field call reversed for the opposite reason
+
+**Done:** `deposit_history_screen.dart` retokened against the same `danilo62x/flutter-fintech` transactions-screen shape `credit_balance` already used (fourth reuse of that one repo this session). Full detail in `REFERENCES.md`.
+
+**Worth remembering — the search-field decision from `credit_balance` does NOT blanket-apply:** `credit_balance` skipped the reference's search box because `ApiTransaction` has nothing free-text to search. `deposit_history` skipped it too, but for the opposite reason: `ApiDeposit.brand` genuinely IS free text worth searching — the call here was proportionality (a personal deposit list is realistically short enough to just scroll), not absence of searchable data. Recorded as a distinct rationale in both REFERENCES.md rows rather than letting one screen's reasoning silently stand in for the next one's — two screens reaching the same visible outcome (no search box) for different underlying reasons is exactly the kind of thing that reads as "we already decided this" on a skim and needs to stay distinguishable.
+
+**A small consistency win:** replaced this screen's emoji deposit icons with `Icons.local_drink_rounded`/`Icons.block_rounded` — the exact same icon pair `home`'s own deposit tile already uses. A deposit now looks identical whether it's seen in the Home preview or the full History list, which wasn't true before (Home already had Material icons from its own redo; this screen still had emoji until now).
+
+---
+
 ## 2026-09-23 (session 9, continued by user "continue" again) — App surface: `credit balance` through the gate (8 of 12) — same template reused a third time, one search field deliberately left out
 
 **Done:** `credit_balance_screen.dart` retokened against `danilo62x/flutter-fintech`'s transactions screen (MIT), the third reuse of that one repo this session (after `home`'s wallet screen and `charging`'s donut-chart painter). Added a real All/Earned/Used filter and date-grouped sections — both genuinely new, not decorative — but deliberately skipped the reference's search field, since `ApiTransaction` carries nothing free-text worth searching and a fake search box would be the same mistake the admin console's list pages already learned not to make. Full detail in `REFERENCES.md`.
