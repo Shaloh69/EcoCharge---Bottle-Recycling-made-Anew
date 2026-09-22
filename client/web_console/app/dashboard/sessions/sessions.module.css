@@ -1,0 +1,61 @@
+/*
+  Sessions: a browsable history of kiosk visits. Reference: satnaing/shadcn-
+  admin's Tasks page (MIT) - page header, a toolbar (search + a status
+  facet), a sortable table, a pagination footer. Not taken from it: the
+  row-action menu (no per-row admin action exists on a historical session)
+  and the rows-per-page control (the endpoint takes no page-size param - it
+  is a bare unpaginated array, paged client-side here instead). Tokens only.
+*/
+
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.search,
+.segment {
+  min-width: 0;
+}
+
+.count {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.kioskLink {
+  font-weight: 600;
+  color: var(--ec-primary-text);
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.kioskLink:hover,
+.kioskLink:focus-visible {
+  text-decoration: underline;
+}
+
+.duration {
+  color: var(--ec-text-2);
+}
+
+/* Deliberately NOT the link's bold-green treatment (design review, 2026-09-22):
+   the two looked identical at a glance, so a reader couldn't tell which cell
+   was clickable. Italic reads as "still happening", not "go here". */
+.duration[data-live] {
+  font-style: italic;
+  color: var(--ec-text);
+}
+
+@media (max-width: 600px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .segment > * {
+    width: 100%;
+  }
+}

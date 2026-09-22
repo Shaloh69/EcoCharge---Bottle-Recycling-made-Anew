@@ -1,0 +1,150 @@
+.card {
+  overflow: hidden;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+}
+
+.th {
+  padding: 10px 16px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: var(--ec-text-2);
+  background: var(--ec-raised);
+  border-bottom: 1px solid var(--ec-border);
+}
+
+.sortBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  margin: -4px -2px;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+
+.sortBtn svg {
+  flex: none;
+  color: var(--ec-muted);
+}
+
+.sortBtn[data-active] svg {
+  color: var(--ec-primary-text);
+}
+
+.sortBtn:hover {
+  color: var(--ec-text);
+}
+
+.sortBtn:focus-visible {
+  outline: 2px solid var(--ec-primary);
+  outline-offset: 1px;
+}
+
+.row {
+  border-top: 1px solid var(--ec-border);
+  transition: background-color 0.12s ease;
+}
+
+.row:hover {
+  background: var(--ec-raised);
+}
+
+.td {
+  max-width: 0;
+  padding: 9px 16px;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--ec-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Tablet (the 768 gate viewport): drop the secondary columns rather than
+   scroll - a table sized for every column at 1440 does not fit 768, and R3
+   forbids horizontal scroll at any gate viewport. */
+@media (max-width: 820px) {
+  .compactCol {
+    display: none;
+  }
+}
+
+/* Phone (the 390 gate viewport): even the trimmed column set does not read
+   well this narrow, so the table becomes a stack of labelled cards - every
+   column returns (vertical space is cheap), each cell labelled by
+   `data-label` since a real table has no room left for a header row. */
+@media (max-width: 620px) {
+  .table {
+    min-width: 0;
+  }
+
+  .scroll {
+    overflow-x: visible;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table,
+  .table tbody,
+  .table tr {
+    display: block;
+    width: 100%;
+  }
+
+  .row {
+    padding: 12px 16px;
+  }
+
+  .row:hover {
+    background: none;
+  }
+
+  .td,
+  .compactCol {
+    display: flex;
+    max-width: none;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 0;
+    overflow: visible;
+    white-space: normal;
+    text-align: left !important;
+  }
+
+  .td::before {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    content: attr(data-label);
+    color: var(--ec-text-2);
+  }
+}

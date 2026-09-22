@@ -1,72 +1,263 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Skeleton, Stack, Text, Title } from "@mantine/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, SegmentedControl, Skeleton, TextInput } from "@mantine/core";
+import { Search } from "lucide-react";
+import Link from "next/link";
 
-import { addToast } from "@/lib/toast";
+import s from "./sessions.module.css";
+
 import { admin, type KioskSession } from "@/lib/api";
-import { DataTable, type DataTableColumn } from "@/components/admin/DataTable";
-import { StatusBadge } from "@/components/admin/StatusBadge";
+import { shortDateTime } from "@/lib/format";
+import { addToast } from "@/lib/toast";
+import { useSort, type SortableColumn } from "@/lib/useSort";
+import { PageBody, PageHeader } from "@/components/admin/PageHeader";
+import { EmptyScene, StatusPill } from "@/components/admin/primitives";
+import { Pagination } from "@/components/admin/table/Pagination";
+import {
+  RecordTable,
+  type RecordColumn,
+} from "@/components/admin/table/RecordTable";
 
-// Real gap found and fixed 2026-08-11: this page rendered entirely
-// hardcoded mock rows ("Taylor S.", "S001", fixed 10:30 AM timestamps) and
-// never called the real admin.sessions() endpoint that already existed in
-// lib/api.ts. KioskSession only tracks id/user_id/kiosk_id/started_at/
-// ended_at (a session is just "a user's visit," separate from
-// BottleDeposit/ChargingSession) - the mock's bottles/credits/port columns
-// don't correspond to real fields on this model, so they're dropped rather
-// than faked.
-const columns: DataTableColumn<KioskSession>[] = [
-  { key: "id", label: "ID", mono: true, render: (s) => `#${s.id}` },
-  { key: "user", label: "User", render: (s) => s.user?.name ?? `User #${s.user_id}` },
-  { key: "kiosk", label: "Kiosk", render: (s) => s.kiosk?.name ?? `Kiosk #${s.kiosk_id}` },
-  {
-    key: "started",
-    label: "Started",
-    render: (s) => new Date(s.started_at).toLocaleString(),
-  },
+const PAGE_SIZE = 15;
+
+type Filter = "all" | "active" | "completed";
+
+function formatDuration(startIso: string, endIso: string | null | undefined) {
+  const start = new Date(startIso).getTime();
+
+  if (!endIso) return "In progress";
+  const ms = new Date(endIso).getTime() - start;
+
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  const mins = Math.round(ms / 60000);
+
+  if (mins < 60) return `${mins} min`;
+
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+}
+
+const columns: SortableColumn<KioskSession>[] = [
+  { key: "started", sortValue: (s) => new Date(s.started_at).getTime() },
   {
     key: "ended",
-    label: "Ended",
-    render: (s) => (s.ended_at ? new Date(s.ended_at).toLocaleString() : "—"),
-  },
-  {
-    key: "status",
-    label: "Status",
-    render: (s) => <StatusBadge status={s.ended_at ? "completed" : "active"} />,
+    sortValue: (s) => (s.ended_at ? new Date(s.ended_at).getTime() : Infinity),
   },
 ];
 
 export default function SessionsPage() {
-  const [sessions, setSessions] = useState<KioskSession[]>([]);
+  const [sessions, setSessions] = useState<KioskSession[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [text, setText] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [page, setPage] = useState(1);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true);
+    setFailed(false);
     admin
       .sessions()
       .then((r) => setSessions(r))
-      .catch(() =>
-        addToast({ title: "Failed to load sessions", color: "danger" }),
-      )
+      .catch(() => {
+        setFailed(true);
+        addToast({ title: "Failed to load sessions", color: "danger" });
+      })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    load();
   }, []);
 
-  return (
-    <Stack gap="lg" p={{ base: "md", md: "xl" }}>
-      <div>
-        <Title order={2}>Sessions</Title>
-        <Text c="dimmed" size="sm">
-          Kiosk interaction sessions
-        </Text>
-      </div>
+  const { sorted, sortKey, sortDir, toggleSort } = useSort(
+    sessions ?? [],
+    columns,
+    { key: "started", dir: "desc" },
+  );
 
-      <Skeleton radius="md" visible={loading}>
-        <DataTable
-          columns={columns}
-          data={sessions}
-          emptyMessage="No sessions yet"
-          getRowKey={(s) => s.id}
-        />
-      </Skeleton>
-    </Stack>
+  const filtered = useMemo(() => {
+    const q = text.trim().toLowerCase();
+
+    return sorted.filter((sess) => {
+      if (filter === "active" && sess.ended_at) return false;
+      if (filter === "completed" && !sess.ended_at) return false;
+      if (!q) return true;
+
+      return (
+        (sess.user?.name ?? "").toLowerCase().includes(q) ||
+        (sess.user?.email ?? "").toLowerCase().includes(q) ||
+        (sess.kiosk?.name ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [sorted, filter, text]);
+
+  useEffect(() => setPage(1), [text, filter]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const clear = () => {
+    setText("");
+    setFilter("all");
+    requestAnimationFrame(() => searchRef.current?.focus());
+  };
+
+  const tableColumns: RecordColumn<KioskSession>[] = [
+    {
+      key: "id",
+      label: "ID",
+      mono: true,
+      compact: true,
+      render: (sess) => `#${sess.id}`,
+    },
+    {
+      key: "user",
+      label: "User",
+      render: (sess) => sess.user?.name ?? `User #${sess.user_id}`,
+    },
+    {
+      key: "kiosk",
+      label: "Kiosk",
+      render: (sess) => (
+        <Link
+          className={s.kioskLink}
+          href={`/dashboard/kiosks/${sess.kiosk_id}`}
+        >
+          {sess.kiosk?.name ?? `Kiosk #${sess.kiosk_id}`}
+        </Link>
+      ),
+    },
+    {
+      key: "started",
+      label: "Started",
+      sortable: true,
+      render: (sess) => shortDateTime(sess.started_at),
+    },
+    {
+      key: "ended",
+      label: "Ended",
+      sortable: true,
+      compact: true,
+      render: (sess) => shortDateTime(sess.ended_at),
+    },
+    {
+      key: "duration",
+      label: "Duration",
+      mono: true,
+      render: (sess) => (
+        <span className={s.duration} data-live={!sess.ended_at || undefined}>
+          {formatDuration(sess.started_at, sess.ended_at)}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      label: "Status",
+      render: (sess) => (
+        <StatusPill tone={sess.ended_at ? "muted" : "ok"}>
+          {sess.ended_at ? "Completed" : "Active"}
+        </StatusPill>
+      ),
+    },
+  ];
+
+  const total = sessions?.length ?? 0;
+  const isFiltered = text.trim() !== "" || filter !== "all";
+
+  return (
+    <>
+      <PageHeader
+        description="Every kiosk visit, most recent first."
+        title="Sessions"
+      />
+      <PageBody>
+        {failed && sessions === null ? (
+          <EmptyScene
+            action={<Button onClick={load}>Try again</Button>}
+            title="We couldn't reach the sessions."
+          >
+            The server didn&apos;t answer. Try again in a moment.
+          </EmptyScene>
+        ) : loading ? (
+          <Skeleton height={360} radius="lg" />
+        ) : total === 0 ? (
+          <EmptyScene title="No sessions yet.">
+            A visit shows up here the moment someone links their account at a
+            kiosk.
+          </EmptyScene>
+        ) : (
+          <>
+            <div className={s.toolbar}>
+              <TextInput
+                ref={searchRef}
+                aria-label="Filter sessions"
+                className={s.search}
+                leftSection={<Search size={16} strokeWidth={1.75} />}
+                placeholder="Filter by user or kiosk"
+                size="md"
+                styles={{ input: { height: 46, fontSize: 15 } }}
+                value={text}
+                onChange={(e) => setText(e.currentTarget.value)}
+              />
+              <div className={s.segment}>
+                <SegmentedControl
+                  aria-label="Session status"
+                  data={[
+                    { value: "all", label: "All" },
+                    { value: "active", label: "Active" },
+                    { value: "completed", label: "Completed" },
+                  ]}
+                  radius="xl"
+                  size="md"
+                  styles={{
+                    label: {
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      minHeight: 44,
+                      fontSize: 15,
+                    },
+                  }}
+                  value={filter}
+                  onChange={(v) => setFilter(v as Filter)}
+                />
+              </div>
+            </div>
+
+            {isFiltered && (
+              <p aria-live="polite" className={s.count}>
+                Showing {filtered.length} of {total} sessions
+              </p>
+            )}
+
+            {filtered.length === 0 ? (
+              <EmptyScene
+                action={
+                  <Button variant="default" onClick={clear}>
+                    Clear the filter
+                  </Button>
+                }
+                title="No session matches that."
+              >
+                Try a different name, or look at every session.
+              </EmptyScene>
+            ) : (
+              <>
+                <RecordTable
+                  columns={tableColumns}
+                  data={visible}
+                  getRowKey={(sess) => sess.id}
+                  sortDir={sortDir}
+                  sortKey={sortKey}
+                  onSort={toggleSort}
+                />
+                <Pagination page={page} pages={pages} onChange={setPage} />
+              </>
+            )}
+          </>
+        )}
+      </PageBody>
+    </>
   );
 }

@@ -31,6 +31,21 @@ export function spanSince(iso: string | null | undefined, now = Date.now()) {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
+/** "Sep 22, 6:29 PM" - compact enough for a dense table column. Never throws on junk. */
+export function shortDateTime(iso: string | null | undefined) {
+  if (!iso) return "—";
+  const t = new Date(iso);
+
+  if (Number.isNaN(t.getTime())) return "unknown";
+
+  return t.toLocaleString("en", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export type Tone = "ok" | "warn" | "bad" | "muted";
 
 /**

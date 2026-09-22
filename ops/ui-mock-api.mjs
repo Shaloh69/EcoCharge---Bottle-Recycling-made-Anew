@@ -47,6 +47,28 @@ const ALERTS = {
   clear: [],
 };
 
+const SESSION_USERS = [
+  { name: "Ada Reyes", email: "ada@ecocharge.example" },
+  { name: "Marco Dizon", email: "marco.d@ecocharge.example" },
+  { name: "Liza Santos", email: "liza.santos@ecocharge.example" },
+  null, // a session whose user join failed - the "User #id" fallback
+];
+const SESSION_KIOSKS = [{ name: "Kiosk-001" }, { name: "Kiosk-002" }, null];
+const SESSIONS = Array.from({ length: 22 }, (_, i) => {
+  const active = i < 2;
+  const startedMin = 5 + i * 53;
+
+  return {
+    id: 200 - i,
+    user_id: (i % SESSION_USERS.length) + 1,
+    kiosk_id: (i % SESSION_KIOSKS.length) + 1,
+    started_at: ago(startedMin),
+    ended_at: active ? null : ago(startedMin - (10 + (i % 6) * 15)),
+    user: SESSION_USERS[i % SESSION_USERS.length],
+    kiosk: SESSION_KIOSKS[i % SESSION_KIOSKS.length],
+  };
+});
+
 const commands = [
   { id: 12, command_type: "activate_port", payload: { port: 2, duration_seconds: 900 }, status: "ACKED", created_at: ago(3), acked_at: ago(3) },
   { id: 11, command_type: "reject_bottle", payload: {}, status: "FAILED", created_at: ago(40) },
@@ -139,5 +161,6 @@ http.createServer(async (req, res) => {
   if (path === "/api/admin/kiosks") {
     return send(res, kiosks.map((k) => ({ ...k, last_seen_at: lastSeen[k.id] ? new Date(lastSeen[k.id]).toISOString() : null })));
   }
+  if (path === "/api/admin/sessions") return send(res, SESSIONS);
   return send(res, { items: [], total: 0, pages: 1, page: 1 });
 }).listen(PORT, "127.0.0.1", () => console.log(`ui-mock-api on http://127.0.0.1:${PORT}`));
