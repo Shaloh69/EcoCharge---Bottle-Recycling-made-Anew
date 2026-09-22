@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:ecocharge/services/api_service.dart';
 import 'package:ecocharge/theme/app_theme.dart';
+import 'package:ecocharge/widgets/wave_header.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -20,19 +21,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    Future.wait([ApiService.getMe(), ApiService.getMyDeposits()]).then((results) {
-      if (mounted) {
-        setState(() {
-          _user = results[0] as ApiUser;
-          _depositCount = (results[1] as List).length;
-        });
-      }
-    }).catchError((_) {});
+    Future.wait([ApiService.getMe(), ApiService.getMyDeposits()])
+        .then((results) {
+          if (mounted) {
+            setState(() {
+              _user = results[0] as ApiUser;
+              _depositCount = (results[1] as List).length;
+            });
+          }
+        })
+        .catchError((_) {});
   }
 
   Future<void> _pickAndUploadAvatar() async {
     final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+    );
     if (picked == null || !mounted) return;
 
     setState(() => _uploadingAvatar = true);
@@ -41,17 +47,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final updated = await ApiService.getMe();
       if (mounted) setState(() => _user = updated);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile picture updated!'), backgroundColor: AppTheme.primaryGreen),
-        );
+        AppToast.success(context, 'Profile picture updated!');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Upload failed: ${e.toString().replaceFirst("Exception: ", "")}'),
-            backgroundColor: AppTheme.danger,
-          ),
+        AppToast.error(
+          context,
+          'Upload failed: ${e.toString().replaceFirst("Exception: ", "")}',
         );
       }
     } finally {
@@ -66,98 +68,165 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     final name = _user?.name ?? '—';
     final phone = _user?.phone ?? _user?.email ?? '—';
     final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
     final avatarUrl = _user?.profilePictureUrl;
 
     final menuItems = [
-      {'icon': '📋', 'label': 'Deposit History', 'route': '/history'},
-      {'icon': '💳', 'label': 'My Credits', 'route': '/credits'},
-      {'icon': '🏧', 'label': 'Nearby Kiosks', 'route': '/kiosks'},
-      {'icon': '🔔', 'label': 'Notifications', 'route': null},
-      {'icon': '⚙️', 'label': 'Account Settings', 'route': null},
+      (
+        icon: Icons.history_rounded,
+        label: 'Deposit History',
+        route: '/history',
+      ),
+      (icon: Icons.credit_card_rounded, label: 'My Credits', route: '/credits'),
+      (
+        icon: Icons.location_on_rounded,
+        label: 'Nearby Kiosks',
+        route: '/kiosks',
+      ),
+      (icon: Icons.notifications_outlined, label: 'Notifications', route: null),
+      (icon: Icons.settings_outlined, label: 'Account Settings', route: null),
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FAFB),
-      appBar: AppBar(
-        title: const Text('My Profile'),
-        backgroundColor: AppTheme.primaryGreen,
-        foregroundColor: Colors.white,
-      ),
       body: SingleChildScrollView(
         child: Column(
           children: [
-            Container(
-              color: AppTheme.primaryGreen,
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-              child: Column(children: [
-                GestureDetector(
-                  onTap: _uploadingAvatar ? null : _pickAndUploadAvatar,
-                  child: Stack(
-                    children: [
-                      CircleAvatar(
-                        radius: 40,
-                        backgroundColor: Colors.white24,
-                        backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
-                        child: avatarUrl == null
-                            ? Text(initial, style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold))
-                            : null,
-                      ),
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: Container(
-                          width: 24,
-                          height: 24,
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                          child: _uploadingAvatar
-                              ? const Padding(
-                                  padding: EdgeInsets.all(4),
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryGreen),
-                                )
-                              : const Icon(Icons.camera_alt, size: 14, color: AppTheme.primaryGreen),
+            // The curved header + overlapping avatar takes the deck's own
+            // personal-card layout (`EcoCharge.pdf` p.17/29/37, the "Taylor"
+            // card already reused for the kiosk's own /auth/linked), drawn
+            // with this app's own `WaveHeader` rather than a new curve, so
+            // the wave language stays consistent with the auth flow. The
+            // header itself stays brand-green regardless of theme, same
+            // deliberate hero exception `CreditBalanceCard`'s gradient
+            // already established - everything below it follows the system
+            // theme like Profile's sibling tabs (Home/Credits/History/Kiosks).
+            Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.bottomCenter,
+              children: [
+                const WaveHeader(height: 170),
+                Positioned(
+                  bottom: -44,
+                  child: GestureDetector(
+                    onTap: _uploadingAvatar ? null : _pickAndUploadAvatar,
+                    child: Stack(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: AppTheme.fixedCardSurface,
+                            shape: BoxShape.circle,
+                          ),
+                          child: CircleAvatar(
+                            radius: 44,
+                            backgroundColor: AppTheme.brandPrimarySoft,
+                            backgroundImage: avatarUrl != null
+                                ? NetworkImage(avatarUrl)
+                                : null,
+                            child: avatarUrl == null
+                                ? Text(
+                                    initial,
+                                    style: const TextStyle(
+                                      color: AppTheme.brandPrimary,
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  )
+                                : null,
+                          ),
                         ),
-                      ),
-                    ],
+                        Positioned(
+                          bottom: 4,
+                          right: 4,
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: const BoxDecoration(
+                              color: AppTheme.brandPrimary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: _uploadingAvatar
+                                ? const Padding(
+                                    padding: EdgeInsets.all(5),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppTheme.fixedCardSurface,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.camera_alt,
+                                    size: 14,
+                                    color: AppTheme.fixedCardSurface,
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                Text(name, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text(phone, style: const TextStyle(color: Colors.white70, fontSize: 14)),
-                const SizedBox(height: 16),
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  _StatBadge(value: '$_depositCount', label: 'Bottles'),
-                  Container(width: 1, height: 32, color: Colors.white30, margin: const EdgeInsets.symmetric(horizontal: 20)),
-                  _StatBadge(value: _user?.balanceLabel ?? '—', label: 'Balance'),
-                ]),
-              ]),
+              ],
+            ),
+            const SizedBox(height: 56),
+            Text(name, style: textTheme.headlineSmall),
+            const SizedBox(height: 4),
+            Text(
+              phone,
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _StatBadge(value: '$_depositCount', label: 'Bottles'),
+                Container(
+                  width: 1,
+                  height: 32,
+                  color: colorScheme.outlineVariant,
+                  margin: const EdgeInsets.symmetric(horizontal: 20),
+                ),
+                _StatBadge(value: _user?.balanceLabel ?? '—', label: 'Balance'),
+              ],
             ),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [BoxShadow(color: Colors.black.withAlpha(13), blurRadius: 8)],
-                    ),
+                  Card(
+                    margin: EdgeInsets.zero,
                     child: Column(
                       children: menuItems.asMap().entries.map((e) {
                         final item = e.value;
                         final isLast = e.key == menuItems.length - 1;
-                        return Column(children: [
-                          ListTile(
-                            leading: Text(item['icon']!, style: const TextStyle(fontSize: 22)),
-                            title: Text(item['label']!, style: const TextStyle(fontSize: 15)),
-                            trailing: const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
-                            onTap: item['route'] != null ? () => context.go(item['route']!) : null,
-                          ),
-                          if (!isLast) const Divider(height: 1, indent: 56),
-                        ]);
+                        return Column(
+                          children: [
+                            ListTile(
+                              leading: Icon(
+                                item.icon,
+                                color: colorScheme.primary,
+                              ),
+                              title: Text(
+                                item.label,
+                                style: textTheme.bodyLarge,
+                              ),
+                              trailing: Icon(
+                                Icons.chevron_right,
+                                color: colorScheme.onSurfaceVariant,
+                                size: 20,
+                              ),
+                              onTap: item.route != null
+                                  ? () => context.go(item.route!)
+                                  : null,
+                            ),
+                            if (!isLast) const Divider(height: 1, indent: 56),
+                          ],
+                        );
                       }).toList(),
                     ),
                   ),
@@ -167,8 +236,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: OutlinedButton(
                       onPressed: _signOut,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.danger,
-                        side: const BorderSide(color: AppTheme.danger),
+                        foregroundColor: colorScheme.error,
+                        side: BorderSide(color: colorScheme.error),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       child: const Text('Sign Out'),
@@ -187,9 +256,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
 class _StatBadge extends StatelessWidget {
   final String value, label;
   const _StatBadge({required this.value, required this.label});
+
   @override
-  Widget build(BuildContext context) => Column(children: [
-        Text(value, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-      ]);
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Text(
+          value,
+          style: AppTheme.monoStyle(
+            context,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
+        ),
+      ],
+    );
+  }
 }

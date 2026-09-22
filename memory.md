@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-23 (session 9, autonomous loop tick, continued) — App surface: `profile` through the gate (11 of 12) — the deck's personal card reused a second time, drawn with the app's own wave widget instead of a new curve
+
+**Done:** `profile_screen.dart` rebuilt around `EcoCharge.pdf`'s "Taylor" personal card (p.17/29/37) — a curved green header, an avatar overlapping the boundary, identity below — reused for the SECOND time this session (first use: the kiosk's own `/auth/linked`). Drew the curve with the app's own `widgets/wave_header.dart` (already established across splash/onboarding/login/register) rather than inventing a new shape from the deck's own render, keeping one wave language for the whole app instead of two slightly different curves. Full detail in `REFERENCES.md`.
+
+**A third instance of the same `AppToast`-was-already-built-and-unused gap:** `charging` found it first (raw `SnackBar`s next to an existing themed toast utility), `profile` had the identical thing (avatar-upload success/failure messages hand-rolled with `AppTheme.primaryGreen`/`danger` instead of `AppToast.success`/`.error`). Worth noting as a pattern now, not a one-off: whenever a screen shows a result toast, check for `AppToast` before writing a new `SnackBar` — three separate screens had independently reinvented it.
+
+**Icon consistency became a deliberate practice, not just a happy accident:** the profile menu's 5 emoji icons were replaced with the exact same Material icons already used for the same CONCEPTS elsewhere in the app (History's tab icon, Credits', Kiosks', Home's bell) — matching how `deposit_history` earlier reused `home`'s exact deposit-tile icon pair. Two screens independently reaching for "reuse the icon already chosen for this concept elsewhere" suggests this is worth treating as a standing rule for any remaining/future screens with icon choices to make, not something to re-derive each time.
+
+**11 of 12 app screens now done.** Only `update-required` (the version-gate screen) is left before the app surface's redo is complete.
+
+---
+
 ## 2026-09-23 (session 9, autonomous loop tick, continued) — App surface: `kiosk list` through the gate (10 of 12) — `ui-audit.sh`'s regex has been undercounting all session, real number was higher
 
 **Done:** `kiosk_list_screen.dart` retokened, reusing `home_screen.dart`'s own `_KioskTile` status-pill mapping verbatim rather than re-deriving one or reaching for an external template (a web search for an MIT store-locator UI turned up nothing but geolocation utility packages, no real screen worth copying). Full detail in `REFERENCES.md`.
