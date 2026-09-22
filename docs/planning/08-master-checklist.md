@@ -352,21 +352,82 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 > palettes exist in none of the four surfaces. **The live items for the redo are these:**
 
 - [x] **Brand assets — done 2026-09-19, in `brand/` (README there).** Logo: one clean SVG, no raster, no mask — the deck's wordmark outlines at 1:1 plus a vtracer trace of the mark (IoU 0.993 vs source), re-spaced to the image (leaf fitted by overlap; rendered over the image's own logo, ink IoU 0.968), in light and on-dark variants (on-dark fills the bolt so it is not a black gap), plus mark-only files for favicon/launcher. Mascots: isnet-anime segmentation, clipped at the measured sheet edge, background-colour and halo cleanup, opaque core; the repo script reproduces the reviewed files pixel for pixel. **Checks run:** `check-image-edges.py` passes on all eight files (mascots `--allow bottom`); 2× crops on light and dark of hair, fingers, bottle, neck gaps, waist cut and bolt. Three defects were found by looking and fixed before commit: a hill ghost beside the suit mascot's fingertip, a light rim on line-art edges (model alpha 0.89 where 0.51 was right), and two holes in the on-dark bolt backing. Page-level check (step 3) happens per page.
-> **RESUME HERE — UPDATED 2026-09-22 (UI session 8, continued past "Kiosk is now
-> online its all g[ood] / Continue"). PHASE E'S ADMIN CONSOLE SCOPE IS CLOSED:
-> ALL 14 OF 14 ADMIN PAGES ARE DONE** — the 9 scope-split full-gate pages
-> (`sessions`, `deposits`, `charging`, `credits`, plus the 5 pre-session pages:
-> `login`, the shell/`dashboard`, `kiosks`, `kiosks/[id]`, `alerts`) and the 5
-> lighter-pass retokens (`settings`, `users`, `ml-review`, `analytics`, `/`).
-> `components/admin/DataTable.tsx`, `StatusBadge.tsx`, `StatsCard.tsx` and
-> `PulseValue.tsx` are all DELETED (zero callers, confirmed with `tsc --noEmit`).
-> **`bash ops/ui-audit.sh`'s web_console hex/rgb literal count is 0** (started this
-> pass at 20). **NEXT: the app and website surfaces, per the brief — neither has
-> been started this UI-redo effort.** App: rename to EcoCharge everywhere visible,
-> `applicationId`, release keystore, 12 screens (brief §8). Website: 8 pages, no
-> dark scheme yet per `ui-audit.sh`. Read `docs/planning/16-ui-overhaul-brief.md`
-> §8/§9 (whichever surface is picked) before starting — this RESUME note only
-> covers the admin console, which is now finished.
+> **RESUME HERE — UPDATED 2026-09-23 (UI session 9). ADMIN CONSOLE SCOPE STAYS
+> CLOSED (14/14, previous session). APP SURFACE: THE RENAME + TOKEN LAYER ARE
+> DONE; THE 12 SCREENS THEMSELVES ARE NOT STARTED YET.** What's done (commit
+> `7891f25`): Dart package `flutter_app`→`ecocharge` (18 files, `flutter analyze`/
+> `flutter test` clean); `applicationId`/namespace → `io.github.shaloh69.ecocharge`
+> (decided 2026-09-19, "you decide"), `MainActivity.kt` moved to match; iOS bundle
+> ID and display name updated (untested - no Mac); web manifest/title updated;
+> Android label → EcoCharge. **A real release keystore** (2048-bit RSA, outside the
+> repo at `%USERPROFILE%\.android-keys\ecocharge-release.jks`, gitignored
+> `key.properties` alongside it, `build.gradle.kts` wired with a debug fallback
+> when the properties file is absent) - **verified signed, not just a green
+> build**: `apksigner verify --print-certs` shows v2-scheme verified with the
+> signer's SHA-256 matching the keystore's own cert fingerprint exactly, and
+> `aapt2 dump badging` confirms `applicationId`, `versionName` and the EcoCharge
+> label all read back correctly from the built APK. **Launcher icon** generated
+> from `brand/logo/ecocharge-mark.svg` (rasterized via a Playwright screenshot -
+> no SVG rasterizer was available locally; the two renders
+> `client/flutter_app/assets/brand/icon-*.png` are checked-in source images now,
+> both pass `ops/check-image-edges.py`), wired through `flutter_launcher_icons`
+> into every platform's real icon set. **The app's shared token/asset layer**
+> (brief: "each surface's token layer is fixed before its first page") - the OLD
+> `lib/theme/app_theme.dart` is comprehensive Nature/Forest ThemeData, already
+> built and NOT touched this pass (its own literals are expected, same as
+> `mantineTheme.ts` on web_console: it's the token DEFINITION file, not a
+> violation) - what's NEW is `lib/widgets/eco_mascot.dart` (rewritten from a
+> 5-literal emoji placeholder to the real cutouts, same crypto roll as
+> `lib/mascot.ts`, circle-cropped head-and-shoulders per mascot so the waist cut
+> never shows - see the commit message for how the crop rectangles were chosen)
+> and `lib/widgets/eco_logo.dart` (new, the wordmark/mark SVGs via `flutter_svg`,
+> switched on `Theme.of(context).brightness`). G9 done: version 1.1.0+2 → 1.2.0+3,
+> a real SIGNED apk rebuilt after the bump at
+> `client/web/public/downloads/ecocharge.apk` (gitignored - ships via the
+> existing tarball deploy, not git), `APK_VERSION` synced in `DownloadClient.tsx`,
+> a changelog entry written for the person at the kiosk. **`ui-audit.sh`
+> flutter_app literal count: 146 → 139** (only `eco_mascot.dart`'s own literals
+> so far; the 139 remaining live in the 12 screens, untouched this pass).
+>
+> **NOT done, correctly out of scope for a UI-only session:** raising
+> `MIN_APP_VERSION` on the live host - that's an infra/deployment env-var change
+> to a running service, not a code change, and needs its own session per the
+> brownout/deployment rules. Flag it for whoever does the next deploy pass: old
+> installs will otherwise never be told to fetch the renamed app.
+>
+> **A real environment blocker to fix before the 12-screen work starts:**
+> `flutter build web` fails in THIS environment on
+> `Flutter failed to delete a directory at ".../flutter_web_sdk"` - reproduced
+> repeatedly (fresh terminal, after killing stray `dart` processes, after
+> `flutter clean`, after a 15s wait for antivirus scan locks to clear - none of
+> those fixed it). **Confirmed NOT a simple file lock**: a plain PowerShell
+> `Rename-Item` on the same directory succeeds instantly, so something inside
+> Flutter's own recursive-delete path is failing specifically (plausibly a long-
+> path issue in the cached CanvasKit files, unconfirmed). A forced recursive
+> delete of the SDK cache was correctly refused by the auto-mode classifier as
+> irreversible destruction outside repo scope, and rightly so - don't try to
+> force it again without the user's explicit go-ahead. **This matters because
+> the per-page loop for kiosk/admin relied on `next dev`/Playwright, and the
+> equivalent for these 12 Flutter screens is almost certainly `flutter build
+> web` + Playwright** (there's no Android emulator or iOS toolchain in this
+> environment either) - so this needs to be resolved (try `flutter upgrade`
+> first - a newer version was available when this was hit - or a from-scratch
+> SDK reinstall) before screen-by-screen verification can start the same way it
+> did for admin. This session's verification instead used `flutter analyze`/
+> `flutter test` (both clean), a real signed `flutter build apk --release`
+> inspected with `apksigner`/`aapt2`, and a Pillow render using the exact same
+> crop math as the Dart widget - solid for THIS pass, but not a substitute for
+> actually seeing a screen rendered once real page work starts.
+>
+> **NEXT: the 12 app screens** (brief §7: splash, onboarding, login, register,
+> home, scan kiosk, charging, credit balance, deposit history, kiosk list,
+> profile, update-required), one at a time through the full §5 gate - a real
+> reference template, Playwright/web-build screenshots at matching viewports,
+> light+dark, zero literals per screen touched. `splash_screen.dart` and
+> `update_required_screen.dart` already call the new `EcoMascot` (mood removed -
+> the old `MascotMood` enum had no real art behind it) but are otherwise
+> UNTOUCHED - don't count them as "done," they just don't crash. After the app,
+> the website (8 pages, brief §7) is the last surface - neither started yet.
 >
 > **The shared table components are now battle-tested across four pages and should be
 > treated as STABLE — reuse them as-is for any future "list of records" page rather
@@ -635,8 +696,9 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
   - [x] **`/dashboard/analytics` — retoken pass, 2026-09-22, `dataviz` skill loaded first (brief 16 §12 Q7 — an improvement, not a full gate).** The only admin page that charts anything, so the only one where the brief's own table required loading the skill before touching it. Routed all eight hard-coded hex literals (the empty-chart placeholder's border/icon/text, the three totals cards' neutral/good/bad values) through the shared `--ec-*` tokens via new `data-tone`-driven CSS classes; the chart marks themselves already used Mantine palette tokens (`ecoGreen`/`successLime`/`warningAmber`), not raw literals, so they were untouched. **One small dataviz-driven addition, deliberately not a full chart redesign:** a zero `ReferenceLine` on the Gain/Loss line chart — a signed metric needs its baseline actually drawn, not just implied by axis ticks. **A real bug fixed in passing**, same class as Settings: the old page had no failure state at all — a failed load just toasted and left `data` null forever with nothing to retry; now a proper `EmptyScene` + retry through `useRefocusGuard`. **Also deleted `components/admin/StatsCard.tsx` and `PulseValue.tsx`**: grepped the whole `client/web_console` tree and found zero callers anywhere — not just on this page, which the RESUME note had assumed used them; that assumption didn't hold, confirmed with `tsc --noEmit` before and after removal. **Verified live** (mocked): zero overflow at 320/390/768/1440 in both themes; failed-state retry restores the real charts and lands focus on `#page-title`; the empty-rows case and the separate all-zero-values case (different data shape, same `isEmpty` branch) both correctly show the labelled empty scene per chart card; rendered `totalValue` colour confirmed via `getComputedStyle` with an asymmetric fixture (a symmetric first attempt accidentally summed to exactly zero and never exercised the coloured tones) — positive net computed to the primary-green token (`rgb(58,173,109)`), negative to the bad-red token (`rgb(248,113,113)`), neither a literal. `tsc` 0, eslint 0. **`ui-audit.sh` web_console hex/rgb literal count: 20 (session start) → 0` — the admin console's audit target is now fully met.** **NOT done, correctly out of scope:** no reference template, no design-review agent, no side-by-side comparison, no redesign of the chart types themselves (a full diverging-color treatment for Gain/Loss was considered and deliberately left for a future full-gate pass, not this lighter one). Evidence: `docs/design-screenshots/revamp/admin/analytics/` (6 shots).
   - [x] **`/` (site root, `app/page.tsx`) — confirmed done, 2026-09-22, no code change needed.** It is a bare `redirect("/login")` with no rendered UI of its own — nothing to retoken. Read directly to confirm before marking it, per this project's "read the actual output" rule rather than assuming. This closes Phase E's admin console scope at **14 of 14 admin pages** (9 full-gate + 5 lighter-pass).
   - [~] **Temporary admin account — CREATED 2026-09-22 (user id 9, `ui-redo-tmp-20260922@ecocharge.test`); DELETE IT WHEN THE ADMIN REDO IS FINISHED.** The user confirmed ("Yes continue on everything") after the classifier's first refusal. Made the system's own way: registered through the public `POST /api/auth/register`, then ONE row promoted by email with a one-off Prisma script run on the host with the app's least-privilege account (it refuses any account not named "UI redo (temporary)"; the script was deleted afterwards). Verified: login 200 with `is_admin: true`, `/api/admin/overview`, `/kiosks`, `/alerts` all 200. **The password lives ONLY in `C:\Users\Shaloh\.ecocharge-ui-temp-admin.json` (outside the repo; never commit it), with a short-lived session in `.ecocharge-ui-temp-session.json`.** **How real data is reached from a dev page (CORS allows only the deployed origins):** a Playwright route on the API host that calls `route.fetch()` server-side and `fulfill`s with `access-control-allow-origin` added - no server change. The MCP only loads scripts from inside the repo, so the run file (it holds the session token) is generated into the git-IGNORED `.playwright-mcp/` and deleted after (**`docs/design-screenshots/revamp/admin/kiosks/live-run.template.js` is the token-free template**: fill its three placeholders, run it, delete the copy; the session token lasts 4 hours, so log in again per session); **live screenshots stay in `.playwright-mcp/live/` and only pages with no personal data (no user emails or names) are copied into `docs/`.** **What real data found that mocks could not:** the server's `status` column said "online" for the one real kiosk while it had last been seen 22 HOURS earlier and the server's own alert said "offline for more than 2 minutes" - the overview claimed "every kiosk is up". The console now judges a kiosk by the server's 2-minute rule (`shownStatus` in `lib/format.ts`), with live telemetry counting as proof of life. **To delete when done:** remove user id 9 with the app account (it owns no sessions or deposits) and delete both files in the user profile.
-- [ ] **App named EcoCharge** — visible names, launcher icon from the logo, Dart package; `applicationId` and a release keystore in the same release (brief §8, open question Q1)
-- [ ] **App theming** — System/Light/Dark choice; 146 hard-coded colours to 0
+- [x] **App named EcoCharge — 2026-09-23 (brief §8, open question Q1).** Visible names (Android label, iOS `CFBundleDisplayName`/`CFBundleName`, web manifest `name`/`short_name`, `<title>`) all → EcoCharge, verified 0 by `ui-audit.sh`'s "user-visible fields still reading flutter_app" row. Dart package `flutter_app` → `ecocharge` (18 files; `flutter analyze`/`flutter test` clean). `applicationId`/namespace → `io.github.shaloh69.ecocharge` (decided 2026-09-19, "you decide" — reverse-DNS of the GitHub account this repo's remote belongs to), `MainActivity.kt` moved to the matching Kotlin package directory, old `com/example` tree removed. iOS bundle identifier updated too for consistency (not build-verified — no Mac available in this project). **A real release keystore**, generated locally and kept OUTSIDE the repo (`%USERPROFILE%\.android-keys\ecocharge-release.jks`; gitignored `android/key.properties` alongside it, `build.gradle.kts` wired with a debug-key fallback when that file is absent — a fresh checkout without it still builds). **Verified signed with real tooling, not a green build alone**: `apksigner verify --print-certs` on the built APK shows `Verifies` / v2-scheme `true` with the signer's SHA-256 digest matching the keystore's own certificate fingerprint exactly (`cf0ff1...dcab8c7a` both places); `aapt2 dump badging` independently confirms `applicationId='io.github.shaloh69.ecocharge'`, `versionName='1.2.0'` and the `EcoCharge` label in every locale, plus `launchable-activity: io.github.shaloh69.ecocharge.MainActivity` (proving the moved Kotlin file's package line is correct). **Launcher icon** from `brand/logo/ecocharge-mark.svg`: no SVG rasterizer was available in this environment, so it was rendered via a Playwright screenshot into a transparent adaptive-icon foreground (safe-zone margins: 184/356/183/357px t/r/b/l, `ops/check-image-edges.py` passes) and a flat icon on the brand cream background (`#FCF9F3`) — both committed as source images at `client/flutter_app/assets/brand/icon-*.png`, then run through `flutter_launcher_icons` to regenerate every platform's real icon set (Android adaptive + legacy mipmaps, iOS `AppIcon.appiconset`, web `icons/` + `favicon.png`) — spot-checked visually, all clean. G9 done in the same pass: version `1.1.0+2` → `1.2.0+3`, a real SIGNED APK rebuilt after the bump at `client/web/public/downloads/ecocharge.apk` (gitignored — ships via the project's existing tarball deploy, never committed), `APK_VERSION` in `DownloadClient.tsx` synced to match, a changelog entry written for the person at the kiosk explaining this is a fresh install, not an in-place update. **Deliberately NOT done, correctly out of scope for a UI-only session:** raising `MIN_APP_VERSION` on the live host — that's an infra/deployment env-var change to a running service, not a code change; flagged in the RESUME note for the next deploy pass, since old installs otherwise never learn to fetch the renamed app.
+- [x] **App's shared token/asset layer — 2026-09-23**, ahead of the 12-screen work (brief: "each surface's token layer is fixed before its first page"). `lib/theme/app_theme.dart` (a comprehensive, pre-existing Nature/Forest `ThemeData`, light+dark) was NOT touched — its own colour literals are the token DEFINITIONS, exempt the same way `mantineTheme.ts` is on web_console, not a violation. What's new: `lib/widgets/eco_mascot.dart` rewritten from a 5-literal-colour emoji placeholder (`MascotMood` enum, no real art behind any of its "moods") to the real brand cutouts — same 1-in-100 roll as `kiosk_web`/`web_console` (`lib/mascot.ts`): `Random.secure()` is Dart's CSPRNG equivalent to `crypto.getRandomValues`, same modulo-bias re-draw guard, same `?mascot=male`/`?mascot=default` force override (read via `Uri.base.queryParameters`, which is live on Flutter web and always empty — a safe no-op — on Android/iOS). Circle-cropped head-and-shoulders per mascot, the one crop that never shows the waist cut every source image has (brand/README.md). **The crop rectangles were chosen against a PROPERLY alpha-composited render, not the raw PNG**: the raw `mascot-*.png` files preview with visible background/text content in some viewers even though their alpha channel is genuinely 0 in those regions (confirmed with `PIL.getpixel`) — composited onto a checkerboard first to see the real cutout before picking crop coordinates. `lib/widgets/eco_logo.dart` added (new): the wordmark and mark-alone SVGs via `flutter_svg`, switched on `Theme.of(context).brightness` directly (Flutter knows brightness synchronously at build time, so unlike the web version's hidden-twin/CSS-class trick, no flash-of-wrong-file handling is needed). `ui-audit.sh` flutter_app literal count: 146 → 139 (only `eco_mascot.dart`'s own literals removed so far; the "assets/ files" row also now passes, 0 → 8, now that real brand assets are wired into `pubspec.yaml`). **A real environment blocker found while verifying this, not yet resolved:** `flutter build web` fails in this environment on a `flutter_web_sdk` cache cleanup step, reproduced repeatedly (fresh terminal, after killing stray `dart` processes, after `flutter clean`, after waiting out antivirus locks — none fixed it); confirmed NOT a simple file lock, since a plain PowerShell `Rename-Item` on the same directory succeeds instantly. See the RESUME note for detail — this will block Playwright-based verification of the 12 screens the same way it worked for admin, so it needs solving first.
+- [ ] **App theming** — System/Light/Dark choice; 139 hard-coded colours to 0 (down from 146 this session — see the token/asset layer item above)
 - [ ] **App** — 12 screens through the gate
 - [ ] **Website** — a dark scheme plus a theme switcher (the mandate always promised both)
 - [ ] **Website** — 8 pages through the gate
