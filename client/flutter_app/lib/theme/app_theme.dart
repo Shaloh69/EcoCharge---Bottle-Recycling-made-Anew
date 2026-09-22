@@ -102,6 +102,14 @@ class AppColors {
   static const Color warning   = amber500;    // #F59E0B
   static const Color danger    = coral400;    // #F87171
   static const Color dangerDark = coral600;   // #DC2626
+
+  // ── Fixed-surface text ───────────────────────────────────────────────────
+  // For screens that deliberately ignore system light/dark (the splash's
+  // brand-green background is constant either way, same exception the kiosk
+  // start page gets) - text/icon colour on top of a fixed-colour surface, so
+  // it must not vary with ColorScheme.onPrimary.
+  static const Color onFixedSurface = Colors.white;
+  static const Color onFixedSurfaceMuted = Color(0xE6FFFFFF); // white, 90%
 }
 
 // ============================================================================
