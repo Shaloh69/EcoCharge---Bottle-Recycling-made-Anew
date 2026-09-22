@@ -133,7 +133,7 @@ export default function ChargingPage() {
       label: "ID",
       mono: true,
       compact: true,
-      minWidth: 64,
+      minWidth: 80,
       render: (c) => `#${c.id}`,
     },
     {

@@ -352,83 +352,78 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 > palettes exist in none of the four surfaces. **The live items for the redo are these:**
 
 - [x] **Brand assets — done 2026-09-19, in `brand/` (README there).** Logo: one clean SVG, no raster, no mask — the deck's wordmark outlines at 1:1 plus a vtracer trace of the mark (IoU 0.993 vs source), re-spaced to the image (leaf fitted by overlap; rendered over the image's own logo, ink IoU 0.968), in light and on-dark variants (on-dark fills the bolt so it is not a black gap), plus mark-only files for favicon/launcher. Mascots: isnet-anime segmentation, clipped at the measured sheet edge, background-colour and halo cleanup, opaque core; the repo script reproduces the reviewed files pixel for pixel. **Checks run:** `check-image-edges.py` passes on all eight files (mascots `--allow bottom`); 2× crops on light and dark of hair, fingers, bottle, neck gaps, waist cut and bolt. Three defects were found by looking and fixed before commit: a hill ghost beside the suit mascot's fingertip, a light rim on line-art edges (model alpha 0.89 where 0.51 was right), and two holes in the on-dark bolt backing. Page-level check (step 3) happens per page.
-> **RESUME HERE — UPDATED 2026-09-22 (UI session 7 end). `/dashboard/sessions`,
-> `/dashboard/deposits` AND `/dashboard/charging` ARE DONE (8 of 14 admin pages fully
-> gated). NEXT: `/dashboard/credits` — the LAST of the four scope-split full-gate pages,
-> and it also gains a new front-end feature (credit adjustment, see below).**
+> **RESUME HERE — UPDATED 2026-09-22 (UI session 7 end). ALL FOUR scope-split
+> full-gate admin pages are DONE: `/dashboard/sessions`, `/dashboard/deposits`,
+> `/dashboard/charging`, `/dashboard/credits` (9 of 14 admin pages fully gated). The
+> admin scope split (brief 16 §12 Q7) is closed. NEXT: the 5 remaining admin pages —
+> `/dashboard/users`, `/dashboard/analytics`, `/dashboard/ml-review`,
+> `/dashboard/settings`, `/dashboard/` — get a LIGHTER retoken pass, not a full gate
+> (see below; this is a different shape of work from the last four pages).**
 >
-> **The shared components are settled now, not still shifting — three real bug classes
-> were found and fixed across the three pages so far, and Credits inherits all the
-> fixes for free just by using the same components:**
-> - `components/admin/table/RecordTable.tsx`: sortable headers with `aria-sort`; a
->   `compact` flag per column that drops it at <=820px; at <=620px the whole table
->   restacks into bordered `data-label` cards; a `minWidth` floor per column, sized to
->   the column's REAL measured content (not guessed, not "just enough for 1440px") —
->   without an accurate one, a column truncates and can silently drop real information
->   (AM/PM off a timestamp; an ID or kiosk name down to one illegible character), which
->   happened on Deposits AND, in a wider realistic desktop range (~821–1390px, outside
->   the three official gate viewports but still real), on Charging too, and was
->   retroactively fixed on Sessions' equivalent columns as well. `minWidth` resets to 0
->   inside the card-mode CSS so it can't reopen scroll there. **A `minWidth`-floored
->   table CAN legitimately need its own contained horizontal scroll in that unlisted
->   ~820–1400px range once every column is honest about its content width — that's
->   correct and acceptable (verified: the PAGE itself never scrolls, only the table's
->   own `.scroll` card region does, and only there), not a bug to chase away by
->   re-hiding columns. Confirm with a width SWEEP (620 up through 1440 in ~100px steps),
->   not just the three gate points, and check `document.documentElement.scrollWidth`
->   (page-level, must never exceed viewport) separately from the table's own scroll
->   container (fine if it does, in that range only).**
-> - `components/admin/table/Pagination.tsx`: Previous/Next + "Page X of Y", no
->   rows-per-page control (no endpoint takes a page-size param); buttons use
->   `aria-disabled` + a swallowed click, never native `disabled` (a native `disabled`
->   drops keyboard focus to `<body>` and never restores it).
+> **The shared table components are now battle-tested across four pages and should be
+> treated as STABLE — reuse them as-is for any future "list of records" page rather
+> than rebuilding:** `components/admin/table/RecordTable.tsx`, `Pagination.tsx`,
+> `lib/useSort.ts`, `lib/useRefocusGuard.ts`, `lib/format.ts`'s `shortDateTime()`.
+> Three real bug classes were found and fixed across the four pages, all now closed:
+> - **`minWidth` needs GENEROUS headroom over the longest real value, not an exact
+>   fit.** This recurred THREE times before it was fully closed (Deposits' original
+>   AM/PM drop; the same thing recurring on Charging in the unlisted ~820–1390px
+>   range; then on Credits, where the review found `Type`/`Reference` floors sized for
+>   the short/common case — "Earn", "Bottle deposit" — clipping the longer real
+>   values, "Spend" and "Charging session"/"Charging refund"). The Credits finding
+>   triggered a defensive sweep of all FOUR pages together, which caught two more
+>   never-reviewed gaps (Sessions' `Duration` had no floor at all; Deposits' `Brand`
+>   had no floor at all, clipping even short values like "Absolute") and bumped every
+>   page's `ID` column from 64px to 80px. **All four pages are now verified clean with
+>   a 12-point width sweep (390–1440) simultaneously** — if a future page shows the
+>   same symptom, size every `minWidth` well past the longest plausible value up
+>   front, don't tune it to "just barely survives 1440px."
 > - **Any button that can unmount ITSELF on success** (a "Try again" inside an
->   `EmptyScene` a successful retry replaces, a "Show every status"/"Clear the filter"
->   that empties out once its own condition stops holding) needs
->   `lib/useRefocusGuard.ts`: call `armIfFocused(ref.current)` before the action, and
->   `landIfStranded()` once the load settles (e.g. a `useEffect` on `[loading]`) — if
->   focus really did end up on `<body>`, it moves to `PageHeader`'s `<h1
->   id="page-title" tabIndex={-1}>` instead. Wired on all five such buttons across
->   Sessions/Deposits/Charging already; Credits' own retry button(s) need the same
->   treatment from the start, not bolted on after a review finds it.
-> - **Server-paginated pages** (Charging is; Credits' `admin.transactions(page)` almost
->   certainly is too, going by the `Paginated<T>` shape) should only show the full-page
->   `<Skeleton>` on the TRUE first load (`data === null`), split a requested `page` from
->   a `shownPage` that only advances once a fetch lands, and drive page turns by calling
->   `load(p)` directly from the handler rather than a `[page]`-keyed `useEffect` (which
->   makes a same-target retry after a failure silently no-op).
-> - `lib/useSort.ts` and `lib/format.ts`'s `shortDateTime()` are also shared.
+>   `EmptyScene` a successful retry replaces, a "Show every status"/"Clear the filter")
+>   needs `lib/useRefocusGuard.ts`: `armIfFocused(ref.current)` before the action,
+>   `landIfStranded()` once the load settles — stranded focus lands on `PageHeader`'s
+>   `<h1 id="page-title" tabIndex={-1}>` instead of `<body>`. Wired on all retry buttons
+>   across all four pages now.
+> - **Server-paginated pages** should only show the full-page `<Skeleton>` on the TRUE
+>   first load (`data === null`), split a requested `page` from a `shownPage` that only
+>   advances once a fetch lands, and drive page turns by calling `load(p)` directly
+>   from the handler rather than a `[page]`-keyed `useEffect`.
+> - A `minWidth`-floored table CAN legitimately need its own CONTAINED horizontal
+>   scroll in the unlisted ~820–1400px range once every column is honest about its
+>   content width — that's correct (verified: the page itself never scrolls, only the
+>   table's own `.scroll` card region does), not a bug to chase by re-hiding columns.
 >
-> **`/dashboard/credits` gains a NEW feature** (user: "Move the Adjustment of the
-> Credits to here"): a manual credit-adjustment control. **Checked 2026-09-22: this
-> exists NOWHERE yet** — no server route, no `lib/api.ts` function, nothing on
-> `/dashboard/users` to move from. Build the front-end form (user, amount, reason) as
-> part of this page's redo; the server endpoint to actually adjust `credit_balance` and
-> write the `Transaction` is backend work outside a UI-only session's scope — **ask the
-> user before building it**, don't invent one.
+> **What the 5 remaining pages need (brief 16 §12 Q7's exact framing — NOT a full
+> revamp, an IMPROVEMENT):** retoken them to match the shell already built —
+> `PageHeader`, `StatusPill`, `EmptyScene`, the mascot, tokens instead of the old
+> `DataTable`/`StatusBadge` colour props. **No new reference-template hunt, no
+> Playwright side-by-side, no full §5 gate.** `ops/ui-audit.sh` (0 colour literals)
+> still applies to any file touched. **Judgment call left open on purpose:** whether
+> "tokens instead of DataTable/StatusBadge colour props" means keeping `DataTable`
+> structurally and just fixing its color props through tokens, or swapping it for
+> `RecordTable` (now proven, and these are exactly the "list of records" shape
+> `RecordTable` was built for) — decide per-page based on which is less work for that
+> specific page; both satisfy the brief's actual requirement (0 literals, on-brand).
 >
-> **Ready for `/dashboard/credits` (last of the four), gathered so it doesn't need
-> re-deriving:**
-> - `admin.transactions(page)` → `Paginated<Transaction>` (id, user_id, type
->   EARN|SPEND, amount, balance_after, timestamp) — server-paginated, **no server-side
->   filter param**, so (per the Deposits/alerts rule: never claim what the data can't
->   back) no search/filter control on the LIST unless the server grows one. The new
->   adjustment FORM is a separate, additive UI element, not a filter on the list.
-> - Check whether `Transaction`'s client type in `lib/api.ts` actually matches what
->   `routes/admin.ts` GET /transactions sends — ChargingSession's type was quietly
->   missing four real fields the server always sent (`ended_at`, `watt_snapshot`,
->   `user`, `kiosk`); worth the same check here before trusting the existing interface.
-> - The old pre-redo page (`app/dashboard/credits/page.tsx`) uses the OLD
->   `DataTable`/`StatusBadge` — **those two are ALSO used by `/dashboard/users` and
->   `/dashboard/ml-review` (not in the full-revamp four), so don't delete them.**
-> - Reference: `satnaing/shadcn-admin`'s Tasks page, already recorded as TAKEN three
->   times (Sessions, Deposits, Charging) — extend the same REFERENCES.md row.
-> - Mock data for the design-review agent: extend `ops/ui-mock-api.mjs` (see the
->   `CHARGING_ALL`/`paginate()` pattern) with a `TRANSACTIONS_ALL` fixture behind
->   `/api/admin/transactions`.
-> - Apply `minWidth` to every non-trivial column from the start this time (id, user,
->   timestamp, type/status pill) — it had to be added after the fact on all three prior
->   pages; there's no reason Credits should repeat that.
+> **Prep already done, so it doesn't need re-deriving:**
+> - `/dashboard/users` and `/dashboard/ml-review` are the ONLY remaining callers of the
+>   OLD `components/admin/DataTable.tsx` / `StatusBadge.tsx` — once both are retoken
+>   (whichever way each is done), those two old components have zero callers left and
+>   can be deleted as a wrap-up step. Don't delete them before then.
+> - `/dashboard/users` shows real names and emails — **PII: do not commit live
+>   screenshots** (per the existing checklist note on this page). Use mocked data for
+>   evidence, same as the four gated pages.
+> - `/dashboard/analytics` — **load the `dataviz` skill before touching this page**
+>   (brief §7's table says so explicitly; it wasn't needed for any of the four ledger
+>   pages since none of them chart anything).
+> - No suggested page order was set by the user for these 5 — `/dashboard/` (the root
+>   admin redirect/page, if it has one) and `/dashboard/settings` are likely the
+>   simplest starting points; `/dashboard/analytics` is likely the most involved
+>   (charts) and may be worth doing last.
+> - The admin's `ui-audit.sh` literal count has sat at 20 unchanged through all four
+>   ledger-page commits — every one of those 20 is debt living in files these 5 pages
+>   (plus `DataTable.tsx`/`StatusBadge.tsx`) touch. Retokening all 5 should be what
+>   finally drives that number toward 0; recheck after each page rather than assuming.
 >
 > ---
 >
@@ -632,7 +627,8 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 - [x] **Admin** — reference template chosen and recorded 2026-09-22 (`satnaing/shadcn-admin`, MIT, `e16c87f`; Uptime Kuma noted as a fleet-page candidate; Beszel, ThingsBoard and Home Assistant rejected with reasons) in `docs/design-reference/REFERENCES.md`. Component library kept (Mantine 7): nothing in the template needed the switch brief §12 Q5 allows.
 - [x] **Admin token layer — 2026-09-22.** One source, `client/web_console/lib/mantineTheme.ts`: light AND dark authored separately (mandate §2's ramps; brand greens from the kiosk image, `#096834` primary on light, a lifted `#349D63` on dark), Mantine's own `dark`/`gray` ramps authored from the tokens (an input's fill and border, a menu hover), `--ec-*` CSS variables emitted per scheme by `cssVariablesResolver`. Retired: the next-themes bridge (two sources of truth), ~250 lines of AIRAT-NA CSS variables nothing read, and Manrope. **`python ops/admin-token-contrast.py` parses the real file and checks 82 pairs - all pass** (exits 1 on a failure, so it can gate a commit). It found real failures: the mandate's muted text (3.48:1 and 3.29:1, lifted) and dark brand text over the decorative blob (4.25:1, lifted). **It could NOT see a rendered-button failure the design review found** (see `/login`): it tests token pairs, not what Mantine paints, so a token check must be paired with a rendered-contrast measurement. `ops/ui-audit.sh`: web_console literals **55 → 23**, its light-palette rows now OK.
 - [x] **Admin headings → Barlow Condensed — 2026-09-22 (user: "Barlow").** Replaces the mandate's Space Grotesk (which the anti-slop catalog flags) with the face the kiosk's "Welcome!" was measured to, so console and kiosk now share heading, body and number faces. `config/fonts.ts` (600/700), `--font-heading` in `globals.css`, `lib/mantineTheme.ts`. **A condensed face reads about a fifth smaller at the same size, so every heading rule multiplies its size by ONE token, `--ec-heading-scale` (1.18), and adds 0.01em tracking; do not set a heading size in plain `rem` on the admin.** Two size overrides inside media queries had bypassed the scale and were routed through it. Re-run for all three finished pages: login (contrast 5.52 / 6.9, errors, focus, drift, short windows all unchanged), dashboard (blob still clears the hero by 17 px, sticky strip below header, drawer, contrast unchanged), kiosks (order/URL/Back/frozen-order checks unchanged); 18 composites rebuilt from real inputs (the dashboard's 1440 references, missing from its folder, were recovered from its earlier composites). Recorded in brief 16 §2.4, mandate §3 and REFERENCES.md. The app and the website take the same face when their turn comes.
-- [~] **Admin** — 14 pages, light and dark. **Done, fully gated: `/login`, the shell + `/dashboard`, `/dashboard/kiosks`, `/dashboard/kiosks/[id]`, `/dashboard/alerts`, `/dashboard/sessions`, `/dashboard/deposits`, `/dashboard/charging` (8 of 14).** **Scope split 2026-09-22 (user; brief 16 §12 Q7) — only 4 of the remaining 9 still get the full gate: `/dashboard/sessions`, `/dashboard/deposits`, `/dashboard/charging`, `/dashboard/credits` (Next: credits, the last of the four). The other 5 (`users`, `analytics`, `ml-review`, `settings`, `/`) get a lighter layout-matching pass, not a full gate — see the RESUME note.**
+- [~] **Admin** — 14 pages, light and dark. **Done, fully gated: `/login`, the shell + `/dashboard`, `/dashboard/kiosks`, `/dashboard/kiosks/[id]`, `/dashboard/alerts`, `/dashboard/sessions`, `/dashboard/deposits`, `/dashboard/charging`, `/dashboard/credits` (9 of 14). ALL FOUR scope-split full-gate pages are now DONE.** **Scope split 2026-09-22 (user; brief 16 §12 Q7) is complete: `/dashboard/sessions`, `/dashboard/deposits`, `/dashboard/charging`, `/dashboard/credits` all passed the full gate. The remaining 5 (`users`, `analytics`, `ml-review`, `settings`, `/`) get a lighter layout-matching pass, not a full gate — see the RESUME note, which now covers that phase.**
+  - [x] **`/dashboard/credits` — 2026-09-22 (mocked data, real HTTP mock server over `NEXT_PUBLIC_API_URL`).** Fourth and LAST of the scope-split full-gate pages. Reference `satnaing/shadcn-admin`'s Tasks page (already recorded, extended). Deliberately no search/filter control (no server-side filter param, same rule as Deposits). **A real client-type bug fixed in passing, same class as `ChargingSession`'s:** `Transaction`'s interface only declared 5 fields; the server has always also sent `ref_type`, `ref_id` and `user` — corrected, and the real `ref_type` vocabulary (`bottle_deposit`/`charging_session`/`charging_refund`, read from `creditService.ts`'s actual callers) now renders as a human label. **New work, not inherited from the three siblings: the "Adjust credits" form** (user, 2026-09-22 — "Move the Adjustment of the Credits to here"). No server endpoint exists to persist an adjustment (checked: no route, no `ref_type` like `"admin_adjustment"` anywhere) and building one is out of scope for a UI-only session — **asked the user directly how to handle this** (AskUserQuestion, 2026-09-22): build the form now, fully working and validated, with Save honestly saying nothing was persisted, rather than fake success or skip the feature. Built as a header-action button opening a Mantine Modal: a searchable user picker (shows each user's current balance), a direction select, an amount input, a reason textarea, real validation on all three required fields, and a warning-toned "Not saved — this form isn't connected to a server yet" message on submit that leaves the modal open with every field intact (never clears or silently discards what was typed). **Design review (agent) found one real issue, fixed and re-verified:** the Type and Reference columns' `minWidth` values were sized for the SHORT/common case ("Earn", "Bottle deposit") rather than the longest real value ("Spend" pill, "Charging session"/"Charging refund"), so they clipped in the same ~820–890px band the Charging fix was supposed to close for good. Fixed with wider, genuinely-measured floors. **This finding prompted a defensive sweep of all four pages together** (not just Credits): found and fixed two MORE unguarded columns that hadn't been reviewer-caught yet — Sessions' `Duration` (no floor at all) and Deposits' `Brand` (no floor at all, truncating even short values like "Absolute" that should have fit) — plus bumped every page's `ID` column from a 64px floor (shown by this pass to be borderline) to 80px. Re-verified with a 12-point width sweep (390–1440) across all FOUR pages simultaneously: zero page-level scroll and zero unintended truncation anywhere on any of the four; the only remaining ellipsis is Deposits' "Nature Spring" (a genuinely long brand name, already an accepted trade-off from an earlier review). **Gate evidence** in `docs/design-screenshots/revamp/admin/credits/`: dark/light × 1440/768/390 + 320, empty/failed states (both themes), the adjustment modal in both themes and a validation-error state, `tsc` 0, eslint 0, 0 new colour literals (console total unchanged at 20), rendered contrast 5.14–15.92:1 both themes, real server pagination confirmed, a full scripted keyboard pass through the modal (Tab order, empty-submit validation, honest-failure toast, Escape, reopen-resets) all verified live, zero console errors beyond the two intentionally-triggered failure-state 500s. **NOT verified:** a screen reader, 200% zoom, non-Chromium, real (non-mocked) data. Not deployed. **With this page done, the admin scope-split (brief 16 §12 Q7) is fully closed — the RESUME note now moves to the 5 lighter-pass pages.**
   - [x] **`/dashboard/charging` — 2026-09-22 (mocked data, real HTTP mock server over `NEXT_PUBLIC_API_URL`).** Third of the four scope-split pages; reference `satnaing/shadcn-admin`'s Tasks page (already recorded, extended). Its ONE real toolbar control is a status `Select` wired to the server's genuine `?status=` filter (`routes/admin.ts` GET /charging — the only one of the four ledger endpoints with a real server-side filter), verified via an actual fired network request, not a client-side illusion. **A real client-type bug fixed in passing:** `lib/api.ts`'s `ChargingSession` interface only declared 8 fields; the server has always also sent `ended_at`, `watt_snapshot`, `user` and `kiosk` (a real Prisma include) — every page using this type silently showed "User #4"/"Kiosk #4" instead of names the server was already sending. Corrected, and the page now shows real names plus a working kiosk link. **Design review (agent) found two real issues, both fixed and re-verified live:** (1) a **Blocker** — ID, Kiosk, Started, Duration and Status columns silently ellipsis-truncated across the realistic ~821–1390px desktop range (outside the three official gate viewports but a genuine, reproducible information-loss bug — Started dropped AM/PM exactly like the class already fixed once on Deposits, and ID/Kiosk truncated to illegible single characters), traced to columns with no `minWidth` floor or one "tuned to just barely survive 1440px" rather than measured; fixed with accurate, generous `minWidth` values on every affected column, and the SAME fix retroactively applied to Sessions and Deposits' equivalent columns (their date/status/id/kiosk columns had the identical unguarded gap, just not yet caught by a reviewer in that range). Re-verified with a 12-point width sweep (620–1440): the PAGE itself never scrolls at any width; the table's own `.scroll` container legitimately scrolls within its card only in that narrow unlisted range now that every column shows its FULL content (a strict improvement over silent truncation — an honest scrollbar beats hidden information) — the three official gate viewports (390/768/1440) remain at 0 overflow throughout. (2) **High** — clicking "Try again" or "Show every status" (both inside an `EmptyScene` that unmounts on a successful retry) dropped keyboard focus to `<body>` with no cue — a different mechanism from the Pagination focus bug already fixed on Deposits (that was a `disabled` attribute; this was the whole button's container unmounting) but the same user-facing failure. Fixed with a new shared `lib/useRefocusGuard.ts` hook and a `tabIndex={-1}` landing target added to `PageHeader`'s `<h1>` (`id="page-title"`): if the focused button vanishes, focus moves to the page heading instead of `<body>`. **Retroactively applied to Sessions' and Deposits' equivalent retry buttons too** (the identical latent bug existed on both, just not yet caught) — verified live on all five affected buttons across the three pages: every one now lands on the heading, never `<body>`. **Gate evidence** in `docs/design-screenshots/revamp/admin/charging/`: dark/light × 1440/768/390 + 320, empty/failed states (both themes), `tsc` 0, eslint 0, 0 new colour literals (console total unchanged at 20), rendered contrast 4.62–15.92:1 both themes, real server-side status filtering AND pagination confirmed via actual network requests, sort-toggle verified, zero console errors beyond the two intentionally-triggered failure-state 500s. **NOT verified:** a screen reader, 200% zoom, non-Chromium, real (non-mocked) data; the review noted `watt_snapshot` is fetched but not surfaced anywhere on the page (not required, flagged as a possible future diagnostic addition, e.g. on Error rows). Not deployed.
   - [x] **`/dashboard/deposits` — 2026-09-22 (mocked data, real HTTP mock server over `NEXT_PUBLIC_API_URL`).** Second of the four scope-split pages; reuses `RecordTable`/`Pagination` from Sessions unmodified. Reference `satnaing/shadcn-admin`'s Tasks page (already recorded). Deliberately **no search/filter control**: `admin.deposits(page)` is server-paginated with no filter param, so a client-side filter could only see the loaded 15 rows and would misreport a match count — same rule alerts follows. The `condition` pill was designed from the REAL server enum (`z.enum(["perfect","imperfect"])`, `routes/kiosk.ts:235`, nullable) rather than reused from the old page's guessed binary: Perfect (green), Imperfect (amber, a caution not an error), Not judged (neutral grey for a `null` reading, never alarming). **A real R3 violation found on this page specifically, not present on Sessions:** the Time column truncated to "Sep 22, 7:05 …" at 768px, silently dropping AM/PM — an information-loss bug, not just a squeeze. Fixed by adding a `minWidth` floor to `RecordColumn` (a small addition to the shared `RecordTable`, also applied to Sessions' Started/Ended for consistency) and overriding it back to `min-width:0` inside the ≤620px card-mode CSS so it can't reintroduce horizontal scroll there. Re-measured: 0 overflow at 768/1440, full "Sep 22, 7:08 PM" renders intact. **Design review (agent) — 1 BLOCKER found and fixed, verified live afterward:** clicking Previous/Next dropped keyboard focus to `<body>` and never restored it, even once the button re-enabled. Root cause was deeper than the `disabled` prop alone: the page's `loading` state swapped its ENTIRE content branch to a full-page `<Skeleton>` on every page turn, unmounting the very Pagination button just clicked — restructured so only the true first load (`deposits === null`) shows the skeleton; a later page turn keeps the table and footer mounted, re-fetching behind them. `Pagination.tsx` was also changed to never use a native `disabled` (matches `GuardedButton`'s existing pattern: `aria-disabled` + swallowed click, so it can't recur on Charging/Credits either). Fixing this properly also surfaced and fixed a page-state consistency bug: a failed page turn used to leave the footer claiming "Page 2 of 3" while still showing page 1's rows (`page` and the displayed data could disagree) — split into a requested `page` and a `shownPage` that only advances once a fetch actually lands; a failed turn now shows an inline "couldn't load that page, here's the one you had" banner with a working retry (verified: clicking Next again after a failure, which requests the SAME target page, previously no-opped because React state hadn't changed — now calls the fetch directly rather than relying on a `[page]`-keyed effect). **Gate evidence** in `docs/design-screenshots/revamp/admin/deposits/`: dark/light × 1440/768/390 + 320, empty and failed states (both themes), `tsc` 0, eslint 0, 0 new colour literals (console total unchanged at 20), rendered contrast 4.73–15.92:1 both themes, real server pagination confirmed (`GET /api/admin/deposits?page=2` fires on Next, not a client slice), sort-toggle verified, focus-retention and failed-retry verified live after the fix. **NOT verified:** a screen reader, 200% zoom, non-Chromium, real (non-mocked) data. Not deployed.
   - [x] **`/dashboard/sessions` — 2026-09-22 (mocked data, real HTTP mock server over `NEXT_PUBLIC_API_URL`).** First of the four scope-split pages; reference `satnaing/shadcn-admin`'s **Tasks** page (MIT, already captured before this page started). Taken: page header + toolbar (search + a status facet) + sortable-header table + Previous/Next footer, built as two SHARED components — `components/admin/table/RecordTable.tsx` and `Pagination.tsx` — meant to be reused unmodified by Deposits, Charging and Credits. Not taken: the multi-select facet popover (one status axis here, so a plain 3-way `SegmentedControl` says it plainer), the row "..." action menu (none of these four records has a per-row admin action or detail route), a rows-per-page control (none of the four endpoints takes a page-size param). **A real R3 violation found and fixed before this page could pass:** the table's default `table-layout: auto` sized itself past both the 768 and 390 gate viewports (unwrapped cell content, e.g. a full `toLocaleString()` timestamp), so the `.scroll{overflow-x:auto}` container was genuinely scrolling — caught by a Playwright bounding-box sweep (65 and 129 "overflowing" elements), not by eye. Fixed with a two-tier responsive table: at <=820px the ID and Ended columns drop (5 columns fit); at <=620px the table restacks into bordered `data-label` cards, one per session, no scroll at all. Re-measured clean: 0 overflowing elements at 1440/768/390/320. Dates shortened with a new `shortDateTime()` helper (`lib/format.ts`) to help the 768 table breathe. **Design review** (agent, driven over a real HTTP mock on :3113/:3199 — `ops/ui-mock-api.mjs` gained a `/api/admin/sessions` fixture for this): no blockers or highs. MEDIUM (both fixed): sortable `<th>` had no `aria-sort` and a static `aria-label` that never named the current direction (added, keyed off sort state); `Pagination.tsx`'s own CSS for hiding the Previous/Next text on a narrow phone matched nothing because the text was never wrapped in a `<span>` (wrapped — the rule was always dead). NIT (fixed): the "In progress" duration text used the exact same bold-green treatment as the Kiosk link, so a reader couldn't tell which cell was clickable at a glance — Duration now reads italic/plain, the link keeps the color and gained an underline-on-hover. NIT (left, shell-level not sessions-specific): a hydration-mismatch console error traced to the shared `ThemeToggle`, seen once on a scripted same-tick `localStorage` + `reload()`, did not reproduce on a second identical reload — flagged for whoever next touches the shell header, not fixed here. A review-reported environment issue (the reviewer's browser saw only 1 of the mock's 22 fixture sessions where `curl` saw all 22 at the same moment) was traced to the harness's own realtime mock, not the page; a follow-up Playwright pass with a static mock re-confirmed sort, pagination and contrast directly. **Gate evidence** in `docs/design-screenshots/revamp/admin/sessions/`: dark/light × 1440/768/390 plus a 320 sanity check, empty/failed/filtered-to-nothing states (both themes for the first two), `tsc` 0, eslint 0 (two formatting warnings auto-fixed), 0 new colour literals (console total unchanged at 20, all pre-existing debt elsewhere), rendered contrast 5.14–15.92:1 across both themes, 0 console errors, sort-toggle and pagination verified functionally (`changed`/`reverted`/page-advance all true), kiosk-link `href` verified. **NOT verified:** a screen reader, 200% zoom, non-Chromium, real (non-mocked) session data (the temporary admin account from the kiosks pages is slated for deletion, not reuse). Not deployed.

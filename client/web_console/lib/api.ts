@@ -256,13 +256,27 @@ export interface ChargingSession {
   user?: { name: string; email: string } | null;
   kiosk?: { name: string } | null;
 }
+/**
+ * Corrected 2026-09-22, the same gap ChargingSession had: the server has
+ * always also sent `ref_type`, `ref_id` and `user` (routes/admin.ts GET
+ * /transactions, a real Prisma include), but this interface only ever
+ * declared the first five fields. `ref_type` is a free-form string
+ * (`CreditTransaction.refType`, `VarChar(60)`, nullable) - the real values
+ * written today are "bottle_deposit", "charging_session" and
+ * "charging_refund" (`services/creditService.ts`'s callers); there is no
+ * "admin_adjustment" or equivalent anywhere yet, confirming a manual
+ * adjustment has no server side to write one.
+ */
 export interface Transaction {
   id: number;
   user_id: number;
   type: "EARN" | "SPEND";
   amount: number;
   balance_after: number;
+  ref_type?: string | null;
+  ref_id?: number | null;
   timestamp: string;
+  user?: { name: string; email: string } | null;
 }
 export interface Alert {
   type: string;

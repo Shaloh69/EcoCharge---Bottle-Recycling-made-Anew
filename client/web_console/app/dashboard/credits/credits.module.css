@@ -1,0 +1,95 @@
+/*
+  Credit Ledger: a server-paginated ledger with no filter param (same rule
+  as Deposits - a client-side filter could only ever see the loaded 15 rows).
+  Reference: satnaing/shadcn-admin's Tasks page (MIT), via the shared
+  RecordTable/Pagination its three siblings already took it through. The
+  adjustment form is new work, not from the reference. Tokens only.
+*/
+
+.count {
+  margin: -4px 0 16px;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.count .n {
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.who {
+  font-weight: 600;
+}
+
+.amount[data-type="earn"] {
+  font-weight: 600;
+  color: var(--ec-primary-text);
+}
+
+.amount[data-type="spend"] {
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.balance {
+  color: var(--ec-text-2);
+}
+
+.reference {
+  color: var(--ec-text-2);
+}
+
+.failure {
+  margin: 0 0 16px;
+  color: var(--ec-bad-text);
+}
+
+.linkButton {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.linkButton::after {
+  position: absolute;
+  inset: -13px -8px;
+  content: "";
+}
+
+/* --------------------------------------------------- adjustment form --- */
+
+.notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ec-warn-text);
+  background: var(--ec-warn-soft);
+  border: 1px solid color-mix(in srgb, var(--ec-warn) 40%, transparent);
+  border-radius: 10px;
+}
+
+.notice svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.field + .field {
+  margin-top: 14px;
+}
+
+.fieldLabel {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ec-text);
+}

@@ -109,7 +109,7 @@ export default function DepositsPage() {
       label: "ID",
       mono: true,
       compact: true,
-      minWidth: 64,
+      minWidth: 80,
       render: (d) => `#${d.id}`,
     },
     {
@@ -122,6 +122,7 @@ export default function DepositsPage() {
     {
       key: "brand",
       label: "Brand",
+      minWidth: 96,
       render: (d) => <span className={s.brand}>{d.brand || "Unknown"}</span>,
     },
     {

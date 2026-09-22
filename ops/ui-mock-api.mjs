@@ -111,6 +111,37 @@ const CHARGING_ALL = Array.from({ length: 28 }, (_, i) => {
   };
 });
 
+const TXN_USERS = [
+  { name: "Ada Reyes", email: "ada@ecocharge.example" },
+  { name: "Marco Dizon", email: "marco.d@ecocharge.example" },
+  { name: "Liza Santos", email: "liza.santos@ecocharge.example" },
+  null,
+];
+const TXN_REF_TYPES = ["bottle_deposit", "bottle_deposit", "charging_session", "charging_refund", null];
+const TRANSACTIONS_ALL = Array.from({ length: 26 }, (_, i) => {
+  const earn = i % 3 !== 2; // mostly earns, some spends
+  const amount = [1, 2, 4, 6, 3][i % 5];
+
+  return {
+    id: 700 - i,
+    user_id: (i % TXN_USERS.length) + 1,
+    type: earn ? "EARN" : "SPEND",
+    amount,
+    balance_after: 20 + ((i * 3) % 40),
+    ref_type: earn ? TXN_REF_TYPES[i % 3] : "charging_session",
+    ref_id: 1000 + i,
+    timestamp: ago(4 + i * 33),
+    user: TXN_USERS[i % TXN_USERS.length],
+  };
+});
+
+const USERS_ALL = [
+  { id: 1, name: "Ada Reyes", email: "ada@ecocharge.example", phone: "+63 917 000 0001", credit_balance: 24, is_admin: true, created_at: ago(60 * 24 * 40) },
+  { id: 2, name: "Marco Dizon", email: "marco.d@ecocharge.example", credit_balance: 8, is_admin: false, created_at: ago(60 * 24 * 25) },
+  { id: 3, name: "Liza Santos", email: "liza.santos@ecocharge.example", credit_balance: 0, is_admin: false, created_at: ago(60 * 24 * 10) },
+  { id: 4, name: "Paolo Cruz", email: "paolo@ecocharge.example", credit_balance: 15, is_admin: false, created_at: ago(60 * 24 * 3) },
+];
+
 const paginate = (all, page, size) => {
   const p = Math.max(1, Number(page) || 1);
 
@@ -224,5 +255,9 @@ http.createServer(async (req, res) => {
 
     return send(res, paginate(set, url.searchParams.get("page"), 15));
   }
+  if (path === "/api/admin/transactions") {
+    return send(res, paginate(TRANSACTIONS_ALL, url.searchParams.get("page"), 15));
+  }
+  if (path === "/api/admin/users") return send(res, USERS_ALL);
   return send(res, { items: [], total: 0, pages: 1, page: 1 });
 }).listen(PORT, "127.0.0.1", () => console.log(`ui-mock-api on http://127.0.0.1:${PORT}`));

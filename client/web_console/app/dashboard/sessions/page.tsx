@@ -122,7 +122,7 @@ export default function SessionsPage() {
       label: "ID",
       mono: true,
       compact: true,
-      minWidth: 64,
+      minWidth: 80,
       render: (sess) => `#${sess.id}`,
     },
     {
@@ -163,6 +163,7 @@ export default function SessionsPage() {
       key: "duration",
       label: "Duration",
       mono: true,
+      minWidth: 118,
       render: (sess) => (
         <span className={s.duration} data-live={!sess.ended_at || undefined}>
           {formatDuration(sess.started_at, sess.ended_at)}
@@ -172,7 +173,7 @@ export default function SessionsPage() {
     {
       key: "status",
       label: "Status",
-      minWidth: 120,
+      minWidth: 140,
       render: (sess) => (
         <StatusPill tone={sess.ended_at ? "muted" : "ok"}>
           {sess.ended_at ? "Completed" : "Active"}
