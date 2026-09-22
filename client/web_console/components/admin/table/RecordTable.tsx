@@ -19,6 +19,14 @@ export interface RecordColumn<T> {
    * own labelled line in a stacked card instead.
    */
   compact?: boolean;
+  /**
+   * Floor a squeezed column can't shrink past (px). Without one, a narrow
+   * viewport can truncate short but meaning-bearing text with no visual
+   * warning - a date column ellipsised to "Sep 22, 7:05 ..." silently drops
+   * AM/PM, which reads as a wrong time rather than a cut-off one (found on
+   * the Deposits page's 768px shot).
+   */
+  minWidth?: number;
   render: (row: T) => React.ReactNode;
 }
 
@@ -78,7 +86,10 @@ export function RecordTable<T>({
                     aria-sort={ariaSort}
                     className={col.compact ? `${s.th} ${s.compactCol}` : s.th}
                     scope="col"
-                    style={{ textAlign: col.align ?? "left" }}
+                    style={{
+                      textAlign: col.align ?? "left",
+                      minWidth: col.minWidth,
+                    }}
                   >
                     {col.sortable ? (
                       <button
@@ -133,7 +144,10 @@ export function RecordTable<T>({
                       .filter(Boolean)
                       .join(" ")}
                     data-label={col.label}
-                    style={{ textAlign: col.align ?? "left" }}
+                    style={{
+                      textAlign: col.align ?? "left",
+                      minWidth: col.minWidth,
+                    }}
                   >
                     {col.render(row)}
                   </td>

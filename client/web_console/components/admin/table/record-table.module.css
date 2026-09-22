@@ -129,6 +129,7 @@
   .td,
   .compactCol {
     display: flex;
+    min-width: 0 !important;
     max-width: none;
     flex-direction: column;
     gap: 2px;

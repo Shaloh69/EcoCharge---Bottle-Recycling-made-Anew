@@ -69,6 +69,30 @@ const SESSIONS = Array.from({ length: 22 }, (_, i) => {
   };
 });
 
+const BRANDS = ["Absolute", "Wilkins", "Nature Spring", "Summit", ""]; // "" - a brand the classifier didn't read
+const CONDITIONS = ["perfect", "perfect", "imperfect", "perfect", null]; // null - not judged (kiosk.ts allows it)
+const DEPOSITS_ALL = Array.from({ length: 34 }, (_, i) => ({
+  id: 900 - i,
+  session_id: 200 - (i % 22),
+  brand: BRANDS[i % BRANDS.length],
+  volume_ml: [500, 500, 1000, 350, 1500][i % 5],
+  condition: CONDITIONS[i % CONDITIONS.length],
+  confidence: [0.97, 0.61, 0.88, 0.99, 0.72][i % 5],
+  credits_awarded: [2, 2, 4, 1, 6][i % 5],
+  timestamp: ago(5 + i * 37),
+}));
+const DEPOSITS_PAGE_SIZE = 15;
+const paginate = (all, page, size) => {
+  const p = Math.max(1, Number(page) || 1);
+
+  return {
+    items: all.slice((p - 1) * size, p * size),
+    total: all.length,
+    pages: Math.max(1, Math.ceil(all.length / size)),
+    page: p,
+  };
+};
+
 const commands = [
   { id: 12, command_type: "activate_port", payload: { port: 2, duration_seconds: 900 }, status: "ACKED", created_at: ago(3), acked_at: ago(3) },
   { id: 11, command_type: "reject_bottle", payload: {}, status: "FAILED", created_at: ago(40) },
@@ -162,5 +186,8 @@ http.createServer(async (req, res) => {
     return send(res, kiosks.map((k) => ({ ...k, last_seen_at: lastSeen[k.id] ? new Date(lastSeen[k.id]).toISOString() : null })));
   }
   if (path === "/api/admin/sessions") return send(res, SESSIONS);
+  if (path === "/api/admin/deposits") {
+    return send(res, paginate(DEPOSITS_ALL, url.searchParams.get("page"), DEPOSITS_PAGE_SIZE));
+  }
   return send(res, { items: [], total: 0, pages: 1, page: 1 });
 }).listen(PORT, "127.0.0.1", () => console.log(`ui-mock-api on http://127.0.0.1:${PORT}`));

@@ -132,6 +132,7 @@ export default function SessionsPage() {
       key: "started",
       label: "Started",
       sortable: true,
+      minWidth: 122,
       render: (sess) => shortDateTime(sess.started_at),
     },
     {
@@ -139,6 +140,7 @@ export default function SessionsPage() {
       label: "Ended",
       sortable: true,
       compact: true,
+      minWidth: 122,
       render: (sess) => shortDateTime(sess.ended_at),
     },
     {

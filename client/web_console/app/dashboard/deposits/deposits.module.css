@@ -1,0 +1,65 @@
+/*
+  Bottle Deposits: a server-paginated ledger with no filter param (brief 16
+  §12 Q7's RESUME note) - so, unlike Sessions, this page has NO search box: a
+  filter that can only see the current page's rows would misreport how many
+  actually match, the same rule the alerts page follows. Reference:
+  satnaing/shadcn-admin's Tasks page (MIT), taken via the shared RecordTable/
+  Pagination components Sessions built. Tokens only.
+*/
+
+.count {
+  margin: -4px 0 16px;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.count .n {
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.brand {
+  font-weight: 600;
+}
+
+.volume {
+  color: var(--ec-text-2);
+}
+
+.confidence[data-tone="ok"] {
+  font-weight: 600;
+  color: var(--ec-primary-text);
+}
+
+.confidence[data-tone="warn"] {
+  font-weight: 600;
+  color: var(--ec-warn-text);
+}
+
+.credits {
+  font-weight: 600;
+  color: var(--ec-primary-text);
+}
+
+.failure {
+  margin: 0 0 16px;
+  color: var(--ec-bad-text);
+}
+
+.linkButton {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/* An inline text button is ~18px tall; this grows the hit area to 44px without moving the text. */
+.linkButton::after {
+  position: absolute;
+  inset: -13px -8px;
+  content: "";
+}
