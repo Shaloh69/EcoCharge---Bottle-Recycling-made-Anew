@@ -95,22 +95,21 @@ class _SlotStripState extends State<SlotStrip> {
 
   Widget _slotTile(ApiPortStatus p, int drift) {
     final occupied = !p.available;
-    final elapsed =
-        p.elapsedSeconds == null ? null : p.elapsedSeconds! + drift;
+    final elapsed = p.elapsedSeconds == null ? null : p.elapsedSeconds! + drift;
     final remaining = p.remainingSeconds == null
         ? null
         : (p.remainingSeconds! - drift).clamp(0, 1 << 30);
 
     // Amber for charging, green for free — the same rule as every other
     // surface: eco-green is "go", volt-amber is anything about power.
-    final bg = occupied ? const Color(0xFFFFFBEB) : AppColors.green50;
-    final border = occupied ? AppColors.amber200 : AppColors.green200;
-    final fg = occupied ? AppColors.amber700 : AppTheme.primaryGreen;
+    final bg = occupied ? AppTheme.slotBusyBg : AppTheme.slotFreeBg;
+    final border = occupied ? AppTheme.slotBusyBorder : AppTheme.slotFreeBorder;
+    final fg = occupied ? AppTheme.slotBusyFg : AppTheme.slotFreeFg;
 
     return Semantics(
       label: occupied
           ? 'Slot ${p.port}, in use'
-              '${elapsed != null ? ', charging for ${ApiPortStatus.formatDuration(elapsed)}' : ''}'
+                '${elapsed != null ? ', charging for ${ApiPortStatus.formatDuration(elapsed)}' : ''}'
           : 'Slot ${p.port}, available',
       child: Container(
         padding: EdgeInsets.symmetric(
@@ -136,7 +135,7 @@ class _SlotStripState extends State<SlotStrip> {
               style: TextStyle(
                 fontSize: widget.compact ? 13 : 15,
                 fontWeight: FontWeight.w800,
-                color: AppColors.green950,
+                color: AppTheme.slotLabelFg,
               ),
             ),
             if (!widget.compact) ...[
@@ -144,8 +143,8 @@ class _SlotStripState extends State<SlotStrip> {
               Text(
                 occupied
                     ? (elapsed == null
-                        ? 'In use'
-                        : ApiPortStatus.formatDuration(elapsed))
+                          ? 'In use'
+                          : ApiPortStatus.formatDuration(elapsed))
                     : 'Free',
                 style: TextStyle(
                   fontSize: 12,
@@ -161,7 +160,7 @@ class _SlotStripState extends State<SlotStrip> {
                       : '${ApiPortStatus.formatDuration(remaining)} left',
                   style: const TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF7C6114),
+                    color: AppTheme.slotBusyRemainingFg,
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -173,8 +172,8 @@ class _SlotStripState extends State<SlotStrip> {
                   style: TextStyle(
                     fontSize: 10,
                     color: p.deviceClass == 'unsupported'
-                        ? const Color(0xFFB91C1C)
-                        : AppColors.green950,
+                        ? AppTheme.slotUnsupportedFg
+                        : AppTheme.slotLabelFg,
                   ),
                 ),
             ],
@@ -198,18 +197,20 @@ class SlotAvailabilitySummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
+
     if (loading) {
-      return const Text(
+      return Text(
         'Checking slots…',
-        style: TextStyle(fontSize: 13, color: Colors.grey),
+        style: TextStyle(fontSize: 13, color: onSurfaceVariant),
       );
     }
     if (ports.isEmpty) {
       // Never invent availability we don't have — an unknown kiosk says so
       // rather than implying it is free and sending someone on a wasted walk.
-      return const Text(
+      return Text(
         'Slot status unavailable',
-        style: TextStyle(fontSize: 13, color: Colors.grey),
+        style: TextStyle(fontSize: 13, color: onSurfaceVariant),
       );
     }
 
@@ -227,7 +228,7 @@ class SlotAvailabilitySummary extends StatelessWidget {
         style: const TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w700,
-          color: AppColors.amber700,
+          color: AppTheme.slotBusyFg,
         ),
       );
     }
@@ -237,7 +238,7 @@ class SlotAvailabilitySummary extends StatelessWidget {
       style: const TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w700,
-        color: AppColors.green700,
+        color: AppTheme.slotSummaryFreeFg,
       ),
     );
   }

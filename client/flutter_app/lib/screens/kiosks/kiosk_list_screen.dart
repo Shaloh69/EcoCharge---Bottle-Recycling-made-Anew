@@ -63,21 +63,23 @@ class _KioskListScreenState extends State<KioskListScreen> {
     // unreachable kiosk must not blank the availability of every other.
     setState(() => _portsLoading.addAll(kiosks.map((k) => k.id)));
 
-    await Future.wait(kiosks.map((k) async {
-      try {
-        final p = await ApiService.getKioskPorts(k.id);
-        if (!mounted) return;
-        setState(() {
-          _ports[k.id] = p;
-          _receivedAtMs = DateTime.now().millisecondsSinceEpoch;
-        });
-      } catch (_) {
-        // Leave this kiosk's entry absent — SlotAvailabilitySummary renders
-        // "Slot status unavailable" rather than implying it is free.
-      } finally {
-        if (mounted) setState(() => _portsLoading.remove(k.id));
-      }
-    }));
+    await Future.wait(
+      kiosks.map((k) async {
+        try {
+          final p = await ApiService.getKioskPorts(k.id);
+          if (!mounted) return;
+          setState(() {
+            _ports[k.id] = p;
+            _receivedAtMs = DateTime.now().millisecondsSinceEpoch;
+          });
+        } catch (_) {
+          // Leave this kiosk's entry absent — SlotAvailabilitySummary renders
+          // "Slot status unavailable" rather than implying it is free.
+        } finally {
+          if (mounted) setState(() => _portsLoading.remove(k.id));
+        }
+      }),
+    );
   }
 
   Future<void> _navigateTo(ApiKiosk k) async {
@@ -85,7 +87,9 @@ class _KioskListScreenState extends State<KioskListScreen> {
     // a maps search for it. Honest and useful — and a real control instead of
     // the empty closure that used to sit here.
     final query = Uri.encodeComponent('${k.name}, ${k.location}');
-    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
+    final uri = Uri.parse(
+      'https://www.google.com/maps/search/?api=1&query=$query',
+    );
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (mounted) {
@@ -95,12 +99,12 @@ class _KioskListScreenState extends State<KioskListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FAFB),
       appBar: AppBar(
         title: const Text('Nearby Kiosks'),
-        backgroundColor: AppTheme.primaryGreen,
-        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
@@ -120,7 +124,9 @@ class _KioskListScreenState extends State<KioskListScreen> {
                         Center(
                           child: Text(
                             _error ?? 'No kiosks found',
-                            style: const TextStyle(color: Colors.grey),
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],
@@ -129,109 +135,125 @@ class _KioskListScreenState extends State<KioskListScreen> {
                       padding: const EdgeInsets.all(16),
                       itemCount: _kiosks.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (_, i) => _kioskCard(_kiosks[i]),
+                      itemBuilder: (_, i) => _kioskCard(context, _kiosks[i]),
                     ),
             ),
     );
   }
 
-  Widget _kioskCard(ApiKiosk k) {
-    final statusColor = k.status == 'online'
-        ? AppTheme.lightGreen
-        : k.status == 'error'
-            ? AppTheme.danger
-            : Colors.grey;
+  Widget _kioskCard(BuildContext context, ApiKiosk k) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    // Same three-way mapping `home_screen.dart`'s `_KioskTile` already uses,
+    // so a kiosk's status pill reads identically on Home and in this list.
+    final (Color statusBg, Color statusFg) = switch (k.status) {
+      'online' => (
+        colorScheme.primaryContainer,
+        colorScheme.onPrimaryContainer,
+      ),
+      'error' => (colorScheme.errorContainer, colorScheme.onErrorContainer),
+      _ => (colorScheme.surfaceContainerHighest, colorScheme.onSurfaceVariant),
+    };
     final ports = _ports[k.id] ?? const <ApiPortStatus>[];
     final offline = k.status == 'offline';
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withAlpha(13), blurRadius: 8)],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  k.name,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: statusColor.withAlpha(26),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                        color: statusColor, shape: BoxShape.circle),
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(k.name, style: textTheme.titleMedium)),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    k.status,
-                    style: TextStyle(
-                      color: statusColor,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                  decoration: BoxDecoration(
+                    color: statusBg,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: statusFg,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        k.status,
+                        style: TextStyle(
+                          color: statusFg,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Icon(
+                  Icons.location_on_outlined,
+                  size: 14,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    k.location,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                ]),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(children: [
-            const Icon(Icons.location_on_outlined, size: 14, color: Colors.grey),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                k.location,
-                style: const TextStyle(color: Colors.grey, fontSize: 13),
-              ),
+                ),
+              ],
             ),
-          ]),
 
-          if (!offline) ...[
-            const SizedBox(height: 12),
-            SlotAvailabilitySummary(
-              ports: ports,
-              loading: _portsLoading.contains(k.id),
-            ),
-            if (ports.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              SlotStrip(ports: ports, receivedAtMs: _receivedAtMs),
-            ],
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _navigateTo(k),
-                icon: const Icon(Icons.directions_rounded, size: 18),
-                label: const Text('Navigate'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+            if (!offline) ...[
+              const SizedBox(height: 12),
+              SlotAvailabilitySummary(
+                ports: ports,
+                loading: _portsLoading.contains(k.id),
+              ),
+              if (ports.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                SlotStrip(ports: ports, receivedAtMs: _receivedAtMs),
+              ],
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => _navigateTo(k),
+                  icon: const Icon(Icons.directions_rounded, size: 18),
+                  label: const Text('Navigate'),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
                 ),
               ),
-            ),
-          ] else ...[
-            const SizedBox(height: 10),
-            const Text(
-              'This kiosk is offline — slot status is unavailable.',
-              style: TextStyle(fontSize: 13, color: Colors.grey),
-            ),
+            ] else ...[
+              const SizedBox(height: 10),
+              Text(
+                'This kiosk is offline — slot status is unavailable.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

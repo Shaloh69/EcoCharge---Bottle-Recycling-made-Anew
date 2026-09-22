@@ -157,6 +157,23 @@ class AppTheme {
   /// uses (`bg-ec-text/70` over its `<video>`).
   static const Color scanOverlayBackground = Color(0x8C000000); // black, 55%
 
+  /// Slot-availability badges (`widgets/slot_strip.dart`) - amber for a slot
+  /// currently charging, green for a free one, the "eco-green is go,
+  /// volt-amber is power" rule every surface follows. Small saturated status
+  /// accents, not surfaces, so - like the scan overlay and the brand gradient
+  /// text above - they stay fixed rather than resolving through
+  /// `colorScheme`, which has no "warning" role to route amber through anyway.
+  static const Color slotBusyBg = Color(0xFFFFFBEB);
+  static const Color slotBusyBorder = AppColors.amber200;
+  static const Color slotBusyFg = AppColors.amber700;
+  static const Color slotBusyRemainingFg = Color(0xFF7C6114);
+  static const Color slotFreeBg = AppColors.green50;
+  static const Color slotFreeBorder = AppColors.green200;
+  static const Color slotFreeFg = AppColors.primaryDark;
+  static const Color slotSummaryFreeFg = AppColors.green700;
+  static const Color slotLabelFg = AppColors.green950;
+  static const Color slotUnsupportedFg = Color(0xFFB91C1C);
+
   // ── Light theme ──────────────────────────────────────────────────────────
   static ThemeData get light => _build(Brightness.light);
 

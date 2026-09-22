@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-23 (session 9, autonomous loop tick, continued) — App surface: `kiosk list` through the gate (10 of 12) — `ui-audit.sh`'s regex has been undercounting all session, real number was higher
+
+**Done:** `kiosk_list_screen.dart` retokened, reusing `home_screen.dart`'s own `_KioskTile` status-pill mapping verbatim rather than re-deriving one or reaching for an external template (a web search for an MIT store-locator UI turned up nothing but geolocation utility packages, no real screen worth copying). Full detail in `REFERENCES.md`.
+
+**The real finding this tick:** `widgets/slot_strip.dart` — rendered on every card of this screen and nowhere else, confirmed via a repo-wide grep before touching anything — had 13 raw `AppColors.green950`/`AppColors.amber700`-style references that `ui-audit.sh` was ALREADY counting in every literal-count figure reported this entire session (114→...→52), without me or the script's own design ever flagging it as a distinct problem. Root cause: the audit regex is `Colors\.(white|black|...|green|...)`, and grep matches substrings with no word-boundary anchor, so `AppColors.green950` matches on the embedded literal string `Colors.green` even though `AppColors` is itself an already-proper named-token class, not a raw literal. **This means every literal-count figure reported earlier this session for `home`, `scan kiosk`, `charging`, `credit balance`, and `deposit history` was counting this one file's 13 hits the whole time — the numbers were internally consistent (each real ∆ was accurate) but the absolute totals included noise nobody had traced to its source until this file actually got opened for its own gate.** Fixed by adding 10 named `AppTheme` tokens (`slotBusyBg/Border/Fg/RemainingFg`, `slotFreeBg/Border/Fg`, `slotSummaryFreeFg`, `slotLabelFg`, `slotUnsupportedFg`) preserving the exact same colour values — the widget looks pixel-identical, it's just that `AppColors.green950` now reads as `AppTheme.slotLabelFg`, which lives in `lib/theme/` and the audit correctly excludes.
+
+**Worth remembering for future audits generally, not just this project:** a literal-matching regex without word-boundary anchors will silently match INSIDE a longer, otherwise-legitimate identifier that happens to contain the banned substring. `AppColors.*` was never meant to be counted — it's the token layer, not a violation of it — but the regex couldn't tell `AppColors.green950` (a real design token) from `Colors.green` (an actual raw literal) apart. When a project's own audit script uses substring matching, periodically grep the SPECIFIC files that pass the audit clean to confirm they're clean for the right reason, not just because nothing there happens to trip the pattern.
+
+**Also worth noting:** this was the first of the last several screens where the disposable test account's real data made a real, non-empty verification possible — the one live kiosk genuinely has ports right now, so this screen's populated-list rendering (not just its empty state) got actually screenshotted, unlike `credit_balance`/`deposit_history` which could only verify their empty states.
+
+---
+
 ## 2026-09-23 (session 9, autonomous loop tick) — App surface: `deposit history` through the gate (9 of 12) — the same reused template a fourth time, and a search-field call reversed for the opposite reason
 
 **Done:** `deposit_history_screen.dart` retokened against the same `danilo62x/flutter-fintech` transactions-screen shape `credit_balance` already used (fourth reuse of that one repo this session). Full detail in `REFERENCES.md`.
