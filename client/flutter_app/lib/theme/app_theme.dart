@@ -151,6 +151,12 @@ class AppTheme {
   static const Color onBrandGradientMuted = Colors.white70;
   static const Color onBrandGradientFaint = Colors.white60;
 
+  /// The status pill on `scan_kiosk_screen`'s camera view - a live video feed
+  /// has unpredictable brightness, so its backing and text stay fixed
+  /// regardless of theme, the same reasoning the kiosk's own scanner badge
+  /// uses (`bg-ec-text/70` over its `<video>`).
+  static const Color scanOverlayBackground = Color(0x8C000000); // black, 55%
+
   // ── Light theme ──────────────────────────────────────────────────────────
   static ThemeData get light => _build(Brightness.light);
 

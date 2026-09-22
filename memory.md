@@ -6,6 +6,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-23 (session 9, autonomous loop tick, continued) — App surface: `scan kiosk` through the gate (6 of 12) — reused the kiosk's own scanner pattern instead of sourcing a new external template
+
+**Done:** `scan_kiosk_screen.dart` retokened against `kiosk_web`'s own `/session/deposit` scanner-window pattern (corner-bracket finder frame, rounded viewport, an in-view "Camera live" status pill gated on real frames flowing, not just on mount) rather than pulling in a brand-new external Flutter template. Deck checked first as usual and confirmed to have nothing — its only QR pages show the kiosk DISPLAYING a code, the reverse of a phone scanning one, and a static deck can't mock a camera feed regardless. Full detail in `REFERENCES.md`.
+
+**Worth remembering:** reusing the project's OWN already-built, already-vetted sibling surface (the kiosk's camera scan view, itself already traced back to `yudielcurbelo/react-qr-scanner`, MIT) is a legitimate answer to "the deck has nothing and this needs a reference" — arguably stronger than fetching a new external template, since it keeps the whole product visually and technically consistent with itself, and the provenance chain is still fully documented (kiosk_web page → original MIT template → this screen). Don't default to a fresh web search every time the deck comes up empty; check whether a sibling surface in this same repo already solved the same UI problem first.
+
+**Coordinate lesson from the `home` tick held up:** used `adb shell uiautomator dump` for every subsequent tap target this tick (Scan Kiosk button, the Android camera-permission dialog's "While using the app" button) instead of eyeballing screenshot positions again, and it was correct on the first try every time — cheap insurance once you remember to reach for it before tapping blind.
+
+---
+
 ## 2026-09-23 (session 9, autonomous loop tick) — App surface: `home` screen through the gate (5 of 12), a real dark-mode gap found and fixed, and an `adb input tap` coordinate lesson worth keeping
 
 **Done:** `home_screen.dart` retokened and reshaped against `danilo62x/flutter-fintech`'s wallet screen (MIT) after the deck was checked first and confirmed to have nothing for a dashboard page (p.13/33 "Select your Preference" is a mode-picker, not a dashboard — a different concept, correctly not forced into service here). Full detail in `REFERENCES.md`'s new `home` row and the checklist sub-bullet. Two things worth remembering past the per-page details:

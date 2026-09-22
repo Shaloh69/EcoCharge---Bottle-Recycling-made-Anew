@@ -59,50 +59,204 @@ class _ScanKioskScreenState extends State<ScanKioskScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('✓ Linked to kiosk!'), backgroundColor: AppTheme.primaryGreen),
+          SnackBar(
+            content: const Text('✓ Linked to kiosk!'),
+            backgroundColor: Theme.of(context).colorScheme.primary,
+          ),
         );
-        Future.delayed(const Duration(seconds: 1), () { if (mounted) context.go('/home'); });
+        Future.delayed(const Duration(seconds: 1), () {
+          if (mounted) context.go('/home');
+        });
       }
     } catch (e) {
-      setState(() { _scanned = false; _error = 'Failed to link: ${e.toString().replaceFirst("Exception: ", "")}'; });
+      setState(() {
+        _scanned = false;
+        _error =
+            'Failed to link: ${e.toString().replaceFirst("Exception: ", "")}';
+      });
       _controller.start();
     }
   }
 
   @override
-  void dispose() { _controller.dispose(); super.dispose(); }
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan Kiosk'), backgroundColor: AppTheme.primaryGreen, foregroundColor: Colors.white),
+      appBar: AppBar(title: const Text('Scan Kiosk')),
       body: Column(
         children: [
           Expanded(
-            child: Stack(
-              children: [
-                MobileScanner(controller: _controller, onDetect: _onDetect),
-                Center(
-                  child: Container(
-                    width: 240, height: 240,
-                    decoration: BoxDecoration(border: Border.all(color: _scanned ? Colors.green : Colors.white, width: 3), borderRadius: BorderRadius.circular(16)),
-                  ),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    MobileScanner(controller: _controller, onDetect: _onDetect),
+                    // Corner brackets - the same finder-frame language the
+                    // kiosk's own bottle-scan camera view already uses
+                    // (kiosk_web `session/deposit`, itself built from
+                    // `yudielcurbelo/react-qr-scanner`, MIT), ported to a
+                    // CustomPainter since this is a native camera view, not
+                    // an HTML <video>.
+                    IgnorePointer(
+                      child: CustomPaint(
+                        painter: _ScanFramePainter(scanned: _scanned),
+                      ),
+                    ),
+                    // A live-status pill inside the view, matching the kiosk's
+                    // "Camera live"/"Starting the camera…" badge - lit only
+                    // once the controller actually reports frames running,
+                    // the same reasoning the kiosk one uses (a dead camera is
+                    // the case worth showing, not just "not yet started").
+                    Positioned(
+                      left: 16,
+                      top: 16,
+                      child: AnimatedBuilder(
+                        animation: _controller,
+                        builder: (context, _) {
+                          final live = _controller.value.isRunning;
+                          return _StatusPill(live: live);
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
           Container(
-            color: Colors.white,
-            padding: const EdgeInsets.all(24),
-            child: Column(children: [
-              if (_error != null)
-                Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 13), textAlign: TextAlign.center)),
-              Text(_scanned ? '✓ Linking to kiosk...' : 'Point your camera at the QR code on the kiosk', textAlign: TextAlign.center, style: TextStyle(color: _scanned ? AppTheme.primaryGreen : Colors.grey.shade700, fontSize: 16)),
-              if (!_scanned) ...[const SizedBox(height: 16), OutlinedButton(onPressed: () => context.pop(), child: const Text('Cancel'))],
-            ]),
+            color: colorScheme.surface,
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            child: Column(
+              children: [
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: colorScheme.error, fontSize: 13),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                Text(
+                  _scanned
+                      ? '✓ Linking to kiosk...'
+                      : 'Point your camera at the QR code on the kiosk',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: _scanned
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                    fontWeight: _scanned ? FontWeight.w600 : FontWeight.normal,
+                  ),
+                ),
+                if (!_scanned) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: () => context.pop(),
+                    child: const Text('Cancel'),
+                  ),
+                ],
+              ],
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.live});
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppTheme.scanOverlayBackground,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: live ? AppTheme.lightGreen : AppTheme.inactiveDot,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            live ? 'Camera live' : 'Starting the camera…',
+            style: const TextStyle(
+              color: AppTheme.onBrandGradient,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScanFramePainter extends CustomPainter {
+  const _ScanFramePainter({required this.scanned});
+  final bool scanned;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = scanned ? AppTheme.lightGreen : AppTheme.fixedCardSurface
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    const armLength = 32.0;
+    final margin = size.width * 0.14;
+    final left = margin;
+    final top = size.height / 2 - (size.width - margin * 2) / 2;
+    final right = size.width - margin;
+    final bottom = size.height / 2 + (size.width - margin * 2) / 2;
+
+    final corners = <Path>[
+      Path()
+        ..moveTo(left, top + armLength)
+        ..lineTo(left, top)
+        ..lineTo(left + armLength, top),
+      Path()
+        ..moveTo(right - armLength, top)
+        ..lineTo(right, top)
+        ..lineTo(right, top + armLength),
+      Path()
+        ..moveTo(right, bottom - armLength)
+        ..lineTo(right, bottom)
+        ..lineTo(right - armLength, bottom),
+      Path()
+        ..moveTo(left + armLength, bottom)
+        ..lineTo(left, bottom)
+        ..lineTo(left, bottom - armLength),
+    ];
+
+    for (final path in corners) {
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScanFramePainter oldDelegate) =>
+      oldDelegate.scanned != scanned;
 }
