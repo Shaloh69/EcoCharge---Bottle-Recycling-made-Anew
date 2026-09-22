@@ -113,7 +113,8 @@
 
   .table,
   .table tbody,
-  .table tr {
+  .table tr,
+  .th {
     display: block;
     width: 100%;
   }

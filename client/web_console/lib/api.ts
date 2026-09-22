@@ -232,6 +232,16 @@ export interface Deposit {
   credits_awarded: number;
   timestamp: string;
 }
+/**
+ * Corrected 2026-09-22: the server has always sent `ended_at`, `watt_snapshot`,
+ * `user` and `kiosk` (routes/admin.ts GET /charging maps all four from a real
+ * Prisma include), but this interface only ever declared the first five
+ * fields - the same "the client type never matched what the server actually
+ * sends" bug this project has hit before (KioskSession's user/kiosk join,
+ * the dropped telemetry fields). Every admin page that used this type
+ * rendered "User #4" / "Kiosk #4" instead of a real name it was already
+ * being sent, and had no way to show when a session ended.
+ */
 export interface ChargingSession {
   id: number;
   user_id: number;
@@ -239,8 +249,12 @@ export interface ChargingSession {
   port_number: number;
   credits_used: number;
   duration_seconds: number;
-  status: string;
+  watt_snapshot: number | null;
+  status: "active" | "completed" | "interrupted" | "error";
   started_at: string;
+  ended_at?: string | null;
+  user?: { name: string; email: string } | null;
+  kiosk?: { name: string } | null;
 }
 export interface Transaction {
   id: number;

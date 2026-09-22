@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Skeleton } from "@mantine/core";
 
 import s from "./deposits.module.css";
@@ -7,6 +7,7 @@ import s from "./deposits.module.css";
 import { admin, type Deposit } from "@/lib/api";
 import { shortDateTime } from "@/lib/format";
 import { addToast } from "@/lib/toast";
+import { useRefocusGuard } from "@/lib/useRefocusGuard";
 import { useSort, type SortableColumn } from "@/lib/useSort";
 import { PageBody, PageHeader } from "@/components/admin/PageHeader";
 import { EmptyScene, StatusPill } from "@/components/admin/primitives";
@@ -44,6 +45,9 @@ export default function DepositsPage() {
   const [deposits, setDeposits] = useState<Deposit[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const firstLoadRetryRef = useRef<HTMLButtonElement>(null);
+  const inlineRetryRef = useRef<HTMLButtonElement>(null);
+  const { armIfFocused, landIfStranded } = useRefocusGuard();
 
   const load = (p: number) => {
     setLoading(true);
@@ -70,9 +74,24 @@ export default function DepositsPage() {
 
   useEffect(() => load(1), []);
 
+  // Either retry button unmounts on a SUCCESSFUL retry (the EmptyScene it
+  // sat in, or the inline failure banner) - without this, focus drops to
+  // <body> (design review, 2026-09-22).
+  useEffect(() => {
+    if (!loading) landIfStranded();
+  }, [loading]);
+
   const goToPage = (p: number) => {
     setPage(p);
     load(p);
+  };
+  const retryFirstLoad = () => {
+    armIfFocused(firstLoadRetryRef.current);
+    load(page);
+  };
+  const retryInline = () => {
+    armIfFocused(inlineRetryRef.current);
+    load(page);
   };
 
   // A client-side convenience over the rows THIS page holds - it reorders
@@ -90,13 +109,14 @@ export default function DepositsPage() {
       label: "ID",
       mono: true,
       compact: true,
+      minWidth: 64,
       render: (d) => `#${d.id}`,
     },
     {
       key: "time",
       label: "Time",
       sortable: true,
-      minWidth: 122,
+      minWidth: 140,
       render: (d) => shortDateTime(d.timestamp),
     },
     {
@@ -114,6 +134,7 @@ export default function DepositsPage() {
     {
       key: "condition",
       label: "Condition",
+      minWidth: 130,
       render: (d) => {
         const c = conditionLabel(d.condition);
 
@@ -155,7 +176,11 @@ export default function DepositsPage() {
       <PageBody>
         {failed && deposits === null ? (
           <EmptyScene
-            action={<Button onClick={() => load(page)}>Try again</Button>}
+            action={
+              <Button ref={firstLoadRetryRef} onClick={retryFirstLoad}>
+                Try again
+              </Button>
+            }
             title="We couldn't reach the deposits."
           >
             The server didn&apos;t answer. Try again in a moment.
@@ -183,9 +208,10 @@ export default function DepositsPage() {
                 We couldn&apos;t load that page, so this is the page you had
                 before.{" "}
                 <button
+                  ref={inlineRetryRef}
                   className={s.linkButton}
                   type="button"
-                  onClick={() => load(page)}
+                  onClick={retryInline}
                 >
                   Try again
                 </button>

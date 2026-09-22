@@ -1,0 +1,95 @@
+/*
+  Charging Log: a server-paginated ledger with ONE real server-side filter
+  (status - routes/admin.ts GET /charging honours `?status=`, unlike Deposits/
+  Credits which have none). Reference: satnaing/shadcn-admin's Tasks page
+  (MIT), via the shared RecordTable/Pagination Sessions and Deposits already
+  took it through. Tokens only.
+*/
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.status {
+  width: 220px;
+  min-width: 0;
+}
+
+.count {
+  margin: -4px 0 16px;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.count .n {
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.who {
+  font-weight: 600;
+}
+
+.kioskLink {
+  font-weight: 600;
+  color: var(--ec-primary-text);
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.kioskLink:hover,
+.kioskLink:focus-visible {
+  text-decoration: underline;
+}
+
+.port {
+  color: var(--ec-text-2);
+}
+
+.duration {
+  color: var(--ec-text-2);
+}
+
+.duration[data-live] {
+  font-style: italic;
+  color: var(--ec-text);
+}
+
+.credits {
+  font-weight: 600;
+  color: var(--ec-warn-text);
+}
+
+.failure {
+  margin: 0 0 16px;
+  color: var(--ec-bad-text);
+}
+
+.linkButton {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.linkButton::after {
+  position: absolute;
+  inset: -13px -8px;
+  content: "";
+}
+
+@media (max-width: 600px) {
+  .toolbar {
+    justify-content: stretch;
+  }
+
+  .status {
+    width: 100%;
+  }
+}

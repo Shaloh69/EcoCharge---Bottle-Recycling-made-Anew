@@ -39,7 +39,12 @@ export function PageHeader({
         />
       </svg>
       <div className={s.text}>
-        <h1 className={s.title}>{title}</h1>
+        {/* tabIndex=-1 + a stable id: a landing spot for focus when a button
+            that had it (a "Try again", a filter-clear) unmounts on success -
+            design review, 2026-09-22. Never in the Tab order itself. */}
+        <h1 className={s.title} id="page-title" tabIndex={-1}>
+          {title}
+        </h1>
         {description && <p className={s.description}>{description}</p>}
       </div>
       {actions && (

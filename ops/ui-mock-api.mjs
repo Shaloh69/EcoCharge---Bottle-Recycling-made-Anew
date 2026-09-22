@@ -82,6 +82,35 @@ const DEPOSITS_ALL = Array.from({ length: 34 }, (_, i) => ({
   timestamp: ago(5 + i * 37),
 }));
 const DEPOSITS_PAGE_SIZE = 15;
+
+const CHARGE_USERS = [
+  { name: "Ada Reyes", email: "ada@ecocharge.example" },
+  { name: "Marco Dizon", email: "marco.d@ecocharge.example" },
+  { name: "Liza Santos", email: "liza.santos@ecocharge.example" },
+  null,
+];
+const CHARGE_KIOSKS = [{ name: "Kiosk-001" }, { name: "Kiosk-002" }, null];
+const CHARGE_STATUSES = ["completed", "completed", "active", "interrupted", "error"];
+const CHARGING_ALL = Array.from({ length: 28 }, (_, i) => {
+  const status = CHARGE_STATUSES[i % CHARGE_STATUSES.length];
+  const startedMin = 8 + i * 41;
+
+  return {
+    id: 500 - i,
+    user_id: (i % CHARGE_USERS.length) + 1,
+    kiosk_id: (i % CHARGE_KIOSKS.length) + 1,
+    port_number: (i % 4) + 1,
+    credits_used: [2, 4, 6, 1, 3][i % 5],
+    duration_seconds: status === "active" ? 0 : [600, 1500, 2700, 300, 900][i % 5],
+    watt_snapshot: 214.6,
+    status,
+    started_at: ago(startedMin),
+    ended_at: status === "active" ? null : ago(startedMin - 12),
+    user: CHARGE_USERS[i % CHARGE_USERS.length],
+    kiosk: CHARGE_KIOSKS[i % CHARGE_KIOSKS.length],
+  };
+});
+
 const paginate = (all, page, size) => {
   const p = Math.max(1, Number(page) || 1);
 
@@ -188,6 +217,12 @@ http.createServer(async (req, res) => {
   if (path === "/api/admin/sessions") return send(res, SESSIONS);
   if (path === "/api/admin/deposits") {
     return send(res, paginate(DEPOSITS_ALL, url.searchParams.get("page"), DEPOSITS_PAGE_SIZE));
+  }
+  if (path === "/api/admin/charging") {
+    const statusFilter = url.searchParams.get("status");
+    const set = statusFilter ? CHARGING_ALL.filter((c) => c.status === statusFilter) : CHARGING_ALL;
+
+    return send(res, paginate(set, url.searchParams.get("page"), 15));
   }
   return send(res, { items: [], total: 0, pages: 1, page: 1 });
 }).listen(PORT, "127.0.0.1", () => console.log(`ui-mock-api on http://127.0.0.1:${PORT}`));

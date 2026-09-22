@@ -9,6 +9,7 @@ import s from "./sessions.module.css";
 import { admin, type KioskSession } from "@/lib/api";
 import { shortDateTime } from "@/lib/format";
 import { addToast } from "@/lib/toast";
+import { useRefocusGuard } from "@/lib/useRefocusGuard";
 import { useSort, type SortableColumn } from "@/lib/useSort";
 import { PageBody, PageHeader } from "@/components/admin/PageHeader";
 import { EmptyScene, StatusPill } from "@/components/admin/primitives";
@@ -52,6 +53,8 @@ export default function SessionsPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(1);
   const searchRef = useRef<HTMLInputElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const { armIfFocused, landIfStranded } = useRefocusGuard();
 
   const load = () => {
     setLoading(true);
@@ -69,6 +72,16 @@ export default function SessionsPage() {
   useEffect(() => {
     load();
   }, []);
+
+  // A successful "Try again" unmounts the EmptyScene the button sat in,
+  // which would otherwise drop focus to <body> (design review, 2026-09-22).
+  useEffect(() => {
+    if (!loading) landIfStranded();
+  }, [loading]);
+  const retry = () => {
+    armIfFocused(retryRef.current);
+    load();
+  };
 
   const { sorted, sortKey, sortDir, toggleSort } = useSort(
     sessions ?? [],
@@ -109,16 +122,19 @@ export default function SessionsPage() {
       label: "ID",
       mono: true,
       compact: true,
+      minWidth: 64,
       render: (sess) => `#${sess.id}`,
     },
     {
       key: "user",
       label: "User",
+      minWidth: 112,
       render: (sess) => sess.user?.name ?? `User #${sess.user_id}`,
     },
     {
       key: "kiosk",
       label: "Kiosk",
+      minWidth: 104,
       render: (sess) => (
         <Link
           className={s.kioskLink}
@@ -132,7 +148,7 @@ export default function SessionsPage() {
       key: "started",
       label: "Started",
       sortable: true,
-      minWidth: 122,
+      minWidth: 140,
       render: (sess) => shortDateTime(sess.started_at),
     },
     {
@@ -140,7 +156,7 @@ export default function SessionsPage() {
       label: "Ended",
       sortable: true,
       compact: true,
-      minWidth: 122,
+      minWidth: 140,
       render: (sess) => shortDateTime(sess.ended_at),
     },
     {
@@ -156,6 +172,7 @@ export default function SessionsPage() {
     {
       key: "status",
       label: "Status",
+      minWidth: 120,
       render: (sess) => (
         <StatusPill tone={sess.ended_at ? "muted" : "ok"}>
           {sess.ended_at ? "Completed" : "Active"}
@@ -176,7 +193,11 @@ export default function SessionsPage() {
       <PageBody>
         {failed && sessions === null ? (
           <EmptyScene
-            action={<Button onClick={load}>Try again</Button>}
+            action={
+              <Button ref={retryRef} onClick={retry}>
+                Try again
+              </Button>
+            }
             title="We couldn't reach the sessions."
           >
             The server didn&apos;t answer. Try again in a moment.
