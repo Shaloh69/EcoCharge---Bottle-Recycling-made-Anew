@@ -1,0 +1,65 @@
+/*
+  Users: a retoken pass (brief 16 §12 Q7 — an improvement, not a full
+  revamp). Swapped the old DataTable/StatusBadge (transitional colour
+  aliases: "bloomViolet" was really infoBlue under a misleading name) for
+  the same RecordTable/StatusPill/EmptyScene the four gated ledger pages use,
+  so this page and `/dashboard/ml-review` are the last two callers of the
+  old components - once ml-review moves too, DataTable.tsx and
+  StatusBadge.tsx have zero callers left. Tokens only.
+
+  PII (name, email): never commit a screenshot of this page with real data.
+*/
+
+.toolbar {
+  margin-bottom: 8px;
+}
+
+.toolbar > * {
+  max-width: 360px;
+}
+
+.count {
+  margin: -4px 0 16px;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.count .n {
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.name {
+  font-weight: 600;
+}
+
+.balance {
+  font-weight: 700;
+  color: var(--ec-primary-text);
+}
+
+.muted {
+  color: var(--ec-text-2);
+}
+
+.failure {
+  margin: 0 0 16px;
+  color: var(--ec-bad-text);
+}
+
+.linkButton {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.linkButton::after {
+  position: absolute;
+  inset: -13px -8px;
+  content: "";
+}

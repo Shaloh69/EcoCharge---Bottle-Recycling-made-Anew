@@ -1,82 +1,231 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Badge, Skeleton, Stack, Text, Title } from "@mantine/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, Skeleton, TextInput } from "@mantine/core";
+import { Search } from "lucide-react";
 
-import { addToast } from "@/lib/toast";
+import s from "./users.module.css";
+
 import { admin, type User } from "@/lib/api";
-import { DataTable, type DataTableColumn } from "@/components/admin/DataTable";
+import { addToast } from "@/lib/toast";
+import { useRefocusGuard } from "@/lib/useRefocusGuard";
+import { useSort, type SortableColumn } from "@/lib/useSort";
+import { PageBody, PageHeader } from "@/components/admin/PageHeader";
+import { EmptyScene, StatusPill } from "@/components/admin/primitives";
+import { Pagination } from "@/components/admin/table/Pagination";
+import {
+  RecordTable,
+  type RecordColumn,
+} from "@/components/admin/table/RecordTable";
 
-const columns: DataTableColumn<User>[] = [
-  { key: "id", label: "ID", mono: true, render: (u) => `#${u.id}` },
-  {
-    key: "name",
-    label: "Name",
-    render: (u) => (
-      <Text fw={600} size="sm">
-        {u.name}
-      </Text>
-    ),
-  },
-  { key: "email", label: "Email", render: (u) => u.email },
-  { key: "phone", label: "Phone", render: (u) => u.phone ?? "—" },
-  {
-    key: "balance",
-    label: "Balance",
-    mono: true,
-    render: (u) => (
-      <Text c="bloomViolet" fw={700} size="xs">
-        {u.credit_balance} min
-      </Text>
-    ),
-  },
-  {
-    key: "admin",
-    label: "Admin",
-    render: (u) =>
-      u.is_admin ? (
-        <Badge color="bloomViolet" radius="sm" size="sm" variant="light">
-          Admin
-        </Badge>
-      ) : (
-        <Text c="dimmed">—</Text>
-      ),
-  },
-  {
-    key: "joined",
-    label: "Joined",
-    render: (u) => new Date(u.created_at).toLocaleDateString(),
-  },
+const PAGE_SIZE = 15;
+
+function formatJoined(iso: string) {
+  const d = new Date(iso);
+
+  if (Number.isNaN(d.getTime())) return "unknown";
+
+  return d.toLocaleDateString("en", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+const columns: SortableColumn<User>[] = [
+  { key: "balance", sortValue: (u) => u.credit_balance },
+  { key: "joined", sortValue: (u) => new Date(u.created_at).getTime() },
 ];
 
 export default function UsersPage() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [users, setUsers] = useState<User[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [text, setText] = useState("");
+  const [page, setPage] = useState(1);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const { armIfFocused, landIfStranded } = useRefocusGuard();
 
-  useEffect(() => {
+  const load = () => {
+    setFailed(false);
     admin
       .users()
       .then(setUsers)
-      .catch(() => addToast({ title: "Failed to load users", color: "danger" }))
-      .finally(() => setLoading(false));
+      .catch(() => {
+        setFailed(true);
+        addToast({ title: "Failed to load users", color: "danger" });
+      });
+  };
+
+  useEffect(() => {
+    load();
   }, []);
 
-  return (
-    <Stack gap="lg" p={{ base: "md", md: "xl" }}>
-      <div>
-        <Title order={2}>Users</Title>
-        <Text c="dimmed" size="sm">
-          Registered user accounts
-        </Text>
-      </div>
+  useEffect(() => {
+    if (users !== null || failed) landIfStranded();
+  }, [users, failed]);
 
-      <Skeleton radius="md" visible={loading}>
-        <DataTable
-          columns={columns}
-          data={users}
-          emptyMessage="No users found"
-          getRowKey={(u) => u.id}
-        />
-      </Skeleton>
-    </Stack>
+  const retry = () => {
+    armIfFocused(retryRef.current);
+    load();
+  };
+
+  const { sorted, sortKey, sortDir, toggleSort } = useSort(
+    users ?? [],
+    columns,
+    { key: "joined", dir: "desc" },
+  );
+
+  const filtered = useMemo(() => {
+    const q = text.trim().toLowerCase();
+
+    if (!q) return sorted;
+
+    return sorted.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
+    );
+  }, [sorted, text]);
+
+  useEffect(() => setPage(1), [text]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const clear = () => {
+    setText("");
+    requestAnimationFrame(() => searchRef.current?.focus());
+  };
+
+  const tableColumns: RecordColumn<User>[] = [
+    {
+      key: "id",
+      label: "ID",
+      mono: true,
+      compact: true,
+      minWidth: 80,
+      render: (u) => `#${u.id}`,
+    },
+    {
+      key: "name",
+      label: "Name",
+      minWidth: 140,
+      render: (u) => <span className={s.name}>{u.name}</span>,
+    },
+    {
+      key: "email",
+      label: "Email",
+      minWidth: 200,
+      render: (u) => u.email,
+    },
+    {
+      key: "phone",
+      label: "Phone",
+      compact: true,
+      minWidth: 140,
+      render: (u) => (
+        <span className={u.phone ? undefined : s.muted}>{u.phone ?? "—"}</span>
+      ),
+    },
+    {
+      key: "balance",
+      label: "Balance",
+      mono: true,
+      sortable: true,
+      minWidth: 100,
+      render: (u) => <span className={s.balance}>{u.credit_balance} min</span>,
+    },
+    {
+      key: "admin",
+      label: "Admin",
+      minWidth: 90,
+      render: (u) =>
+        u.is_admin ? (
+          <StatusPill tone="ok">Admin</StatusPill>
+        ) : (
+          <span className={s.muted}>—</span>
+        ),
+    },
+    {
+      key: "joined",
+      label: "Joined",
+      sortable: true,
+      minWidth: 130,
+      render: (u) => formatJoined(u.created_at),
+    },
+  ];
+
+  const total = users?.length ?? 0;
+  const isFiltered = text.trim() !== "";
+
+  return (
+    <>
+      <PageHeader description="Registered user accounts." title="Users" />
+      <PageBody>
+        {failed && users === null ? (
+          <EmptyScene
+            action={
+              <Button ref={retryRef} onClick={retry}>
+                Try again
+              </Button>
+            }
+            title="We couldn't reach the users."
+          >
+            The server didn&apos;t answer. Try again in a moment.
+          </EmptyScene>
+        ) : users === null ? (
+          <Skeleton height={360} radius="lg" />
+        ) : total === 0 ? (
+          <EmptyScene title="No users yet.">
+            An account shows up here the moment someone registers.
+          </EmptyScene>
+        ) : (
+          <>
+            <div className={s.toolbar}>
+              <TextInput
+                ref={searchRef}
+                aria-label="Filter users"
+                leftSection={<Search size={16} strokeWidth={1.75} />}
+                placeholder="Filter by name or email"
+                size="md"
+                styles={{ input: { height: 46, fontSize: 15 } }}
+                value={text}
+                onChange={(e) => setText(e.currentTarget.value)}
+              />
+            </div>
+
+            {isFiltered && (
+              <p aria-live="polite" className={s.count}>
+                Showing {filtered.length} of {total} users
+              </p>
+            )}
+
+            {filtered.length === 0 ? (
+              <EmptyScene
+                action={
+                  <Button variant="default" onClick={clear}>
+                    Clear the filter
+                  </Button>
+                }
+                title="No user matches that."
+              >
+                Try a different name or email, or look at every user.
+              </EmptyScene>
+            ) : (
+              <>
+                <RecordTable
+                  columns={tableColumns}
+                  data={visible}
+                  getRowKey={(u) => u.id}
+                  sortDir={sortDir}
+                  sortKey={sortKey}
+                  onSort={toggleSort}
+                />
+                <Pagination page={page} pages={pages} onChange={setPage} />
+              </>
+            )}
+          </>
+        )}
+      </PageBody>
+    </>
   );
 }
