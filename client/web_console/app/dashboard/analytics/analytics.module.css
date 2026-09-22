@@ -1,0 +1,61 @@
+/*
+  Analytics: a retoken pass (brief 16 §12 Q7 - an improvement, not a full
+  revamp; dataviz skill loaded before this page was touched, per the brief's
+  own table). Every colour below routes through the shared --ec-* tokens -
+  the old page hard-coded eight hex literals (the empty-chart placeholder's
+  border/icon/text, and the three totals' neutral/good/bad values), all now
+  gone. Chart marks keep the existing Mantine palette tokens
+  (--mantine-color-ecoGreen-6 etc.) already in use - those aren't raw
+  literals and a single-series bar/line doesn't need the dataviz skill's
+  categorical-order rule, only its "route color through tokens" rule.
+*/
+
+.cardLabel {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ec-text-2);
+}
+
+.muted {
+  font-size: 12px;
+  color: var(--ec-muted);
+}
+
+.totalLabel {
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ec-muted);
+}
+
+.totalValue {
+  margin-top: 6px;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ec-text);
+}
+
+.totalValue[data-tone="ok"] {
+  color: var(--ec-primary-text);
+}
+
+.totalValue[data-tone="bad"] {
+  color: var(--ec-bad-text);
+}
+
+.emptyChart {
+  display: flex;
+  height: 240px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px dashed var(--ec-border);
+  border-radius: 4px;
+}
+
+.emptyChartIcon {
+  color: var(--ec-muted);
+}
