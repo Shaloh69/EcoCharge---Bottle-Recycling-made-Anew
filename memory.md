@@ -6,7 +6,17 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
-## 2026-09-22 (latest, session 6) — UI redo: admin page 5, `/dashboard/alerts`; the stretched-link trick was hiding text from a mouse
+## 2026-09-22 (later still, session 6 end) — Admin scope narrowed: 4 of the 9 remaining pages stay fully gated, the rest are an improvement; a credit-adjustment feature that doesn't exist yet is moving to Credits
+
+**The user narrowed scope for the 9 admin pages after `/dashboard/alerts`** (brief 16 §12 Q7): only `/dashboard/sessions`, `/dashboard/deposits`, `/dashboard/charging`, `/dashboard/credits` still go through the full §5 gate (reference template, Playwright compare, design review), in that order. `/dashboard/users`, `/dashboard/analytics`, `/dashboard/ml-review`, `/dashboard/settings` and `/` get a lighter pass — match the shell's already-built tokens and components, no new template hunt, no full gate. This replaces the earlier framing (all 9 remaining pages fully gated the same way).
+
+**`/dashboard/credits` also gains a new feature, not just a redo:** the user asked to move "credit adjustment" onto it. **Checked and confirmed: no such feature exists anywhere in the codebase** — no server route, no `lib/api.ts` function, nothing on `/dashboard/users` it could be moved from. It has to be built, and the server half of it (writing `credit_balance` and a `Transaction`) is backend work outside a UI-only session — flagged for the user to decide, not silently built.
+
+**Prep work done for the four (so the next session doesn't re-derive it), recorded on the RESUME note:** the reference template needs no new hunt — `satnaing/shadcn-admin`'s Tasks page (MIT) is already captured at `docs/design-screenshots/revamp/admin/_reference/shadcn-admin/tasks-{dark,light}-1440.png` and is genre-matched (a filterable/sortable/paginated data table) to all four "list of records" pages. Real API shapes read from `lib/api.ts` and cross-checked against the server routes: `sessions()` is a bare unpaginated array (so it can filter honestly client-side, the full set is already loaded); `deposits`/`transactions` are paginated with no server-side filter param (so no filter control on those two, to avoid a page-scoped filter misreporting a total count — the same rule the alerts page already follows); `charging` DOES take a real server-side `status` param, so its filter should be wired to that, not client-only. None of the four take a page-size param, so no "rows per page" control. The old `DataTable`/`StatusBadge` components these four still use are ALSO used by `/dashboard/users` and `/dashboard/ml-review` (not in the full-revamp four) — don't delete them; build new shared table/pagination components instead.
+
+**Playwright MCP disconnected partway through this session** (`CONNECT_TIMEOUT`); confirmed still down when the user asked to `/clear`. Nothing was built against it being down — the four full-revamp pages need it for their gate, so confirm it's reconnected before starting `/dashboard/sessions`.
+
+## 2026-09-22 (session 6) — UI redo: admin page 5, `/dashboard/alerts`; the stretched-link trick was hiding text from a mouse
 
 **Done:** `/dashboard/alerts` (5 of 14 admin pages; evidence and the full finding list on its checklist item). Reference: Uptime Kuma's dashboard (MIT), the same populated demo instance as page 4's kiosk-detail (SQLite, a throwaway admin, four HTTP monitors, two pointed at dead local ports for real "Down" events).
 

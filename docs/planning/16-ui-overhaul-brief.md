@@ -604,3 +604,31 @@ reading normally but the screen did not revert back to main."*
 - **Q5 — Admin may switch component library: yes**, if the best template for a
   page is not Mantine-based. Record the switch and its reason in
   `docs/design-reference/REFERENCES.md`.
+- **Q7 — Admin scope for the remaining 9 pages: split, answered 2026-09-22.**
+  §7's table lists 14 admin pages all going through the same §5 gate; the user
+  narrowed that after `/login`, the shell, `/dashboard`, `/dashboard/kiosks`
+  and `/dashboard/kiosks/[id]` were done (4 of 14, all fully gated — keep
+  them as they are). Of the 9 that remain:
+  - **Full revamp, through the §5 gate, one at a time, in this order:**
+    `/dashboard/sessions`, `/dashboard/deposits`, `/dashboard/charging`,
+    `/dashboard/credits`. Reference: `satnaing/shadcn-admin`'s **Tasks**
+    page — already captured 2026-09-22, `docs/design-screenshots/revamp/admin/_reference/shadcn-admin/tasks-{dark,light}-1440.png`
+    — a filterable, sortable, paginated data table, genre-matched to these
+    four "list of records" pages; no new template hunt needed for them.
+  - **`/dashboard/credits` also gains a feature, not just a redo:** the
+    user asked to move "credit adjustment" onto this page. **No such
+    feature exists anywhere yet** — checked 2026-09-22: no server route, no
+    client function, nothing on `/dashboard/users` to move FROM. It is new
+    work. The front end (a form: user, amount, reason) can be built in a
+    UI-only session; a real server endpoint to adjust `credit_balance` and
+    write the resulting `Transaction` cannot, under this project's
+    UI-only-session rule — **flag it to the user rather than inventing an
+    endpoint**, and wire the form once one exists.
+  - **The other 5** (`/dashboard/users`, `/dashboard/analytics`,
+    `/dashboard/ml-review`, `/dashboard/settings`, `/`) are **NOT a full
+    revamp: an improvement.** Update them to match the shell's already-
+    established tokens and components (`PageHeader`, `StatusPill`,
+    `EmptyScene`, the mascot, tokens instead of the old `DataTable`/
+    `StatusBadge` colour props) — no new reference-template search, no
+    Playwright side-by-side requirement, no full §5 gate. `ops/ui-audit.sh`
+    (0 literals) still applies to any file touched.
