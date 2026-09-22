@@ -20,7 +20,7 @@ class AppColors {
   AppColors._();
 
   // ── Green scale ──────────────────────────────────────────────────────────
-  static const Color green50  = Color(0xFFF0FDF4);
+  static const Color green50 = Color(0xFFF0FDF4);
   static const Color green100 = Color(0xFFDCFCE7);
   static const Color green200 = Color(0xFFBBF7D0);
   static const Color green300 = Color(0xFF86EFAC);
@@ -95,31 +95,13 @@ class AppColors {
   static const Color bark600 = Color(0xFF78350F);
 
   // ── Semantic aliases ─────────────────────────────────────────────────────
-  static const Color primary   = forest500;   // #4CAF50
-  static const Color primaryDark = green600;  // #16A34A
-  static const Color secondary = teal500;     // #14B8A6
-  static const Color success   = lime400;     // #A3E635
-  static const Color warning   = amber500;    // #F59E0B
-  static const Color danger    = coral400;    // #F87171
-  static const Color dangerDark = coral600;   // #DC2626
-
-  // ── Fixed-surface text ───────────────────────────────────────────────────
-  // For screens that deliberately ignore system light/dark (the splash's
-  // brand-green background is constant either way, same exception the kiosk
-  // start page gets) - text/icon colour on top of a fixed-colour surface, so
-  // it must not vary with ColorScheme.onPrimary.
-  static const Color onFixedSurface = Colors.white;
-  static const Color onFixedSurfaceMuted = Color(0xE6FFFFFF); // white, 90%
-  static const Color onFixedSurfaceFaint = Color(0x33FFFFFF); // white, 20% - badge/dot fills
-  static const Color onFixedSurfaceFainter = Color(0x61FFFFFF); // white, 38% - inactive dots
-
-  /// A card that floats on the fixed-green auth screens and is always white,
-  /// regardless of system theme - the same "white card on the brand blob"
-  /// motif the admin login already uses. Its own contents are wrapped in
-  /// `AppTheme.light` so form-field colours don't pick up a dark scheme
-  /// against a background that never goes dark.
-  static const Color fixedCardSurface = Colors.white;
-  static const Color fixedCardShadow = Color(0x26000000); // black, 15%
+  static const Color primary = forest500; // #4CAF50
+  static const Color primaryDark = green600; // #16A34A
+  static const Color secondary = teal500; // #14B8A6
+  static const Color success = lime400; // #A3E635
+  static const Color warning = amber500; // #F59E0B
+  static const Color danger = coral400; // #F87171
+  static const Color dangerDark = coral600; // #DC2626
 }
 
 // ============================================================================
@@ -137,7 +119,28 @@ class AppTheme {
   static const Color primaryGreen = AppColors.primaryDark; // #16A34A
   static const Color midGreen = AppColors.green500; // #22C55E
   static const Color lightGreen = AppColors.green400; // #4ADE80
-  static const Color danger = AppColors.coral600; // #DC2626 - readable as text/badge on white
+  static const Color danger =
+      AppColors.coral600; // #DC2626 - readable as text/badge on white
+
+  /// The measured brand green (brief §2.1, `#096834`, 6.90:1 white-on-it) -
+  /// the SAME primary the kiosk and admin console use. `AppColors.primary`/
+  /// `AppTheme.primaryGreen` (the pre-existing "Nature/Forest" palette) were
+  /// never reconciled with it, so screens built against the app's own deck
+  /// reference (`EcoCharge.pdf`, e.g. splash/onboarding/login/register) use
+  /// this one directly rather than a close-but-different green.
+  static const Color brandPrimary = Color(0xFF096834);
+  static const Color brandPrimarySoft = Color(
+    0x1A096834,
+  ); // brandPrimary, 10% - icon badge fills
+  static const Color inactiveDot = Color(0xFFD9E4DD);
+  static const Color fieldBorder = Color(0xFFE0E0E0);
+  static const Color fieldHint = Color(0xFFB0B0B0);
+  static const Color fieldShadow = Color(0x0F000000); // black, 6%
+
+  /// A card or field that floats on a deck-derived white body and is always
+  /// white, regardless of system theme - screens using it are wrapped in
+  /// `AppTheme.light` so nothing else there picks up a dark scheme either.
+  static const Color fixedCardSurface = Colors.white;
 
   // ── Light theme ──────────────────────────────────────────────────────────
   static ThemeData get light => _build(Brightness.light);
@@ -237,13 +240,12 @@ class AppTheme {
       ),
 
       // ── Scaffold ──────────────────────────────────────────────────────
-      scaffoldBackgroundColor:
-          isDark ? AppColors.forest950 : AppColors.green50,
+      scaffoldBackgroundColor: isDark ? AppColors.forest950 : AppColors.green50,
 
       // ── Cards ─────────────────────────────────────────────────────────
       cardTheme: CardThemeData(
         color: isDark
-            ? const Color(0x14FFFFFF)   // rgba(255,255,255,0.08)
+            ? const Color(0x14FFFFFF) // rgba(255,255,255,0.08)
             : Colors.white.withAlpha(204),
         shadowColor: isDark ? Colors.black54 : Colors.black12,
         elevation: isDark ? 0 : 2,
@@ -251,8 +253,8 @@ class AppTheme {
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
             color: isDark
-                ? const Color(0x21FFFFFF)   // rgba(255,255,255,0.13)
-                : const Color(0x1A166534),  // rgba(22,101,52,0.10)
+                ? const Color(0x21FFFFFF) // rgba(255,255,255,0.13)
+                : const Color(0x1A166534), // rgba(22,101,52,0.10)
             width: 1,
           ),
         ),
@@ -273,9 +275,7 @@ class AppTheme {
             letterSpacing: 0.1,
           ),
           elevation: 0,
-        ).copyWith(
-          overlayColor: WidgetStateProperty.all(Colors.white12),
-        ),
+        ).copyWith(overlayColor: WidgetStateProperty.all(Colors.white12)),
       ),
 
       // ── Filled button ─────────────────────────────────────────────────
@@ -294,8 +294,7 @@ class AppTheme {
       // ── Outlined button ───────────────────────────────────────────────
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor:
-              isDark ? AppColors.green300 : AppColors.primaryDark,
+          foregroundColor: isDark ? AppColors.green300 : AppColors.primaryDark,
           side: BorderSide(
             color: isDark ? AppColors.green400 : AppColors.primaryDark,
             width: 1.5,
@@ -311,8 +310,7 @@ class AppTheme {
       // ── Text button ───────────────────────────────────────────────────
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor:
-              isDark ? AppColors.green300 : AppColors.primaryDark,
+          foregroundColor: isDark ? AppColors.green300 : AppColors.primaryDark,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -324,22 +322,18 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: isDark
-            ? const Color(0x17FFFFFF)   // rgba(255,255,255,0.09)
+            ? const Color(0x17FFFFFF) // rgba(255,255,255,0.09)
             : Colors.white,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(
-            color: isDark
-                ? const Color(0x21FFFFFF)
-                : const Color(0xFFE5E7EB),
+            color: isDark ? const Color(0x21FFFFFF) : const Color(0xFFE5E7EB),
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(
-            color: isDark
-                ? const Color(0x21FFFFFF)
-                : const Color(0xFFE5E7EB),
+            color: isDark ? const Color(0x21FFFFFF) : const Color(0xFFE5E7EB),
           ),
         ),
         focusedBorder: OutlineInputBorder(
@@ -362,22 +356,19 @@ class AppTheme {
           fontWeight: FontWeight.w500,
         ),
         hintStyle: TextStyle(
-          color: isDark
-              ? AppColors.sage500.withAlpha(180)
-              : AppColors.sage500,
+          color: isDark ? AppColors.sage500.withAlpha(180) : AppColors.sage500,
         ),
-        prefixIconColor:
-            isDark ? AppColors.green400 : AppColors.primaryDark,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        prefixIconColor: isDark ? AppColors.green400 : AppColors.primaryDark,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
       ),
 
       // ── Bottom navigation bar ─────────────────────────────────────────
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        selectedItemColor:
-            isDark ? AppColors.green400 : AppColors.primaryDark,
-        unselectedItemColor:
-            isDark ? AppColors.sage500 : Colors.grey.shade500,
+        selectedItemColor: isDark ? AppColors.green400 : AppColors.primaryDark,
+        unselectedItemColor: isDark ? AppColors.sage500 : Colors.grey.shade500,
         backgroundColor: isDark ? AppColors.forest900 : Colors.white,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
@@ -390,9 +381,7 @@ class AppTheme {
 
       // ── Chip ─────────────────────────────────────────────────────────
       chipTheme: ChipThemeData(
-        backgroundColor: isDark
-            ? const Color(0x21FFFFFF)
-            : AppColors.green100,
+        backgroundColor: isDark ? const Color(0x21FFFFFF) : AppColors.green100,
         selectedColor: isDark ? AppColors.green800 : AppColors.green200,
         labelStyle: TextStyle(
           color: isDark ? AppColors.green200 : AppColors.forest800,
@@ -402,17 +391,13 @@ class AppTheme {
           color: isDark ? AppColors.green700 : AppColors.green300,
           width: 1,
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       ),
 
       // ── Divider ───────────────────────────────────────────────────────
       dividerTheme: DividerThemeData(
-        color: isDark
-            ? const Color(0x21FFFFFF)
-            : const Color(0x1A166534),
+        color: isDark ? const Color(0x21FFFFFF) : const Color(0x1A166534),
         thickness: 1,
         space: 1,
       ),
@@ -421,15 +406,12 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         iconColor: isDark ? AppColors.green400 : AppColors.primaryDark,
         textColor: isDark ? AppColors.green50 : AppColors.forest900,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
 
       // ── SnackBar ──────────────────────────────────────────────────────
       snackBarTheme: SnackBarThemeData(
-        backgroundColor:
-            isDark ? AppColors.forest800 : AppColors.forest900,
+        backgroundColor: isDark ? AppColors.forest800 : AppColors.forest900,
         contentTextStyle: const TextStyle(
           color: AppColors.green100,
           fontSize: 14,
@@ -437,18 +419,14 @@ class AppTheme {
         ),
         actionTextColor: AppColors.green300,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         elevation: 6,
       ),
 
       // ── Progress indicator ────────────────────────────────────────────
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: isDark ? AppColors.green400 : AppColors.primaryDark,
-        linearTrackColor: isDark
-            ? const Color(0x21FFFFFF)
-            : AppColors.green100,
+        linearTrackColor: isDark ? const Color(0x21FFFFFF) : AppColors.green100,
         circularTrackColor: isDark
             ? const Color(0x21FFFFFF)
             : AppColors.green100,
@@ -466,19 +444,14 @@ class AppTheme {
           if (states.contains(WidgetState.selected)) {
             return isDark ? AppColors.green500 : AppColors.primaryDark;
           }
-          return isDark
-              ? const Color(0x33FFFFFF)
-              : Colors.grey.shade300;
+          return isDark ? const Color(0x33FFFFFF) : Colors.grey.shade300;
         }),
       ),
 
       // ── Dialog ────────────────────────────────────────────────────────
       dialogTheme: DialogThemeData(
-        backgroundColor:
-            isDark ? AppColors.forest800 : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        backgroundColor: isDark ? AppColors.forest800 : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         titleTextStyle: TextStyle(
           color: isDark ? AppColors.green100 : AppColors.forest900,
           fontSize: 18,
@@ -495,25 +468,17 @@ class AppTheme {
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppColors.primaryDark,
         foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         elevation: 4,
       ),
 
       // ── TabBar ────────────────────────────────────────────────────────
       tabBarTheme: TabBarThemeData(
-        labelColor:
-            isDark ? AppColors.green300 : AppColors.primaryDark,
-        unselectedLabelColor:
-            isDark ? AppColors.sage500 : Colors.grey.shade500,
-        indicatorColor:
-            isDark ? AppColors.green400 : AppColors.primaryDark,
+        labelColor: isDark ? AppColors.green300 : AppColors.primaryDark,
+        unselectedLabelColor: isDark ? AppColors.sage500 : Colors.grey.shade500,
+        indicatorColor: isDark ? AppColors.green400 : AppColors.primaryDark,
         indicatorSize: TabBarIndicatorSize.label,
-        labelStyle: const TextStyle(
-          fontWeight: FontWeight.w700,
-          fontSize: 13,
-        ),
+        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
         unselectedLabelStyle: const TextStyle(fontSize: 13),
         dividerColor: Colors.transparent,
       ),
@@ -612,9 +577,7 @@ class AppTheme {
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color ?? (isDark ? AppColors.green50 : AppColors.forest900),
-    ).copyWith(
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+    ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
   }
 }
 
@@ -624,8 +587,7 @@ class AppTheme {
 class AppToast {
   AppToast._();
 
-  static void success(BuildContext context, String message,
-      {String? title}) {
+  static void success(BuildContext context, String message, {String? title}) {
     _show(
       context,
       title: title ?? 'Success',

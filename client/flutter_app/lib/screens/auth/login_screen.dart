@@ -4,6 +4,8 @@ import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/services/api_service.dart';
 import 'package:ecocharge/widgets/eco_logo.dart';
 import 'package:ecocharge/widgets/fade_in.dart';
+import 'package:ecocharge/widgets/wave_header.dart';
+import 'auth_field.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -31,7 +33,10 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await ApiService.login(_emailController.text.trim(), _passwordController.text);
+      await ApiService.login(
+        _emailController.text.trim(),
+        _passwordController.text,
+      );
       if (mounted) context.go('/home');
     } catch (e) {
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
@@ -48,147 +53,134 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.primaryGreen,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 32),
-              FadeIn(
-                duration: const Duration(milliseconds: 500),
-                direction: FadeInDirection.topToBottom,
-                child: const EcoLogo(height: 28),
-              ),
-              const SizedBox(height: 32),
-              FadeIn(
-                duration: const Duration(milliseconds: 500),
-                delay: const Duration(milliseconds: 80),
-                direction: FadeInDirection.topToBottom,
+    // Fixed white/green regardless of system theme, like splash - pin
+    // Theme.of(context) lookups to the light scheme so dark mode can't
+    // resolve text meant for a dark surface onto this permanently-white one.
+    return Theme(
+      data: AppTheme.light,
+      child: Scaffold(
+        backgroundColor: AppTheme.fixedCardSurface,
+        body: Column(
+          children: [
+            // The app's own design deck (EcoCharge.pdf p.39, repeated at
+            // p.53/74) has no Back pill on login - it's the entry point, with
+            // nothing before it to return to. Register (below) gets one.
+            FadeIn(
+              duration: const Duration(milliseconds: 450),
+              direction: FadeInDirection.topToBottom,
+              child: const WaveHeader(height: 200),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Welcome back!',
-                      style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                            color: AppColors.onFixedSurface,
-                            fontSize: 32,
-                          ),
+                    FadeIn(
+                      duration: const Duration(milliseconds: 450),
+                      delay: const Duration(milliseconds: 80),
+                      child: const EcoLogo(height: 34),
                     ),
-                    Text(
-                      'Sign in to your account',
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            color: AppColors.onFixedSurfaceMuted,
-                            fontSize: 16,
+                    const SizedBox(height: 40),
+                    FadeIn(
+                      duration: const Duration(milliseconds: 450),
+                      delay: const Duration(milliseconds: 150),
+                      child: Column(
+                        children: [
+                          AuthField(
+                            controller: _emailController,
+                            icon: Icons.person_outline_rounded,
+                            hint: 'Email',
+                            keyboardType: TextInputType.emailAddress,
                           ),
+                          const SizedBox(height: 20),
+                          AuthField(
+                            controller: _passwordController,
+                            icon: Icons.lock_outline_rounded,
+                            hint: 'Password',
+                            obscure: _obscure,
+                            trailing: IconButton(
+                              icon: Icon(
+                                _obscure
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                color: AppTheme.brandPrimary,
+                              ),
+                              onPressed: () =>
+                                  setState(() => _obscure = !_obscure),
+                            ),
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              _error!,
+                              style: const TextStyle(
+                                color: AppTheme.danger,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 28),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 56,
+                            child: ElevatedButton(
+                              onPressed: _loading ? null : _handleLogin,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.brandPrimary,
+                                foregroundColor: AppTheme.fixedCardSurface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: _loading
+                                  ? const SizedBox(
+                                      height: 22,
+                                      width: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppTheme.fixedCardSurface,
+                                      ),
+                                    )
+                                  : const Text(
+                                      'Enter',
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          GestureDetector(
+                            onTap: () => context.go('/register'),
+                            child: RichText(
+                              text: TextSpan(
+                                text: "Don't have an account? ",
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                                children: const [
+                                  TextSpan(
+                                    text: 'Register',
+                                    style: TextStyle(
+                                      color: AppTheme.brandPrimary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 40),
-              FadeIn(
-                duration: const Duration(milliseconds: 500),
-                delay: const Duration(milliseconds: 160),
-                child: Theme(
-                  // The card is always white regardless of system theme (the
-                  // fixed-green screen it floats on ignores system theme too),
-                  // so its form fields must resolve against the LIGHT scheme
-                  // even when the device is in dark mode - otherwise label/
-                  // input colours would come from the ambient dark theme and
-                  // read poorly against a white card.
-                  data: AppTheme.light,
-                  child: Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: AppColors.fixedCardSurface,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: AppColors.fixedCardShadow,
-                          blurRadius: 20,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        TextField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Email',
-                            prefixIcon: Icon(Icons.email_outlined),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        TextField(
-                          controller: _passwordController,
-                          obscureText: _obscure,
-                          decoration: InputDecoration(
-                            labelText: 'Password',
-                            prefixIcon: const Icon(Icons.lock_outlined),
-                            suffixIcon: IconButton(
-                              icon: Icon(_obscure
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined),
-                              onPressed: () => setState(() => _obscure = !_obscure),
-                            ),
-                          ),
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            _error!,
-                            style: const TextStyle(color: AppTheme.danger, fontSize: 13),
-                          ),
-                        ],
-                        const SizedBox(height: 24),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: _loading ? null : _handleLogin,
-                            child: _loading
-                                ? const SizedBox(
-                                    height: 20,
-                                    width: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: AppColors.onFixedSurface,
-                                    ),
-                                  )
-                                : const Text('Sign In'),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        GestureDetector(
-                          onTap: () => context.go('/register'),
-                          child: RichText(
-                            text: TextSpan(
-                              text: "Don't have an account? ",
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              ),
-                              children: const [
-                                TextSpan(
-                                  text: 'Register',
-                                  style: TextStyle(
-                                    color: AppTheme.primaryGreen,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

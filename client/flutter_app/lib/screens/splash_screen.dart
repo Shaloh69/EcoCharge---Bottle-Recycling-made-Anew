@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/widgets/eco_mascot.dart';
+import 'package:ecocharge/widgets/wave_header.dart';
 import 'package:ecocharge/services/api_service.dart';
 import 'package:ecocharge/services/app_version_service.dart';
 
@@ -18,22 +19,24 @@ class _SplashScreenState extends State<SplashScreen>
     duration: const Duration(milliseconds: 900),
   );
 
-  // Mascot entrance: grow past 1.0, settle back with an elastic overshoot -
-  // adapted from the reference's logo-intro technique (a TweenSequence
-  // grow/settle rather than a flat fade-in), scaled down to a subtler single
-  // overshoot since our splash also carries a title and tagline the
-  // reference's abstract mark-only splash doesn't.
-  // Reference: YashMakan/awesome-splash-animations (MIT),
-  // animations/pinterest/pinterest_animation.dart's `_scale` TweenSequence.
+  // Mascot entrance: grow past 1.0, settle back with a small overshoot -
+  // adapted from YashMakan/awesome-splash-animations' Pinterest re-creation
+  // (MIT), its logo-intro `_scale` TweenSequence, toned down since this
+  // splash also carries title/tagline text the reference's mark-only splash
+  // doesn't.
   late final Animation<double> _mascotScale = TweenSequence<double>([
     TweenSequenceItem(
-      tween: Tween(begin: 0.6, end: 1.08)
-          .chain(CurveTween(curve: Curves.easeOut)),
+      tween: Tween(
+        begin: 0.6,
+        end: 1.08,
+      ).chain(CurveTween(curve: Curves.easeOut)),
       weight: 65,
     ),
     TweenSequenceItem(
-      tween: Tween(begin: 1.08, end: 1.0)
-          .chain(CurveTween(curve: Curves.easeOut)),
+      tween: Tween(
+        begin: 1.08,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeOut)),
       weight: 35,
     ),
   ]).animate(_controller);
@@ -48,15 +51,13 @@ class _SplashScreenState extends State<SplashScreen>
     curve: const Interval(0.35, 0.8, curve: Curves.easeOut),
   );
 
-  late final Animation<Offset> _textSlide = Tween(
-    begin: const Offset(0, 0.15),
-    end: Offset.zero,
-  ).animate(
-    CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.35, 0.8, curve: Curves.easeOut),
-    ),
-  );
+  late final Animation<Offset> _textSlide =
+      Tween(begin: const Offset(0, 0.15), end: Offset.zero).animate(
+        CurvedAnimation(
+          parent: _controller,
+          curve: const Interval(0.35, 0.8, curve: Curves.easeOut),
+        ),
+      );
 
   @override
   void initState() {
@@ -99,50 +100,69 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.primaryGreen,
-      body: SafeArea(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+    // This screen's white body and brand-green wave are fixed regardless of
+    // system theme (the same deliberate choice the kiosk's own brand-locked
+    // pages make), so Theme.of(context) lookups are pinned to the light
+    // scheme rather than following the device - otherwise dark mode would
+    // resolve body text to a colour meant for a dark surface, illegible on
+    // this permanently-white one.
+    return Theme(
+      data: AppTheme.light,
+      child: Scaffold(
+        backgroundColor: AppTheme.fixedCardSurface,
+        body: Column(
           children: [
-            const Spacer(),
-            FadeTransition(
-              opacity: _mascotOpacity,
-              child: ScaleTransition(
-                scale: _mascotScale,
-                child: const EcoMascot(size: 140),
-              ),
-            ),
-            const SizedBox(height: 24),
-            FadeTransition(
-              opacity: _textOpacity,
-              child: SlideTransition(
-                position: _textSlide,
+            const WaveHeader(height: 210),
+            Expanded(
+              child: Center(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      'EcoCharge',
-                      style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                            color: AppColors.onFixedSurface,
-                            fontSize: 36,
-                          ),
+                    FadeTransition(
+                      opacity: _mascotOpacity,
+                      child: ScaleTransition(
+                        scale: _mascotScale,
+                        child: const EcoMascot(size: 140),
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Recycle bottles. Earn charging credits.',
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            color: AppColors.onFixedSurfaceMuted,
-                            fontSize: 16,
-                          ),
+                    const SizedBox(height: 24),
+                    FadeTransition(
+                      opacity: _textOpacity,
+                      child: SlideTransition(
+                        position: _textSlide,
+                        child: Column(
+                          children: [
+                            Text(
+                              'EcoCharge',
+                              style: Theme.of(context).textTheme.displayLarge
+                                  ?.copyWith(
+                                    color: AppTheme.brandPrimary,
+                                    fontSize: 34,
+                                  ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Recycle bottles. Earn charging credits.',
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                    fontSize: 15,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 40),
+                    const CircularProgressIndicator(
+                      color: AppTheme.brandPrimary,
+                      strokeWidth: 2,
                     ),
                   ],
                 ),
               ),
-            ),
-            const Spacer(),
-            const CircularProgressIndicator(
-              color: AppColors.onFixedSurface,
-              strokeWidth: 2,
             ),
             const SizedBox(height: 32),
           ],

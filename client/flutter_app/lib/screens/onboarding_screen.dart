@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/widgets/eco_mascot.dart';
+import 'package:ecocharge/widgets/wave_header.dart';
 
 class _Slide {
   const _Slide({required this.title, required this.desc, this.icon});
@@ -57,11 +58,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.primaryGreen,
-      body: SafeArea(
-        child: Column(
+    // Fixed white/green regardless of system theme, matching the rest of
+    // this deck-derived auth flow.
+    return Theme(
+      data: AppTheme.light,
+      child: Scaffold(
+        backgroundColor: AppTheme.fixedCardSurface,
+        body: Column(
           children: [
+            const WaveHeader(height: 170),
             Expanded(
               child: PageView.builder(
                 controller: _controller,
@@ -80,9 +85,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: _page < _slides.length - 1
                           ? TextButton(
                               onPressed: _finish,
-                              child: const Text(
+                              child: Text(
                                 'Skip',
-                                style: TextStyle(color: AppColors.onFixedSurfaceMuted),
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             )
                           : const SizedBox(),
@@ -109,8 +118,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               height: 8,
                               decoration: BoxDecoration(
                                 color: _page == i
-                                    ? AppColors.onFixedSurface
-                                    : AppColors.onFixedSurfaceFainter,
+                                    ? AppTheme.brandPrimary
+                                    : AppTheme.inactiveDot,
                                 borderRadius: BorderRadius.circular(4),
                               ),
                             ),
@@ -130,8 +139,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               )
                             : _finish(),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.onFixedSurface,
-                          foregroundColor: AppTheme.primaryGreen,
+                          backgroundColor: AppTheme.brandPrimary,
+                          foregroundColor: AppTheme.fixedCardSurface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                         child: Text(
                           _page < _slides.length - 1 ? 'Next' : 'Get Started',
@@ -167,10 +179,14 @@ class _SlideViewState extends State<_SlideView>
     duration: const Duration(milliseconds: 500),
   )..forward();
 
-  late final _artScale = Tween(begin: 0.85, end: 1.0).animate(
-    CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+  late final _artScale = Tween(
+    begin: 0.85,
+    end: 1.0,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+  late final _fade = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOut,
   );
-  late final _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
 
   @override
   void dispose() {
@@ -197,13 +213,13 @@ class _SlideViewState extends State<_SlideView>
                       width: 128,
                       height: 128,
                       decoration: const BoxDecoration(
-                        color: AppColors.onFixedSurfaceFaint,
+                        color: AppTheme.brandPrimarySoft,
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         slide.icon,
                         size: 64,
-                        color: AppColors.onFixedSurface,
+                        color: AppTheme.brandPrimary,
                       ),
                     ),
             ),
@@ -211,18 +227,18 @@ class _SlideViewState extends State<_SlideView>
           const SizedBox(height: 32),
           Text(
             slide.title,
-            style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                  color: AppColors.onFixedSurface,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.headlineLarge?.copyWith(color: AppTheme.brandPrimary),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
           Text(
             slide.desc,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: AppColors.onFixedSurfaceMuted,
-                  fontSize: 16,
-                ),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 16,
+            ),
             textAlign: TextAlign.center,
           ),
         ],
