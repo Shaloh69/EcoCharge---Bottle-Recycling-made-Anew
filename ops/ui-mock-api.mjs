@@ -35,6 +35,18 @@ const kiosks = [
 ];
 const lastSeen = { 1: Date.now(), 2: Date.now(), 3: Date.now() - 190 * 60000, 4: null };
 
+// The server's real vocabulary (server/server_main/src/routes/admin.ts GET /alerts): type "offline" |
+// "bin_full", severity "high" | "critical" | "medium", and wording exactly as the server writes it.
+let alertSet = "mixed";
+const offAlert = (id, name, min) => ({ type: "offline", kiosk_id: id, kiosk_name: name, message: `Kiosk "${name}" has been offline for more than 2 minutes`, severity: "high", timestamp: ago(min) });
+const binAlert = (id, name, pct, min, severity) => ({ type: "bin_full", kiosk_id: id, kiosk_name: name, message: `Kiosk "${name}" bin level is at ${pct}%`, severity, timestamp: ago(min) });
+const ALERTS = {
+  mixed: [offAlert(3, "Kiosk-003 (Staging)", 190), offAlert(4, "Kiosk-004", 5000), binAlert(1, "Kiosk-001", 88, 0.1, "medium")],
+  many: [binAlert(2, "Kiosk-002", 97, 0.3, "critical"), offAlert(3, "Kiosk-003 (Staging)", 190), offAlert(4, "Kiosk-004", 5000), binAlert(1, "Kiosk-001", 88, 0.1, "medium"),
+    binAlert(3, "Kiosk-003 (Staging)", 84, 190, "medium"), { type: "overcurrent", kiosk_id: 1, kiosk_name: "Kiosk-001", message: "Port 4 tripped: 16.2 A", severity: "critical", timestamp: ago(3) }],
+  clear: [],
+};
+
 const commands = [
   { id: 12, command_type: "activate_port", payload: { port: 2, duration_seconds: 900 }, status: "ACKED", created_at: ago(3), acked_at: ago(3) },
   { id: 11, command_type: "reject_bottle", payload: {}, status: "FAILED", created_at: ago(40) },
@@ -85,8 +97,15 @@ http.createServer(async (req, res) => {
     seq += 1;
     return send(res, { seq, events: [frame()] });
   }
+  // Which alert scenario the page sees. Switch it by opening GET /__mock/alerts?set=clear|mixed|many|failed
+  // (the reviewer's browser can do that; a script route cannot be shared with it).
+  if (path === "/__mock/alerts") {
+    alertSet = url.searchParams.get("set") ?? "mixed";
+    return send(res, { alertSet });
+  }
   if (path === "/api/admin/alerts") {
-    return send(res, [{ type: "kiosk_offline", kiosk_id: 3, kiosk_name: "Kiosk-003 (Staging)", message: "Kiosk-003 (Staging) has not reported in 3 hours", severity: "high", timestamp: ago(190) }]);
+    if (alertSet === "failed") return send(res, { error: "boom" }, 500);
+    return send(res, ALERTS[alertSet] ?? ALERTS.mixed);
   }
   const cmdList = path.match(/^\/api\/admin\/kiosks\/(\d+)\/commands$/);
   if (cmdList) return send(res, commands);

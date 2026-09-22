@@ -1,0 +1,496 @@
+/*
+  Alerts: what needs a person, worst first. Reference: Uptime Kuma's dashboard
+  (quick stats over an "important events" table: status pill, subject as a link,
+  time, message), which becomes a phone stack of hairline-separated rows. Not
+  taken: its five identical stat tiles (B6: one figure leads), and "Clear All
+  Events" - this console's alerts are worked out from the current state on every
+  request, so there is nothing to clear. Tokens only.
+*/
+
+/* ---------------------------------------------------------- summary --- */
+
+.summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
+  padding: 24px;
+  margin-bottom: 24px;
+  background: var(--ec-blob-a);
+  border: 1px solid transparent;
+  border-radius: 16px;
+}
+
+/* The band leans toward its worst signal, the way a kiosk card does. */
+/* Nothing to list: the band is the whole scene, so it gets the room. */
+.summary[data-clear] {
+  padding-block: 32px;
+}
+
+.summary[data-tone="bad"] {
+  background: color-mix(in srgb, var(--ec-bad) 8%, var(--ec-panel));
+  border-color: color-mix(in srgb, var(--ec-bad) 40%, var(--ec-border));
+}
+
+.summary[data-tone="warn"] {
+  background: color-mix(in srgb, var(--ec-warn) 9%, var(--ec-panel));
+  border-color: color-mix(in srgb, var(--ec-warn) 40%, var(--ec-border));
+}
+
+.lead {
+  min-width: 0;
+}
+
+/* The figure leads (B1): the largest type on the page after its title. */
+.headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 0;
+  color: var(--ec-heading);
+}
+
+.big {
+  font-size: clamp(3rem, 6vw, 4.5rem);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.bigWords {
+  font-family: var(--font-heading);
+  font-size: calc(1.5rem * var(--ec-heading-scale));
+  letter-spacing: 0.01em;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.clear {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: calc(3rem * var(--ec-heading-scale));
+  letter-spacing: 0.01em;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ec-primary-text);
+}
+
+.sentence {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ec-text);
+  text-wrap: pretty;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* "Checked 12 s ago", with a slow pulse while the feed is answering. */
+.checked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ec-text);
+  white-space: nowrap;
+}
+
+.beat {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--ec-primary);
+  border-radius: 50%;
+  animation: beat 2.4s ease-in-out infinite;
+}
+
+.checked[data-failed] {
+  color: var(--ec-warn-text);
+}
+
+.checked[data-failed] .beat {
+  background: var(--ec-warn);
+  animation: none;
+}
+
+@keyframes beat {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ec-primary) 45%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--ec-primary) 0%, transparent);
+  }
+}
+
+/* ---------------------------------------------------------- toolbar --- */
+
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.search,
+.segment {
+  min-width: 0;
+}
+
+.count {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+/* ------------------------------------------------------------- feed --- */
+
+.feed {
+  margin-top: 16px;
+  overflow: hidden;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+}
+
+/* One grid for the header and every row, so the columns line up. */
+.head,
+.row {
+  display: grid;
+  grid-template-areas: "sev kiosk what since go";
+  grid-template-columns: 112px minmax(0, 1fr) minmax(0, 2fr) 172px 20px;
+  gap: 8px 20px;
+  align-items: center;
+  padding: 16px 20px;
+}
+
+.head {
+  padding-block: 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ec-text-2);
+  background: var(--ec-raised);
+}
+
+.head > :nth-child(1) {
+  grid-area: sev;
+}
+
+.head > :nth-child(2) {
+  grid-area: kiosk;
+}
+
+.head > :nth-child(3) {
+  grid-area: what;
+}
+
+.head > :nth-child(4) {
+  grid-area: since;
+}
+
+.row {
+  position: relative;
+  border-top: 1px solid var(--ec-border);
+  transition: background-color 0.12s ease;
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row[data-tone="bad"] {
+  background: color-mix(in srgb, var(--ec-bad) 6%, var(--ec-panel));
+}
+
+.row[data-tone="warn"] {
+  background: color-mix(in srgb, var(--ec-warn) 7%, var(--ec-panel));
+}
+
+.row:hover {
+  background: var(--ec-raised);
+}
+
+.sev {
+  grid-area: sev;
+}
+
+.kiosk {
+  grid-area: kiosk;
+  min-width: 0;
+}
+
+/* .what, .since and .sub (below) sit OUTSIDE the <a>, so the stretched
+   .link::after - an absolutely positioned box with z-index:auto - would
+   otherwise paint above all three regardless of DOM order (any positioned
+   element beats non-positioned siblings) and swallow every click and text
+   selection in the row except the kiosk name (design review found this: a
+   mouse user could not select the location, the reading, or the timestamp).
+   Giving each `position: relative` promotes it into the SAME paint step, so
+   DOM order decides and each one - coming after .link in the markup - wins:
+   text over them stays selectable, and clicking it does nothing rather than
+   navigating. The empty space around the text still stretches to the link. */
+.what {
+  position: relative;
+  grid-area: what;
+  min-width: 0;
+}
+
+.since {
+  position: relative;
+  grid-area: since;
+  min-width: 0;
+}
+
+.go {
+  grid-area: go;
+  color: var(--ec-text-2);
+  transition: transform 0.12s ease;
+}
+
+.row:hover .go {
+  transform: translateX(3px);
+  color: var(--ec-primary-text);
+}
+
+/* The name is the row's one link; its ::after stretches over the whole row, so
+   the row is a big target without nesting a link inside a link. */
+.link {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--font-heading);
+  font-size: calc(1.1875rem * var(--ec-heading-scale));
+  letter-spacing: 0.01em;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ec-heading);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+/* Keyboard focus is drawn around the whole row, not just the name. */
+.link:focus-visible {
+  outline: none;
+}
+
+.link:focus-visible::after {
+  outline: 3px solid var(--ec-primary);
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+
+.sub {
+  position: relative;
+  margin: 2px 0 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--ec-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ec-text);
+}
+
+.title svg {
+  flex: none;
+}
+
+.title[data-tone="bad"] svg {
+  color: var(--ec-bad-text);
+}
+
+.title[data-tone="warn"] svg {
+  color: var(--ec-warn-text);
+}
+
+.detail {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ec-text-2);
+  text-wrap: pretty;
+}
+
+.when {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ec-text);
+}
+
+.at {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ec-text-2);
+}
+
+/* ------------------------------------------------------- rules note --- */
+
+.notes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  padding: 24px 4px 0;
+  margin: 32px 0 0;
+  border-top: 1px solid var(--ec-border);
+}
+
+.notes dt {
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ec-text-2);
+}
+
+.notes dd {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ec-text);
+  text-wrap: pretty;
+}
+
+.notes a {
+  font-weight: 600;
+  color: var(--ec-primary-text);
+  text-underline-offset: 3px;
+}
+
+/* ---------------------------------------------------------- states --- */
+
+.failure {
+  margin: 0 0 16px;
+  color: var(--ec-bad-text);
+}
+
+.linkButton {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/* An inline text button is ~18px tall; this grows the hit area to 44px without moving the text. */
+.linkButton::after {
+  position: absolute;
+  inset: -13px -8px;
+  content: "";
+}
+
+.skeletonRows {
+  display: grid;
+  gap: 1px;
+}
+
+/* --------------------------------------------------------- responsive --- */
+
+/* A tablet: the kiosk and the time share a line, the sentence takes the next. */
+@media (max-width: 900px) {
+  .summary {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 20px;
+  }
+
+  .checked {
+    grid-column: 1 / -1;
+  }
+
+  /* Hidden to the eye only: a screen reader still gets the column headers. */
+  .head {
+    position: absolute;
+    display: block;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  .row {
+    grid-template-areas:
+      "sev kiosk since"
+      "sev what what";
+    grid-template-columns: 100px minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .go {
+    display: none;
+  }
+
+  .notes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .summary {
+    gap: 16px;
+    padding: 16px;
+    align-items: start;
+  }
+
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .segment > * {
+    width: 100%;
+  }
+
+  .row {
+    grid-template-areas:
+      "sev since"
+      "kiosk kiosk"
+      "what what";
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .since {
+    text-align: right;
+  }
+
+  .clear {
+    font-size: calc(2rem * var(--ec-heading-scale));
+  }
+
+  .bigWords {
+    font-size: calc(1.25rem * var(--ec-heading-scale));
+  }
+}

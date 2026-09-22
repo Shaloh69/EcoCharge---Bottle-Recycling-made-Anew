@@ -34,6 +34,12 @@ interface AdminLiveValue {
   live: boolean;
   /** `null` until the first poll returns, so a page can show a skeleton. */
   alerts: AlertRecord[] | null;
+  /** When the alerts were last read successfully (ms), or `null` before the first read. */
+  alertsCheckedAt: number | null;
+  /** The last poll failed. `alerts` is then the last list we had, and is stale. */
+  alertsFailed: boolean;
+  /** Read the alerts now instead of waiting for the next poll. Never rejects. */
+  refreshAlerts: () => Promise<void>;
   subscribe: (handler: Handler) => () => void;
 }
 
@@ -44,6 +50,8 @@ const ALERT_POLL_MS = 30_000;
 export function AdminLiveProvider({ children }: { children: React.ReactNode }) {
   const [live, setLive] = useState(false);
   const [alerts, setAlerts] = useState<AlertRecord[] | null>(null);
+  const [alertsCheckedAt, setAlertsCheckedAt] = useState<number | null>(null);
+  const [alertsFailed, setAlertsFailed] = useState(false);
   const handlers = useRef(new Set<Handler>());
   const everOpened = useRef(false);
 
@@ -70,26 +78,28 @@ export function AdminLiveProvider({ children }: { children: React.ReactNode }) {
     return close;
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const poll = () =>
+  // A failed read must not itself alarm the whole console (the strip and the
+  // sidebar count keep the last list), but the Alerts page has to be able to
+  // say the list is old: that is what `alertsFailed` is for.
+  const refreshAlerts = useCallback(
+    () =>
       admin
         .alerts()
         .then((data) => {
-          if (!cancelled) setAlerts(data);
+          setAlerts(data);
+          setAlertsCheckedAt(Date.now());
+          setAlertsFailed(false);
         })
-        .catch(() => {
-          /* best effort: a failed alert fetch must not itself alarm the UI */
-        });
+        .catch(() => setAlertsFailed(true)),
+    [],
+  );
 
-    void poll();
-    const id = setInterval(poll, ALERT_POLL_MS);
+  useEffect(() => {
+    void refreshAlerts();
+    const id = setInterval(() => void refreshAlerts(), ALERT_POLL_MS);
 
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, []);
+    return () => clearInterval(id);
+  }, [refreshAlerts]);
 
   const subscribe = useCallback((handler: Handler) => {
     handlers.current.add(handler);
@@ -100,8 +110,15 @@ export function AdminLiveProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ live, alerts, subscribe }),
-    [live, alerts, subscribe],
+    () => ({
+      live,
+      alerts,
+      alertsCheckedAt,
+      alertsFailed,
+      refreshAlerts,
+      subscribe,
+    }),
+    [live, alerts, alertsCheckedAt, alertsFailed, refreshAlerts, subscribe],
   );
 
   return (

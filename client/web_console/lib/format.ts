@@ -16,6 +16,21 @@ export function timeAgo(iso: string | null | undefined, now = Date.now()) {
   });
 }
 
+/** How long, as a phrase that follows "for": "3 min", "22 h", "4 days". Never throws on junk. */
+export function spanSince(iso: string | null | undefined, now = Date.now()) {
+  const t = iso ? new Date(iso).getTime() : NaN;
+
+  if (Number.isNaN(t)) return null;
+  const s = Math.max(0, Math.round((now - t) / 1000));
+
+  if (s < 60) return "under a minute";
+  if (s < 3600) return `${Math.round(s / 60)} min`;
+  if (s < 86400) return `${Math.round(s / 3600)} h`;
+  const days = Math.round(s / 86400);
+
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
 export type Tone = "ok" | "warn" | "bad" | "muted";
 
 /**
