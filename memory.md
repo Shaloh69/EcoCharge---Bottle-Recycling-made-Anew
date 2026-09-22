@@ -6,6 +6,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-23 (session 9, continued by user "continue" again) — App surface: `credit balance` through the gate (8 of 12) — same template reused a third time, one search field deliberately left out
+
+**Done:** `credit_balance_screen.dart` retokened against `danilo62x/flutter-fintech`'s transactions screen (MIT), the third reuse of that one repo this session (after `home`'s wallet screen and `charging`'s donut-chart painter). Added a real All/Earned/Used filter and date-grouped sections — both genuinely new, not decorative — but deliberately skipped the reference's search field, since `ApiTransaction` carries nothing free-text worth searching and a fake search box would be the same mistake the admin console's list pages already learned not to make. Full detail in `REFERENCES.md`.
+
+**Pattern holding up:** this is the third screen in a row where checking the deck first turned up nothing, and the answer was to reuse an already-vetted in-house reference (`flutter-fintech` for `home`/`charging`/`credit balance`; the kiosk's own scanner for `scan kiosk`) rather than searching for a new external template every time. One well-chosen MIT source, reused deliberately across siblings, appears to be the right default for this app's remaining screens too — worth trying first before a fresh search.
+
+**Small honest gap, documented rather than worked around:** verified the filter and empty state live, but the test account has zero transactions and there is no path to create one without a real bottle deposit or charging session (the admin "Adjust credits" modal doesn't actually persist — noted in an earlier session). The populated-list rendering (grouped rows, coloured amount signs) is code-reviewed, not screenshotted with real data. Flagged as NOT verified rather than glossed over.
+
+---
+
 ## 2026-09-23 (session 9, continued by user "continue") — App surface: `charging` through the gate (7 of 12) — a countdown ring, a dead toast utility finally wired up, and a documented temp-navigation-hack-and-revert pattern
 
 **Done:** `charging_screen.dart` retokened, with the stock `CircularProgressIndicator` replaced by a custom track-plus-rounded-cap arc ported from `danilo62x/flutter-fintech`'s donut-chart painter (reused a second time this session, after `home`'s wallet screen). Deck checked first as always and confirmed to have nothing — no circular countdown anywhere in 80 pages, only battery-bar gauges and the kiosk's own outlet-grid/receipt screens, a different idiom entirely. Full detail in `REFERENCES.md`.
