@@ -16,6 +16,20 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-22 (session 8, end) — UI redo: admin `/dashboard/analytics` retokened (last of 5); `/` marked done; Phase E's admin console scope CLOSED at 14/14; web_console literal count hits 0
+
+**Done:** `/dashboard/analytics`, the 5th and last lighter-pass page — loaded the `dataviz` skill first, since it's the only admin page that charts anything and the brief's own table requires it there specifically. Routed all eight remaining hard-coded hex literals (the empty-chart placeholder's border/icon/text, the three totals cards' neutral/good/bad values) through the shared `--ec-*` tokens. Added one small, deliberately-contained dataviz-driven improvement (not a full chart redesign): a zero `ReferenceLine` on the Gain/Loss chart, since a signed metric needs its baseline drawn, not implied. Fixed the same "no failure state at all" bug class already found on Settings — the old page just toasted and left data null forever with no retry.
+
+**Also deleted `StatsCard.tsx`/`PulseValue.tsx`** — grepped the whole `client/web_console` tree and found zero callers anywhere, not just on this page. The RESUME note carried an assumption from an earlier session that analytics used them; it didn't hold, and checking rather than trusting the note is what caught it (`tsc --noEmit` confirms both directions: no callers before deletion attempted the delete safely, no breakage after).
+
+**`ui-audit.sh`'s web_console hex/rgb literal count: 20 (session start) → 0.** The admin console's audit target is now fully met.
+
+**Then:** confirmed `/` (site root, `app/page.tsx`) is a bare `redirect("/login")` with no UI — read it directly rather than assuming, marked it done. **This closes Phase E's admin console scope at 14 of 14 pages** (9 full-gate + 5 lighter-pass). The RESUME HERE note in `08-master-checklist.md` now points at the app and website surfaces, neither of which has been started this UI-redo effort.
+
+**Session-wide pattern worth keeping across all 3 lighter-pass bug fixes this session (Settings, ml-review, Analytics):** every one of the three had a REAL functional bug hiding under "just needs retoken" — Settings could silently overwrite real settings with defaults on a missed toast, ml-review silently dropped every deposit past page 1 of a real paginated endpoint, Analytics had no failure/retry path at all. A "lighter pass, not a full revamp" scope still means actually reading what the old code does, not just swapping its colours — none of these three would have surfaced from a colour-literal grep alone.
+
+---
+
 ## 2026-09-22 (session 8, continued further) — UI redo: admin `/dashboard/ml-review` retokened (lighter pass, third of 5); a real pagination bug, not just cosmetic; DataTable/StatusBadge deleted
 
 **Done:** `/dashboard/ml-review`, third of 5. Swapped `DataTable`/`StatusBadge` for `RecordTable`/`Pagination`/`StatusPill`/`EmptyScene` — this was their LAST caller, so both old components are now deleted (`components/admin/DataTable.tsx`, `StatusBadge.tsx`; zero references confirmed with a project-wide `tsc --noEmit` after removal).
