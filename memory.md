@@ -6,6 +6,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-23 (session 9, continued by user "continue") — App surface: `charging` through the gate (7 of 12) — a countdown ring, a dead toast utility finally wired up, and a documented temp-navigation-hack-and-revert pattern
+
+**Done:** `charging_screen.dart` retokened, with the stock `CircularProgressIndicator` replaced by a custom track-plus-rounded-cap arc ported from `danilo62x/flutter-fintech`'s donut-chart painter (reused a second time this session, after `home`'s wallet screen). Deck checked first as always and confirmed to have nothing — no circular countdown anywhere in 80 pages, only battery-bar gauges and the kiosk's own outlet-grid/receipt screens, a different idiom entirely. Full detail in `REFERENCES.md`.
+
+**Real bug fixed in passing:** the two outcome snackbars ("Charging session complete!", "Charging stopped") were hand-rolled `SnackBar`s with `Colors.green`/`Colors.orange` literals, sitting right next to `AppToast` — a themed success/warning/error/info toast utility that already existed in `app_theme.dart` and was already used elsewhere (`kiosk_list_screen.dart`) — just never adopted here. Same shape as the earlier `ChargingSession`/`Transaction` client-type bugs this project keeps finding: a real, already-built thing sitting unused nearby because nobody checked before writing something new.
+
+**Verification technique worth remembering:** this screen can only normally be reached via a real kiosk QR scan and an active charging session, neither available in this dev environment. Rather than skip live verification, temporarily repointed Home's still-inert notification-bell `onPressed` (a genuine no-op placeholder, safe to borrow) at `context.go('/charging')` — the route already defaults sensibly (port 1, 600s) with no params, clearly built with exactly this kind of check in mind. Verified the ring's actual animation by screenshotting twice ~20s apart and confirming the arc visibly shrank, not just a single static frame. **Then reverted the one-line edit and confirmed with `git diff` that the file was byte-identical to the last commit before staging anything** — this is the general pattern for verifying a screen that needs state you can't otherwise reach: borrow a real no-op affordance, never a fake one, and prove the revert instead of trusting memory that you did it.
+
+---
+
 ## 2026-09-23 (session 9, autonomous loop tick, continued) — App surface: `scan kiosk` through the gate (6 of 12) — reused the kiosk's own scanner pattern instead of sourcing a new external template
 
 **Done:** `scan_kiosk_screen.dart` retokened against `kiosk_web`'s own `/session/deposit` scanner-window pattern (corner-bracket finder frame, rounded viewport, an in-view "Camera live" status pill gated on real frames flowing, not just on mount) rather than pulling in a brand-new external Flutter template. Deck checked first as usual and confirmed to have nothing — its only QR pages show the kiosk DISPLAYING a code, the reverse of a phone scanning one, and a static deck can't mock a camera feed regardless. Full detail in `REFERENCES.md`.
