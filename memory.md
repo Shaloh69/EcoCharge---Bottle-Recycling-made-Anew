@@ -6,6 +6,16 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-22 (session 8) — UI redo: admin `/dashboard/settings` retokened (lighter pass, first of the 5 post-scope-split pages); the kiosk PC is back online
+
+**The user confirmed the kiosk PC is back online** (was offline since 2026-09-21 06:10; the checklist's one `[!]` BLOCKED item is now `[x]`, but not independently re-verified in this UI-only session — recorded on the user's word for the debugging/physical-testing phase to confirm with real output).
+
+**Done:** `/dashboard/settings`, the first of the 5 admin pages in the lighter "improvement, not full revamp" pass the user set (brief 16 §12 Q7). `PageHeader`/`PageBody` replace the old ad-hoc header; a real client-type bug found and fixed along the way — the old page kept the form filled with `DEFAULTS` and just a toast on a failed load, so an admin who missed the toast could press Save and overwrite real settings with placeholders. Now `settings` is `null` until a real load succeeds, a failed load shows the same mascot-plus-retry `EmptyScene` the four gated pages use (via `useRefocusGuard`, so the pattern is now on five pages), and the form/Save button don't exist yet to be pressed. Also fixed one off-brand `color="red"` (outside the token system, though not counted by `ui-audit.sh`'s literal check) and added a missing `layout.tsx` (no page in this app had a proper tab title before the four gated pages started the habit). Verified live (mocked): renders correctly in both themes, no horizontal scroll at 390, zero real console errors. **Deliberately not done, per the lighter scope:** no reference template, no design-review agent dispatch, no full viewport/theme screenshot matrix.
+
+**Left open:** 4 more pages in this lighter pass (`users`, `analytics`, `ml-review`, `/`); `users`/`ml-review` are the last callers of the old `DataTable`/`StatusBadge` components, deletable once both are retokened.
+
+---
+
 ## 2026-09-22 (session 7, end) — UI redo: admin page 9, `/dashboard/credits`; the last of the four scope-split pages, and a `minWidth` bug that took a cross-page sweep to actually close
 
 **Done:** `/dashboard/credits` ("Credit Ledger"), the FOURTH AND LAST of the scope-split full-gate admin pages (9 of 14 admin pages now fully gated; the split the user set on 2026-09-22 — brief 16 §12 Q7 — is closed). Reused `RecordTable`/`Pagination`/`useRefocusGuard` unmodified. Same client-type fix as Charging: `Transaction`'s interface was missing `ref_type`/`ref_id`/`user`, all real fields the server has always sent (`routes/admin.ts` GET /transactions) — read the real `ref_type` vocabulary straight from `creditService.ts`'s actual call sites (`"bottle_deposit"`, `"charging_session"`, `"charging_refund"`) rather than guessing.
