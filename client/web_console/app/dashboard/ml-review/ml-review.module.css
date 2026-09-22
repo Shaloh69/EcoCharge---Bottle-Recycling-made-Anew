@@ -1,0 +1,56 @@
+/*
+  ML Review: a server-paginated queue (brief 16 §12 Q7 retoken pass), same
+  shape as Bottle Deposits - taken via the shared RecordTable/Pagination
+  components. Tokens only.
+*/
+
+.count {
+  margin: -4px 0 16px;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.count .n {
+  font-weight: 600;
+  color: var(--ec-text);
+}
+
+.brand {
+  font-weight: 600;
+}
+
+.volume {
+  color: var(--ec-text-2);
+}
+
+.confidence {
+  font-weight: 600;
+  color: var(--ec-warn-text);
+}
+
+.credits {
+  font-weight: 600;
+  color: var(--ec-primary-text);
+}
+
+.failure {
+  margin: 0 0 16px;
+  color: var(--ec-bad-text);
+}
+
+.linkButton {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.linkButton::after {
+  position: absolute;
+  inset: -13px -8px;
+  content: "";
+}

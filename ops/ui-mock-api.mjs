@@ -83,6 +83,22 @@ const DEPOSITS_ALL = Array.from({ length: 34 }, (_, i) => ({
 }));
 const DEPOSITS_PAGE_SIZE = 15;
 
+// Deliberately > one page at the mock's own page size (20), to exercise the
+// real bug found 2026-09-22: the OLD ml-review page called `.items` and
+// dropped every row past page 1 on the floor with no sign anything was
+// missing. Confidence is always < 0.70 - every row here belongs in the queue.
+const ML_REVIEW_ALL = Array.from({ length: 47 }, (_, i) => ({
+  id: 990 - i,
+  session_id: 200 - (i % 22),
+  brand: BRANDS[i % BRANDS.length],
+  volume_ml: [500, 500, 1000, 350, 1500][i % 5],
+  condition: CONDITIONS[i % CONDITIONS.length],
+  confidence: [0.3, 0.55, 0.68, 0.42, 0.61][i % 5],
+  credits_awarded: [1, 1, 2, 1, 2][i % 5],
+  timestamp: ago(2 + i * 19),
+}));
+const ML_REVIEW_PAGE_SIZE = 20;
+
 const CHARGE_USERS = [
   { name: "Ada Reyes", email: "ada@ecocharge.example" },
   { name: "Marco Dizon", email: "marco.d@ecocharge.example" },
@@ -259,5 +275,8 @@ http.createServer(async (req, res) => {
     return send(res, paginate(TRANSACTIONS_ALL, url.searchParams.get("page"), 15));
   }
   if (path === "/api/admin/users") return send(res, USERS_ALL);
+  if (path === "/api/admin/ml-review") {
+    return send(res, paginate(ML_REVIEW_ALL, url.searchParams.get("page"), ML_REVIEW_PAGE_SIZE));
+  }
   return send(res, { items: [], total: 0, pages: 1, page: 1 });
 }).listen(PORT, "127.0.0.1", () => console.log(`ui-mock-api on http://127.0.0.1:${PORT}`));
