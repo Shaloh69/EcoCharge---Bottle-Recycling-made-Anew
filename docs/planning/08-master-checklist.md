@@ -440,8 +440,11 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 > needed later (e.g. for the website surface's own tooling, unrelated to this
 > app).
 >
-> **`splash` AND `onboarding` ARE NOW DONE (2026-09-23) - 2 of 12 app screens.**
-> **NEXT: `login`**, then register, home, scan kiosk, charging,
+> **`splash`, `onboarding` AND `login` ARE NOW DONE (2026-09-23) - 3 of 12 app
+> screens.** `login` was also a real bug fix, not just styling: a stale
+> "Continue as Guest" button that contradicted the settled 2026-09-18
+> no-guest-mode decision was removed.
+> **NEXT: `register`**, then home, scan kiosk, charging,
 > credit balance, deposit history, kiosk list, profile, update-required - one
 > at a time through the full §5 gate: a real reference template, live
 > emulator screenshots (via `adb screencap`, the method this session
@@ -730,8 +733,8 @@ Every actionable item across `docs/planning/00-07`, in the order `00-start-here.
 - [ ] **App — 12 screens through the gate (brief §7).** Order: splash, onboarding, login, register, home, scan kiosk, charging, credit balance, deposit history, kiosk list, profile, update-required.
   - [x] **`splash` — 2026-09-23.** Reference `YashMakan/awesome-splash-animations` (MIT), its Pinterest re-creation — took the mascot-entrance `TweenSequence` scale technique (grow past 1.0, ease back), adapted to a subtler 2-stage version and paired with a staggered title/tagline fade+slide-up; did not take its full-screen content-reveal (this splash navigates away, nothing to reveal). Fixed two raw `Colors.white` literals via new `AppTheme.onFixedSurface`/`onFixedSurfaceMuted` tokens (this screen's brand-green background deliberately ignores system light/dark, the same exception the kiosk start page has). Verified live on the Android emulator via `adb screencap` (the settled end-state — motion itself was code-reviewed, not filmed), `flutter analyze`/`flutter test` clean, literal count 139→136. Full detail + reference row: `docs/design-reference/REFERENCES.md`. Evidence: `docs/design-screenshots/revamp/app/splash/`.
   - [x] **`onboarding` — 2026-09-23.** Reference `Pyozer/introduction_screen` (MIT) — took the bottom-nav shape (a single Row: Skip/dots/Next, replacing the old stacked layout) and the dots' accessibility pattern (a `Semantics` "Page X of Y" label, tappable dots). Mascot on slide 1 (Buer as host), icon badges on slides 2-3 (`Icons.recycling_rounded`, `Icons.bolt_rounded`) rather than repeating her face for a fact rundown. 6 raw `Colors.*` literals removed via 2 new `AppTheme` tokens. Verified live, all 3 slides swiped through on the emulator. `flutter analyze`/`flutter test` clean, literal count 136→130. Full detail: `docs/design-reference/REFERENCES.md`. Evidence: `docs/design-screenshots/revamp/app/onboarding/`.
-  - [ ] `login` — next.
-  - [ ] `register`
+  - [x] **`login` — 2026-09-23, and a real bug fixed, not just styling.** Reference `NearHuscarl/flutter_login` (MIT) — took the staggered fade+slide entrance technique into a new shared `lib/widgets/fade_in.dart`. **Real bug found and fixed:** the old screen had a working "Continue as Guest" button that directly contradicted the hard, dated 2026-09-18 decision that guest mode was removed (guest credits went into a shared pool that could never be moved to a registered account) — removed entirely. Emoji header replaced with the real `EcoLogo`; 8 raw `Colors.*` literals fixed, including wrapping the always-white form card in `Theme(data: AppTheme.light, ...)` so its fields stay correct even in system dark mode. Verified live: logo correct, guest button confirmed gone, forced-light theme resolves all field colours correctly. `flutter analyze`/`flutter test` clean, literal count 130→122. Full detail: `docs/design-reference/REFERENCES.md`. Evidence: `docs/design-screenshots/revamp/app/login/`.
+  - [ ] `register` — next.
   - [ ] `home`
   - [ ] `scan kiosk`
   - [ ] `charging`

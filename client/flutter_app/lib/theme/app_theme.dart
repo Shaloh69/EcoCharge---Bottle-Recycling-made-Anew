@@ -112,6 +112,14 @@ class AppColors {
   static const Color onFixedSurfaceMuted = Color(0xE6FFFFFF); // white, 90%
   static const Color onFixedSurfaceFaint = Color(0x33FFFFFF); // white, 20% - badge/dot fills
   static const Color onFixedSurfaceFainter = Color(0x61FFFFFF); // white, 38% - inactive dots
+
+  /// A card that floats on the fixed-green auth screens and is always white,
+  /// regardless of system theme - the same "white card on the brand blob"
+  /// motif the admin login already uses. Its own contents are wrapped in
+  /// `AppTheme.light` so form-field colours don't pick up a dark scheme
+  /// against a background that never goes dark.
+  static const Color fixedCardSurface = Colors.white;
+  static const Color fixedCardShadow = Color(0x26000000); // black, 15%
 }
 
 // ============================================================================
