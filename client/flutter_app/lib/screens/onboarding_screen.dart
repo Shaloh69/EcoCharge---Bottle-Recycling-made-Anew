@@ -88,9 +88,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               child: Text(
                                 'Skip',
                                 style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                                  // Not Theme.of(context): see login_screen.
+                                  color: AppTheme
+                                      .light
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                             )

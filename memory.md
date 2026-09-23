@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-24 (later) — UI redo session 10, continued: app references re-checked with real template IMAGES; four defects found and shipped fixed in 1.3.1
+
+**What the user asked:** search again, use images of real templates where no live demo exists, and rerun. Full record: `REFERENCES.md` → "App reference rerun".
+
+**The useful move was the images, not more demo hunting.** No Flutter template for these screens runs live anywhere I could find: template.dev.br's "Preview ao vivo" buttons call `window.open("")` (checked by intercepting it), the GitHub Pages guesses 404, and Flutter's own gallery domain was retired in June 2026 (a 2018 build survives on Firebase; its Contact profile was the one useful screen). But `danilo62x`'s ten MIT kits each commit real light+dark phone screenshots. Pairing every screen with one and building 4-panel side-by-sides found **four real defects in half an hour** that 12 careful solo gates had not: raw zod JSON on the login screen, a dead-end refused-camera state, invisible links on the white screens in dark mode, and a teal filter colour. **Putting a reference next to your own screen is what finds these; reading your own screen alone doesn't.**
+
+**The dark-mode bug is a Flutter trap worth remembering:** `return Theme(data: light, child: … Theme.of(context) …)` in ONE build method — `context` is above the new `Theme`, so the lookup gets the outer (dark) theme. The comments on all four screens said the wrapper "pins lookups to light"; it never did for those lines. Use a `Builder`, a child widget, or the theme object directly.
+
+**`flutter build web` works again**: the "failed to delete flutter_web_sdk" error was a stale cache folder; renaming it aside (not deleting) let Flutter re-download. That unblocked the web-only easter-egg check (verified) and gave a capture path when the emulator stopped booting. Playwright quirks: the screenshot waits on fonts Flutter is still loading during the 2 s splash — use CDP `Page.captureScreenshot`; Flutter web text fields only exist as inputs after focus, so click by position; the nav bar isn't exposed as tab roles.
+
+**Privacy slip, caught:** the scan screen in headed Chrome opened the PC's real webcam and my screenshot caught part of someone's face. Deleted before any commit; later captures refuse the camera. Never let a camera screen run in the real browser without a fake device or a refusal.
+
+**Found, not fixed:** API returns 500 + zod stack for validation failures (debugging phase, checklist item added); kiosk list's "slots free" low-contrast in dark.
+
+---
+
 ## 2026-09-24 — UI redo session 10: the App-surface correction closed, app 1.3.0 released, and a host power loss recovered on the way
 
 **The correction, both halves** (full record: `REFERENCES.md` → "App-surface correction"):

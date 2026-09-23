@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/services/friendly_error.dart';
 import 'package:ecocharge/widgets/eco_logo.dart';
 import 'package:ecocharge/widgets/fade_in.dart';
 import 'package:ecocharge/widgets/wave_header.dart';
@@ -32,22 +33,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _handleRegister() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    // Mirrors the API's registerSchema (name, email, password >= 8).
+    final problem = name.isEmpty
+        ? 'Enter your name.'
+        : !email.contains('@')
+        ? 'Enter a valid email address.'
+        : password.length < 8
+        ? 'Use a password of at least 8 characters.'
+        : null;
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       await ApiService.register(
-        _nameController.text.trim(),
-        _emailController.text.trim(),
+        name,
+        email,
         _phoneController.text.trim().isEmpty
             ? null
             : _phoneController.text.trim(),
-        _passwordController.text,
+        password,
       );
       if (mounted) context.go('/home');
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(
+        () => _error = friendlyError(
+          e,
+          fallback: "We couldn't create your account. Please try again.",
+        ),
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -174,9 +196,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               text: TextSpan(
                                 text: 'Already have an account? ',
                                 style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                                  // Not Theme.of(context): see login_screen.
+                                  color: AppTheme
+                                      .light
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                                 children: const [
                                   TextSpan(

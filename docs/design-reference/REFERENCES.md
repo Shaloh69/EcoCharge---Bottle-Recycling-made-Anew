@@ -78,7 +78,10 @@ none of the app's four external references has a working live demo:**
 
 None of the four had a live demo, so no Playwright side-by-side against a running
 reference was possible for any of the four external repos — that limitation is
-now demonstrated, not assumed. Where each screen's row above already carries a
+now demonstrated, not assumed. **Superseded later the same day** by "App
+reference rerun, with published template images" below: the user asked for a
+wider search that uses real template images where no live demo exists, and
+that produced a real side-by-side for all 13 screens. Where each screen's row above already carries a
 static-screenshot comparison (the repo's own `screenshots/*.png` alongside our
 `ours-emulator-*.png`), that stands as the honest equivalent: a real image
 comparison, correctly labelled as static-vs-live rather than live-vs-live.
@@ -163,6 +166,98 @@ changelog entry written, `APK_VERSION` 1.3.0, website rebuilt and deployed
 the built file's). `LATEST_APP_VERSION` raised to 1.3.0 on the host (nudge
 only); `MIN_APP_VERSION` left at 1.1.0 — the hard-block decision stays with a
 deploy session, as before.
+
+### App reference rerun, with published template images (2026-09-24, later)
+
+The user's instruction: *"try again to check for the app owns References online.
+Search for Images for real Templates to check. Also rerun to make sure now."*
+
+**Live demos, searched wider.**
+- **Flutter Gallery** (Google, BSD-3): its own domain was retired in June 2026, but the
+  2018 preview build still runs at `flutter-web-demo.firebaseapp.com`. Checked in Playwright at
+  412×915. It has no finance study (no Rally), and its Shrine skips the login screen. Its
+  **Contact profile** study (big header with the name over it, then grouped icon rows with
+  dividers) matches our Profile. Shots: `app/_reference/flutter-gallery/`.
+- **template.dev.br**: intercepted `window.open` while clicking every Flutter card's "Preview
+  ao vivo". Flutter Auth Kit calls `window.open("")` with an empty URL; all nine others open
+  nothing. `/demo/flutter-fintech/` returns 200, but it is the site's catch-all page, not an
+  app (`_reference/flutter-fintech/catalog-demo-url-is-a-catch-all-page.png`). **No Flutter
+  kit on the catalog has a live preview.**
+- GitHub Pages builds of `flutter_login`, `introduction_screen`, `awesome-splash-animations`
+  and `flutter-fintech`: all 404; `flutter.github.io/samples/web/*`: 404.
+
+**Template images: the source used.** `danilo62x` publishes ten Flutter kits, all
+**MIT**, all updated 2026-07-08, none on the EngiRent list. Each commits 16–18 real
+1170×2532 phone screenshots (screens 1–8 light, 9–16 the same in dark). Five kits were
+downloaded to `app/_reference/flutter-<kit>/repo-screenshots/`, and each of our screens
+was paired with the closest real screen:
+
+| Our screen | Template image (light / dark) | What it matches | Differences, kept on purpose |
+|---|---|---|---|
+| splash | `flutter-auth` onboarding `auth.png` / `-9` (the kit has no splash) | centred emblem, title, one line | ours is the deck's wave, not the kit's icon tile |
+| onboarding | `flutter-auth` `auth.png` / `-9` | emblem, headline, body, dots | the kit has a full-width CTA and a returning-user link; our Skip goes to sign-in |
+| login | `flutter-auth` `auth-2` / `-10` | label-free fields with icons, one primary action, a register link | no social sign-in or "remember me" (no backend for either) |
+| register | `flutter-auth` `auth-3` / `-11` | the same field stack plus a sign-in link | no strength meter or terms checkbox |
+| home | `flutter-fintech` wallet `fintech.png` / `-9` | greeting row, gradient hero balance, two-up stat cards, sectioned lists | one action instead of four quick actions |
+| scan kiosk | `flutter-fintech` receive `fintech-5` / `-13` | a framed code area with one line of instruction | the kit shows a code; ours reads one |
+| charging | `flutter-fitness` exercise player `fitness-3` / `-11` | a large ring around a big countdown | no set chips or media controls |
+| credit balance | `flutter-fintech` transactions `fintech-2` / `-10` | the three-way segmented filter, day groups, signed amounts | adds our balance card; no search (nothing free-text) |
+| deposit history | `flutter-dashboard` orders `dashboard-3` / `-12` | a list with a status filter and status pills | no search box, no FAB |
+| kiosk list | `flutter-travel` hotels `travel-3` / `-11` | location cards with a pin line and an action | no price slider or photos |
+| profile | `flutter-fintech` profile `fintech-8` / `-16` | identity header, then a grouped menu with chevrons | our header is the deck's wave |
+| update-required | `flutter-auth` success `auth-7` / `-15` | emblem, title, body, one action | mascot instead of an icon tile |
+| settings | `flutter-dashboard` settings `dashboard-9` / `-18` | sectioned list rows with leading icons | only the Appearance section exists |
+
+Side-by-sides (template light, ours light, template dark, ours dark):
+`docs/design-screenshots/revamp/app/<screen>/side-by-side.png`, built by
+`app/_reference/make_side_by_side.py`.
+
+**The rerun: ours captured fresh.** The Android emulator no longer boots here, so the app ran
+as a **Flutter web build**. `flutter build web` had been failing since 2026-09-11 on
+"failed to delete … flutter_web_sdk". Renaming that stale cache folder aside
+(`flutter_web_sdk.stale_20260924`, not deleted) let Flutter download a fresh one, and the
+build works now. It was served on `localhost:3000` (already in the API's CORS list) and
+driven by Playwright at 412×915, logged in as the disposable test account against the live API.
+All 13 screens were captured in light and dark as `ours-1.3.1-<theme>.png`.
+- Splash holds for only 2 s after Flutter boots, and Playwright's screenshot waits for fonts
+  that are still loading then. It was caught with Chrome's own CDP capture during the boot.
+- Charging and update-required were reached by setting the route in the address bar (web only),
+  so update-required shows its parameterless state ("Installed unknown").
+- **The easter egg, verified for the first time on the app:** `?mascot=male` puts the suit
+  mascot on onboarding (`onboarding/web-easter-egg-forced-male.png`).
+- **Privacy:** the first scan capture turned on this PC's real webcam and recorded part of a
+  person's face. Both files were deleted before any commit. The scan screen was then captured
+  with the camera refused; the camera-on comparison uses the emulator shot of its simulated room.
+
+**Defects the comparison found, all fixed in app 1.3.1+5 and re-captured:**
+1. **Raw API text on sign-in and sign-up.** A failed request showed the server's zod issue
+   list as JSON, and a dead tunnel showed `ClientException … host lookup` (`login/before-fix-raw-json-error.png`).
+   New `services/friendly_error.dart` turns any failure into one sentence (5 unit tests), and
+   both forms check their fields locally first, matching the API's own schema.
+   Verified against the live API: a wrong password now reads "That email and password don't
+   match. Try again." (`login/ours-1.3.1-error-wrong-password.png`).
+2. **Refused camera on the scan screen.** It showed the package's "An unexpected error
+   occurred." while the pill still said "Starting the camera…" and the hint said "Point your
+   camera" (`scan-kiosk/before-fix-camera-denied.png`). Now it shows Buer, one sentence for the
+   specific cause (refused / no camera / other), and Try Again; the pill says "Camera off".
+3. **Dark mode on the fixed-white screens.** "Don't have an account?", "Already have an
+   account?", "Skip" and the splash tagline were nearly invisible. Cause: each screen wraps
+   itself in `Theme(AppTheme.light)` but calls `Theme.of(context)` with the build method's
+   own context, which sits *above* that wrapper, so it still gets the dark scheme.
+4. **Cyan filter segment.** A selected `SegmentedButton` used Material's default
+   `secondaryContainer`, which is this theme's leftover teal. `segmentedButtonTheme` now
+   uses the green `primaryContainer`, the same role the templates tint.
+
+**Found, not fixed (outside this app pass):**
+- The API answers a validation failure (`{"email":"","password":""}`) with **500 and a zod
+  stack trace** instead of 400 — a server bug for the debugging phase.
+- In dark, the kiosk list's "4 of 4 slots free" is low-contrast (a fixed slot token).
+
+Verification: `flutter analyze` clean; `flutter test` 18 passed. Release 1.3.1+5 is live and
+was checked at each artifact: `aapt2` reports `versionCode='5' versionName='1.3.1'`, the signer
+digest `cf0ff1…dcab8c7a` equals the release key's, the served APK's SHA-256 (`f0d18b4a…`) equals
+the built file's, the live `/download` shows v1.3.1, the changelog entry is live, and
+`/api/app-config` reports `latest_version` 1.3.1.
 
 ## Fonts
 

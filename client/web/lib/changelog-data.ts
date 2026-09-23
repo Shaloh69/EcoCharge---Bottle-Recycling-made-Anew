@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-09-24",
+    title: "Clearer messages when something goes wrong",
+    items: [
+      "If sign-in or sign-up fails, the app now tells you what to do in one plain sentence. It used to show a block of technical text.",
+      "If your phone blocks the camera, the scan screen now says EcoCharge needs the camera and offers Try Again, instead of \"An unexpected error occurred.\"",
+      "In dark mode, the \"Register\", \"Sign In\" and \"Skip\" links on the welcome screens are readable again.",
+      "The filters on your credits and deposits now use EcoCharge green.",
+    ],
+  },
+  {
+    date: "2026-09-24",
     title: "A redesigned app, a dark mode you can choose, and Buer keeping you company",
     items: [
       "Every screen has been redesigned: sign-in, home, scanning a kiosk, charging, your credits, your deposits, the kiosk list and your profile.",

@@ -145,9 +145,11 @@ class _SplashScreenState extends State<SplashScreen>
                               'Recycle bottles. Earn charging credits.',
                               style: Theme.of(context).textTheme.bodyLarge
                                   ?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
+                                    // Not Theme.of(context): see login_screen.
+                                    color: AppTheme
+                                        .light
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                     fontSize: 15,
                                   ),
                             ),

@@ -323,6 +323,24 @@ class AppTheme {
         ),
       ),
 
+      // ── Segmented button ──────────────────────────────────────────────
+      // Material's default selected fill is secondaryContainer - the teal
+      // above, which is not a brand colour. Filters wear the green.
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected)
+                ? colorScheme.primaryContainer
+                : null,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected)
+                ? colorScheme.onPrimaryContainer
+                : colorScheme.onSurface,
+          ),
+        ),
+      ),
+
       // ── Outlined button ───────────────────────────────────────────────
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(

@@ -2,8 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/services/friendly_error.dart';
 import 'package:ecocharge/services/kiosk_qr.dart';
 import 'package:ecocharge/theme/app_theme.dart';
+import 'package:ecocharge/widgets/mascot_empty_state.dart';
+
+String _cameraErrorMessage(MobileScannerErrorCode code) => switch (code) {
+  MobileScannerErrorCode.permissionDenied =>
+    "EcoCharge needs your camera to read the kiosk's code. Allow camera "
+        'access in your settings, then try again.',
+  MobileScannerErrorCode.unsupported =>
+    "This device doesn't have a camera EcoCharge can use.",
+  _ => "The camera didn't start. Give it another try.",
+};
 
 class ScanKioskScreen extends StatefulWidget {
   const ScanKioskScreen({super.key});
@@ -71,8 +82,10 @@ class _ScanKioskScreenState extends State<ScanKioskScreen> {
     } catch (e) {
       setState(() {
         _scanned = false;
-        _error =
-            'Failed to link: ${e.toString().replaceFirst("Exception: ", "")}';
+        _error = friendlyError(
+          e,
+          fallback: "We couldn't link you to that kiosk. Scan its code again.",
+        );
       });
       _controller.start();
     }
@@ -101,17 +114,39 @@ class _ScanKioskScreenState extends State<ScanKioskScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    MobileScanner(controller: _controller, onDetect: _onDetect),
+                    MobileScanner(
+                      controller: _controller,
+                      onDetect: _onDetect,
+                      // The package's stock error view says only "An
+                      // unexpected error occurred." for a refused camera.
+                      errorBuilder: (context, error, _) => ColoredBox(
+                        color: colorScheme.surfaceContainerHighest,
+                        child: MascotEmptyState(
+                          mascotSize: 88,
+                          message: _cameraErrorMessage(error.errorCode),
+                          actionLabel: 'Try Again',
+                          onAction: () async {
+                            await _controller.stop();
+                            await _controller.start();
+                          },
+                        ),
+                      ),
+                    ),
                     // Corner brackets - the same finder-frame language the
                     // kiosk's own bottle-scan camera view already uses
                     // (kiosk_web `session/deposit`, itself built from
                     // `yudielcurbelo/react-qr-scanner`, MIT), ported to a
                     // CustomPainter since this is a native camera view, not
                     // an HTML <video>.
-                    IgnorePointer(
-                      child: CustomPaint(
-                        painter: _ScanFramePainter(scanned: _scanned),
-                      ),
+                    AnimatedBuilder(
+                      animation: _controller,
+                      builder: (context, _) => _controller.value.error != null
+                          ? const SizedBox.shrink()
+                          : IgnorePointer(
+                              child: CustomPaint(
+                                painter: _ScanFramePainter(scanned: _scanned),
+                              ),
+                            ),
                     ),
                     // A live-status pill inside the view, matching the kiosk's
                     // "Camera live"/"Starting the camera…" badge - lit only
@@ -123,10 +158,10 @@ class _ScanKioskScreenState extends State<ScanKioskScreen> {
                       top: 16,
                       child: AnimatedBuilder(
                         animation: _controller,
-                        builder: (context, _) {
-                          final live = _controller.value.isRunning;
-                          return _StatusPill(live: live);
-                        },
+                        builder: (context, _) => _StatusPill(
+                          live: _controller.value.isRunning,
+                          failed: _controller.value.error != null,
+                        ),
                       ),
                     ),
                   ],
@@ -135,6 +170,7 @@ class _ScanKioskScreenState extends State<ScanKioskScreen> {
             ),
           ),
           Container(
+            width: double.infinity,
             color: colorScheme.surface,
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
             child: Column(
@@ -148,17 +184,24 @@ class _ScanKioskScreenState extends State<ScanKioskScreen> {
                       textAlign: TextAlign.center,
                     ),
                   ),
-                Text(
-                  _scanned
-                      ? '✓ Linking to kiosk...'
-                      : 'Point your camera at the QR code on the kiosk',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: _scanned
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                    fontWeight: _scanned ? FontWeight.w600 : FontWeight.normal,
-                  ),
+                AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) => _controller.value.error != null
+                      ? const SizedBox.shrink()
+                      : Text(
+                          _scanned
+                              ? '✓ Linking to kiosk...'
+                              : 'Point your camera at the QR code on the kiosk',
+                          textAlign: TextAlign.center,
+                          style: textTheme.bodyLarge?.copyWith(
+                            color: _scanned
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
+                            fontWeight: _scanned
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                          ),
+                        ),
                 ),
                 if (!_scanned) ...[
                   const SizedBox(height: 16),
@@ -177,8 +220,9 @@ class _ScanKioskScreenState extends State<ScanKioskScreen> {
 }
 
 class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.live});
+  const _StatusPill({required this.live, this.failed = false});
   final bool live;
+  final bool failed;
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +245,9 @@ class _StatusPill extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            live ? 'Camera live' : 'Starting the camera…',
+            failed
+                ? 'Camera off'
+                : (live ? 'Camera live' : 'Starting the camera…'),
             style: const TextStyle(
               color: AppTheme.onBrandGradient,
               fontSize: 13,

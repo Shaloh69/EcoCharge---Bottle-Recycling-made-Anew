@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/services/friendly_error.dart';
 import 'package:ecocharge/widgets/eco_logo.dart';
 import 'package:ecocharge/widgets/fade_in.dart';
 import 'package:ecocharge/widgets/wave_header.dart';
@@ -28,18 +29,34 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    // Mirrors the API's loginSchema, so an empty form never reaches a server
+    // that answers it with a stack-traced 500.
+    final problem = !email.contains('@')
+        ? 'Enter the email you signed up with.'
+        : password.isEmpty
+        ? 'Enter your password.'
+        : null;
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      await ApiService.login(
-        _emailController.text.trim(),
-        _passwordController.text,
-      );
+      await ApiService.login(email, password);
       if (mounted) context.go('/home');
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(
+        () => _error = friendlyError(
+          e,
+          fallback: "We couldn't sign you in. Please try again.",
+        ),
+      );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -157,9 +174,13 @@ class _LoginScreenState extends State<LoginScreen> {
                               text: TextSpan(
                                 text: "Don't have an account? ",
                                 style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                                  // Not Theme.of(context): this context sits
+                                  // above the Theme(light) wrapper and would
+                                  // resolve the DARK scheme onto white.
+                                  color: AppTheme
+                                      .light
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                                 children: const [
                                   TextSpan(
