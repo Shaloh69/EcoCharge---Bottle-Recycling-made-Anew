@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { ThemeToggle } from "@/components/theme-toggle";
+
 const NAV = [
   { href: "/", label: "Home" },
   { href: "/how-it-works", label: "How it works" },
@@ -29,12 +31,15 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <Link
-          href="/download"
-          className="rounded-md bg-eco-green-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-eco-green-700"
-        >
-          Get the app
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <Link
+            href="/download"
+            className="rounded-md bg-eco-green-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-eco-green-700"
+          >
+            Get the app
+          </Link>
+        </div>
       </div>
     </header>
   );

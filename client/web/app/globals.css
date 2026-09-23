@@ -1,15 +1,146 @@
 @import "tailwindcss";
 
 /*
- * EcoCharge Public Website — "Clean Energy Reward" identity.
- * Same palette as client/kiosk_web and client/flutter_app, per
- * docs/planning/02-design-mandate.md SS6.
+ * EcoCharge public website - the ONE token source for this surface
+ * (docs/planning/16-ui-overhaul-brief.md T2).
+ *
+ * Grounds and ink: the Mobile App + Website ramp authored in
+ * 02-design-mandate.md SS2 (light and dark, written separately - T4).
+ * Greens: measured from the kiosk image (brief SS2.1). On dark grounds the
+ * greens are LIFTED (mandate SS2 hard rule), matching web_console's dark
+ * primary. Every text/ground pair below was measured on 2026-09-24:
+ *   light  ink 14.6  muted 5.13  brand-ink 5.38  heading 8.18  on-primary 6.90
+ *   dark   ink 16.8  muted 4.74 (on soft, the lowest)  brand-ink 4.89 (on soft)
+ *          heading 9.23 (on surface)  on-primary 5.52
+ *
+ * Theme: follows the OS by default; a saved choice sets data-theme on <html>
+ * (lib/theme.ts, set before first paint so nothing flashes).
  */
 
-@theme {
-  --font-sans: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-baloo), "Baloo 2", ui-sans-serif, system-ui, sans-serif;
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+:root {
+  color-scheme: light;
+
+  --bg: #f7fbf8;
+  --surface: #ffffff;
+  --surface-soft: #e9f5ec;
+  --border: #d2e8d8;
+  --ink: #122a1d;
+  --muted: #587065;
+
+  --primary: #096834;
+  --primary-hover: #08592d;
+  --on-primary: #ffffff;
+  --brand-ink: #087830;
+  --heading: #055923;
+  --leaf: #4c712d;
+
+  /* The image's organic shapes. Decorative only: 1.67:1 on cream, never text. */
+  --blob: #8ed48c;
+  --blob-deep: #83bf77;
+  --cream: #fcf9f3;
+  --sheet: #f9fef7;
+
+  --warn: #996206;
+  --warn-soft: #fef5e7;
+  --danger: #b91c1c;
+  --danger-soft: #fce9e9;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #08150f;
+  --surface: #102a1e;
+  --surface-soft: #173a29;
+  --border: #204f3a;
+  --ink: #eaf6ee;
+  --muted: #7fa895;
+
+  --primary: #349d63;
+  --primary-hover: #3ab06f;
+  --on-primary: #06140c;
+  --brand-ink: #43b676;
+  --heading: #8fd9a8;
+  --leaf: #8db86a;
+
+  --blob: #1b3527;
+  --blob-deep: #14261c;
+  --cream: #08150f;
+  --sheet: #102a1e;
+
+  --warn: #fbbf24;
+  --warn-soft: #363318;
+  --danger: #f87171;
+  --danger-soft: #362625;
+}
+
+/* No saved choice and no JS yet: follow the OS. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg: #08150f;
+    --surface: #102a1e;
+    --surface-soft: #173a29;
+    --border: #204f3a;
+    --ink: #eaf6ee;
+    --muted: #7fa895;
+
+    --primary: #349d63;
+    --primary-hover: #3ab06f;
+    --on-primary: #06140c;
+    --brand-ink: #43b676;
+    --heading: #8fd9a8;
+    --leaf: #8db86a;
+
+    --blob: #1b3527;
+    --blob-deep: #14261c;
+    --cream: #08150f;
+    --sheet: #102a1e;
+
+    --warn: #fbbf24;
+    --warn-soft: #363318;
+    --danger: #f87171;
+    --danger-soft: #362625;
+  }
+}
+
+@theme inline {
+  --font-display: var(--font-barlow), "Barlow Condensed", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-label: var(--font-outfit), "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-soft: var(--surface-soft);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-brand-ink: var(--brand-ink);
+  --color-heading: var(--heading);
+  --color-leaf: var(--leaf);
+  --color-blob: var(--blob);
+  --color-blob-deep: var(--blob-deep);
+  --color-cream: var(--cream);
+  --color-sheet: var(--sheet);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+}
+
+/*
+ * LEGACY - the pre-redo palette. Still referenced by pages not yet redone;
+ * each page's redo moves it onto the tokens above, and this block is deleted
+ * when the last one is done. Light-only, so an un-redone page is wrong in dark.
+ */
+@theme {
   --color-eco-green-50: #f0fdf4;
   --color-eco-green-100: #dcfce7;
   --color-eco-green-200: #bbf7d0;
@@ -19,26 +150,15 @@
   --color-eco-green-600: #15803d;
   --color-eco-green-700: #166534;
   --color-eco-green-800: #14532d;
-
   --color-volt-amber-400: #fbbf24;
   --color-volt-amber-500: #f59e0b;
-
   --color-signal-red-500: #ef4444;
-
-  /* Confirmed 2026-08-10 as a real, deliberate tertiary accent by the real
-     Figma reference (02-design-mandate.md SS4.6) - shared across surfaces. */
   --color-bloom-violet-500: #8b5cf6;
-
-  --color-bg: #f6fbf7;
-  --color-surface: #ffffff;
-  --color-ink: #14231b;
-  --color-muted: #4b6156;
-  --color-border: #d9ecE0;
 }
 
 body {
-  background: var(--color-bg);
-  color: var(--color-ink);
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--font-sans);
 }
 
@@ -58,11 +178,9 @@ h4,
   }
 }
 
-
-/* Falling-leaves hero background (02-design-mandate.md §4.5), ported from the
-   kiosk 2026-09-11 when the design review found this surface still shipping the
-   superseded Aurora treatment. One shared keyframe drives every leaf; per-leaf
-   sway distance and start rotation come in as custom properties. */
+/* Falling-leaves hero background (02-design-mandate.md SS4.5). One shared
+   keyframe drives every leaf; per-leaf sway distance and start rotation come
+   in as custom properties. */
 @keyframes leaf-fall {
   0% {
     transform: translate3d(0, -10vh, 0) rotate(var(--leaf-rotate-start));

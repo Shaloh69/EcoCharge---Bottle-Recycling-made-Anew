@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
 import "./globals.css";
-import { fontDisplay, fontSans } from "@/config/fonts";
+import { fontDisplay, fontLabel, fontMono, fontSans } from "@/config/fonts";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { themeInitScript } from "@/lib/theme";
 
 export const metadata: Metadata = {
   title: {
@@ -23,8 +24,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${fontDisplay.variable} ${fontSans.variable} h-full antialiased`}
+      suppressHydrationWarning
+      className={`${fontDisplay.variable} ${fontSans.variable} ${fontLabel.variable} ${fontMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* data-theme is set here before paint, so React sees a changed
+            attribute it didn't render - hence suppressHydrationWarning. */}
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-full flex flex-col">
         <SiteHeader />
         <main className="flex-1">{children}</main>

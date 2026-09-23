@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-24 (end) — UI redo session 10, continued: the website's token layer
+
+**Done:** the website's first step — tokens before pages. `app/globals.css` now holds the mandate's App+Website ramp in light and dark plus the image's brand greens, with a System/Light/Dark switcher that persists and sets `data-theme` before paint. Details and every measured contrast ratio: checklist Phase E, "Website — token layer".
+
+**Worth keeping:** re-using web_console's dark greens was not enough on its own. Its green text colour `#3AAD6D` passes on the admin's grounds but measured 4.41:1 on the website's dark soft surface, so here it is `#43B676`. Same brand, different ground: measure on the surface you ship, don't inherit a ratio.
+
+**Deliberate halfway state:** the old palette stays in a marked LEGACY block, so the un-redone pages look broken in dark. That's expected, and why the site is NOT deployed until its pages are done.
+
+**Session stopped here on purpose** (the prompt's page-boundary rule; the context was very long). Next: the website template and shell, then its 8 pages.
+
+---
+
 ## 2026-09-24 (later) — UI redo session 10, continued: app references re-checked with real template IMAGES; four defects found and shipped fixed in 1.3.1
 
 **What the user asked:** search again, use images of real templates where no live demo exists, and rerun. Full record: `REFERENCES.md` → "App reference rerun".
