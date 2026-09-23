@@ -63,15 +63,13 @@ class UpdateRequiredScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? AppColors.forest950 : AppColors.green50;
-    final titleColor = isDark ? Colors.white : AppColors.green900;
-    final bodyColor = isDark ? Colors.white70 : AppColors.green800;
+    final colorScheme = Theme.of(context).colorScheme;
+    final titleColor = colorScheme.onSurface;
+    final bodyColor = colorScheme.onSurfaceVariant;
 
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor: bg,
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -80,9 +78,7 @@ class UpdateRequiredScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(
-                    child: EcoMascot(size: 120),
-                  ),
+                  const Center(child: EcoMascot(size: 120)),
                   const SizedBox(height: 32),
                   Text(
                     'Time to update',
@@ -108,23 +104,21 @@ class UpdateRequiredScreen extends StatelessWidget {
                   _VersionRow(
                     label: 'Installed',
                     value: installedVersion,
-                    isDark: isDark,
                     highlight: true,
                   ),
                   if (latestVersion != null) ...[
                     const SizedBox(height: 8),
-                    _VersionRow(
-                      label: 'Required',
-                      value: latestVersion!,
-                      isDark: isDark,
-                    ),
+                    _VersionRow(label: 'Required', value: latestVersion!),
                   ],
                   const SizedBox(height: 32),
                   FilledButton(
                     onPressed: () => _openDownload(context),
+                    // backgroundColor/foregroundColor fall through to the
+                    // theme's own `filledButtonTheme` (brand green regardless
+                    // of theme, the same deliberate CTA colour every filled
+                    // button in the app already uses) - only the size/shape
+                    // need overriding here.
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.primaryGreen,
-                      foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(56),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -161,37 +155,33 @@ class UpdateRequiredScreen extends StatelessWidget {
 class _VersionRow extends StatelessWidget {
   final String label;
   final String value;
-  final bool isDark;
   final bool highlight;
 
   const _VersionRow({
     required this.label,
     required this.value,
-    required this.isDark,
     this.highlight = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final labelColor = isDark ? Colors.white60 : AppColors.green800;
-    final valueColor = highlight
-        ? AppTheme.danger
-        : (isDark ? Colors.white : AppColors.green900);
+    final colorScheme = Theme.of(context).colorScheme;
+    final labelColor = colorScheme.onSurfaceVariant;
+    final valueColor = highlight ? colorScheme.error : colorScheme.onSurface;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
-          '$label  ',
-          style: TextStyle(fontSize: 14, color: labelColor),
-        ),
+        Text('$label  ', style: TextStyle(fontSize: 14, color: labelColor)),
         Text(
           value,
-          style: TextStyle(
+          // The design-mandate mono face (IBM Plex Mono), not the generic
+          // platform 'monospace' fallback this row named in its own comment
+          // but never actually used.
+          style: AppTheme.monoStyle(
+            context,
             fontSize: 15,
             fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-            fontFamily: 'monospace',
             color: valueColor,
           ),
         ),

@@ -6,6 +6,20 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-23 (session 9, autonomous loop tick, continued) — App surface COMPLETE: `update-required` through the gate (12 of 12) — the last screen, and the cleanest one
+
+**Done:** `update_required_screen.dart` retokened — the last of the app's 12 screens, closing out the entire App surface of the brief §7 UI redo (`docs/planning/08-master-checklist.md`'s App line flipped from `[~]` to `[x]` for the first time this session, since every prior screen was a sub-bullet the top-level counter doesn't see — this one genuinely moved the top-level phase-status tally). Full detail in `REFERENCES.md`.
+
+**This was the cleanest gate of the 12, worth noting why:** the screen already had correct behaviour (`PopScope(canPop:false)` genuinely blocking back-navigation, a real download-link launch with a real fallback) AND was already manually dark-mode-aware — just via hand-computed `isDark ? colorA : colorB` forks instead of `colorScheme`. Migrating those forks to the matching `colorScheme` role was almost mechanical, and in two places (the Scaffold background, the FilledButton colours) the hand-picked light/dark values turned out to be pixel-identical to what the theme already provides by default — meaning the "fix" was deleting code, not writing it.
+
+**A small but real bug, the kind only caught by reading a file's own comment against its own code:** `_VersionRow`'s doc comment said "Version numbers wear the mono family — they are data, per the design mandate," but the actual style used `fontFamily: 'monospace'` (the generic platform fallback), never `AppTheme.monoStyle` (the real IBM Plex Mono helper every other screen's version/amount/countdown figures call). The comment stated an intention the code never carried out. Worth remembering as a class of bug: a comment describing what code is "supposed" to do is not evidence that it does — check the actual call, not the comment above it.
+
+**One screen this session correctly did NOT get the `AppToast` migration** (unlike `charging`/`profile`, which both had the identical-looking gap): this screen's two SnackBars use a deliberate 10s duration — longer than any of `AppToast`'s fixed per-severity durations — because the person is stuck on this screen with no other action available and the message needs to actually be read. `AppToast`'s public API doesn't expose a custom duration, so moving these over would have silently shortened an intentionally long message on the one screen where that mattered most. Recorded as a considered-and-rejected case, not an oversight, matching this session's practice of being explicit about WHY a pattern wasn't applied rather than leaving it silently inconsistent.
+
+**Session total for the app screens: literal count 114→7** across all 12 gates (`home` 114→90, `scan kiosk` 90→84, `charging` 84→74, `credit balance` 74→62, `deposit history` 62→52, `kiosk list` 52→30 — the outlier, from the previously-uncounted `slot_strip.dart` — `profile` 30→17, `update-required` 17→7). The remaining 7 are outside this session's 12 screens (other widgets/screens not yet gated).
+
+---
+
 ## 2026-09-23 (session 9, autonomous loop tick, continued) — App surface: `profile` through the gate (11 of 12) — the deck's personal card reused a second time, drawn with the app's own wave widget instead of a new curve
 
 **Done:** `profile_screen.dart` rebuilt around `EcoCharge.pdf`'s "Taylor" personal card (p.17/29/37) — a curved green header, an avatar overlapping the boundary, identity below — reused for the SECOND time this session (first use: the kiosk's own `/auth/linked`). Drew the curve with the app's own `widgets/wave_header.dart` (already established across splash/onboarding/login/register) rather than inventing a new shape from the deck's own render, keeping one wave language for the whole app instead of two slightly different curves. Full detail in `REFERENCES.md`.
