@@ -89,7 +89,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         route: '/kiosks',
       ),
       (icon: Icons.notifications_outlined, label: 'Notifications', route: null),
-      (icon: Icons.settings_outlined, label: 'Account Settings', route: null),
+      (
+        icon: Icons.settings_outlined,
+        label: 'Account Settings',
+        route: '/settings',
+      ),
     ];
 
     return Scaffold(

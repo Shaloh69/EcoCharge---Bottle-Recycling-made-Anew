@@ -13,9 +13,17 @@ import 'package:ecocharge/screens/history/deposit_history_screen.dart';
 import 'package:ecocharge/screens/credits/credit_balance_screen.dart';
 import 'package:ecocharge/screens/kiosks/kiosk_list_screen.dart';
 import 'package:ecocharge/screens/profile/profile_screen.dart';
+import 'package:ecocharge/screens/profile/settings_screen.dart';
 import 'package:ecocharge/screens/charging/charging_screen.dart';
+import 'package:ecocharge/services/theme_controller.dart';
 
-void main() => runApp(const EcoChargeApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Loaded before the first frame so a saved Light/Dark override applies
+  // immediately instead of flashing System default first.
+  await ThemeController.load();
+  runApp(const EcoChargeApp());
+}
 
 final _router = GoRouter(
   initialLocation: '/',
@@ -53,25 +61,35 @@ final _router = GoRouter(
       builder: (context, state, child) => MainShell(child: child),
       routes: [
         GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
-        GoRoute(path: '/history', builder: (_, __) => const DepositHistoryScreen()),
-        GoRoute(path: '/credits', builder: (_, __) => const CreditBalanceScreen()),
+        GoRoute(
+          path: '/history',
+          builder: (_, __) => const DepositHistoryScreen(),
+        ),
+        GoRoute(
+          path: '/credits',
+          builder: (_, __) => const CreditBalanceScreen(),
+        ),
         GoRoute(path: '/kiosks', builder: (_, __) => const KioskListScreen()),
         GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
       ],
     ),
+    GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
   ],
 );
 
 class EcoChargeApp extends StatelessWidget {
   const EcoChargeApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp.router(
-    title: 'EcoCharge',
-    theme: AppTheme.light,
-    darkTheme: AppTheme.dark,
-    themeMode: ThemeMode.system,
-    routerConfig: _router,
-    debugShowCheckedModeBanner: false,
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: ThemeController.mode,
+    builder: (context, mode, _) => MaterialApp.router(
+      title: 'EcoCharge',
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: mode,
+      routerConfig: _router,
+      debugShowCheckedModeBanner: false,
+    ),
   );
 }
 
@@ -96,15 +114,41 @@ class MainShell extends StatelessWidget {
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _getIndex(context),
         onTap: (i) {
-          final routes = ['/home', '/history', '/credits', '/kiosks', '/profile'];
+          final routes = [
+            '/home',
+            '/history',
+            '/credits',
+            '/kiosks',
+            '/profile',
+          ];
           context.go(routes[i]);
         },
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.history_outlined), activeIcon: Icon(Icons.history), label: 'History'),
-          BottomNavigationBarItem(icon: Icon(Icons.credit_card_outlined), activeIcon: Icon(Icons.credit_card), label: 'Credits'),
-          BottomNavigationBarItem(icon: Icon(Icons.location_on_outlined), activeIcon: Icon(Icons.location_on), label: 'Kiosks'),
-          BottomNavigationBarItem(icon: Icon(Icons.person_outlined), activeIcon: Icon(Icons.person), label: 'Profile'),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.history_outlined),
+            activeIcon: Icon(Icons.history),
+            label: 'History',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.credit_card_outlined),
+            activeIcon: Icon(Icons.credit_card),
+            label: 'Credits',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.location_on_outlined),
+            activeIcon: Icon(Icons.location_on),
+            label: 'Kiosks',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person_outlined),
+            activeIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
         ],
       ),
     );
