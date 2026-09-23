@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:ecocharge/services/api_service.dart';
 import 'package:ecocharge/theme/app_theme.dart';
+import 'package:ecocharge/widgets/mascot_empty_state.dart';
 
 enum _DepositFilter { all, accepted, rejected }
 
@@ -103,9 +105,12 @@ class _DepositHistoryScreenState extends State<DepositHistoryScreen> {
                   ),
                 Expanded(
                   child: _deposits.isEmpty
-                      ? _EmptyState(
-                          colorScheme: colorScheme,
-                          textTheme: textTheme,
+                      ? MascotEmptyState(
+                          message:
+                              "You haven't made a deposit yet — scan a "
+                              'kiosk to recycle your first bottle.',
+                          actionLabel: 'Scan a Kiosk',
+                          onAction: () => context.go('/scan'),
                         )
                       : filtered.isEmpty
                       ? Center(
@@ -224,31 +229,3 @@ class _DepositTile extends StatelessWidget {
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.colorScheme, required this.textTheme});
-  final ColorScheme colorScheme;
-  final TextTheme textTheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.local_drink_outlined,
-            size: 48,
-            color: colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'No deposits yet',
-            style: textTheme.titleMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

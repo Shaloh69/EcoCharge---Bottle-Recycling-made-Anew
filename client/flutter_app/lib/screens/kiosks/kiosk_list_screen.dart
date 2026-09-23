@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ecocharge/services/api_service.dart';
 import 'package:ecocharge/theme/app_theme.dart';
+import 'package:ecocharge/widgets/mascot_empty_state.dart';
 import 'package:ecocharge/widgets/slot_strip.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -99,9 +100,6 @@ class _KioskListScreenState extends State<KioskListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Nearby Kiosks'),
@@ -120,14 +118,13 @@ class _KioskListScreenState extends State<KioskListScreen> {
               child: _kiosks.isEmpty
                   ? ListView(
                       children: [
-                        const SizedBox(height: 120),
-                        Center(
-                          child: Text(
-                            _error ?? 'No kiosks found',
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
+                        const SizedBox(height: 80),
+                        MascotEmptyState(
+                          message:
+                              _error ??
+                              'No kiosks are nearby yet — pull down to refresh.',
+                          actionLabel: 'Try Again',
+                          onAction: _load,
                         ),
                       ],
                     )

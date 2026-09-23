@@ -6,6 +6,24 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-24 — UI redo session 10: the App-surface correction closed, app 1.3.0 released, and a host power loss recovered on the way
+
+**The correction, both halves** (full record: `REFERENCES.md` → "App-surface correction"):
+1. **Live-demo gate.** The one lead worth chasing was `danilo62x/flutter-fintech`'s README pointing at the `template.dev.br` catalog. The template is really listed there ("Flutter Wallet"), with a "Preview ao vivo" button — and clicking it in Playwright opens a blank tab with an empty href. The other three references (`flutter_login`, `awesome-splash-animations`, `introduction_screen`) only ship GIFs. **So none has a working live demo and no live side-by-side was possible.** The earlier "none live" was the right answer reached without checking; this time it was checked. Lesson: a button labelled "live preview" is a claim, not a demo — click it.
+2. **Mascots.** Brief §3.3 already names the App placements exactly ("splash, onboarding, home greeting, empty states (no deposits, no kiosks), update-required"), so the audit was against that list plus B7, not taste. Added Home's greeting and the three empty/error states via one shared `MascotEmptyState`. Login, register, scan, charging and profile were deliberately left without one, with reasons.
+
+**Two real bugs the screenshots found, not the audit:** Home's "Recent Deposits" was blank for a new account (a heading over nothing); the kiosk list reused "No kiosks found" for a real fetch failure. Both fixed. Worth repeating: the audit counts literals; only looking at the screen finds an empty section.
+
+**G9 had quietly not happened for the 12-screen redesign.** Every screen and the theme picker had been committed after 1.2.0+3 with no version bump, and the website on the host was still the 2026-09-18 build, so not even the 1.2.0 rename's changelog had gone live. Released everything as **1.3.0+4** and checked each part at the artifact (aapt2 version, apksigner digest, served-APK hash equal to built-APK hash, live `/download` text). **A committed app change is not a released one — check `git log -- pubspec.yaml` against the screen commits.**
+
+**Host power loss, 2026-09-23 18:33 (fifth outage), tunnel rotation 15.** Found only because the emulator's login failed on a DNS lookup. Everything restarted by itself; the full re-point runbook was run and recorded in `ops/BROWNOUT-LOG.md`. The kiosk PC went offline separately ~21:30 — no telemetry until someone is at it. Two helpers written for it are now in the repo: `ops/swap_next.ps1` (stage-then-swap a `.next`, restart via the `.bat` loop) and `ops/restart_api.ps1` (restart the API, pass only on a fresh `[Startup] Ready`).
+
+**Small traps hit:** PowerShell `>` corrupts binary `screencap` output — use `screencap` to a device file plus `adb pull`. `/sdcard` can refuse writes right after a boot; `/data/local/tmp` works. My own `adb uninstall` while diagnosing emulator storage killed the build I'd just installed. `ops/ui-audit.sh`'s "signed with the DEBUG key" row was a false positive (it matched the fallback branch for checkouts without `key.properties`) — fixed. The emulator later stopped booting at all (qemu hangs at ~190 MB; the crash record noted 517 MB free RAM) — stopping my own Gradle daemon freed 2.8 GB but did not fix it.
+
+**Open, carried in the checklist's RESUME note:** the app's easter egg has still never been seen (web-only force flag, `flutter build web` broken); Home's new sentence is shipped but not screenshotted; a cold start always shows onboarding and asks for a login again (pre-existing, debugging phase). **Next: the Website surface.**
+
+---
+
 ## 2026-09-23 (session 9, user catches a real gate-compliance gap after the App surface was marked done) — Playwright comparison and mascot placement were both skipped across all 12 app screens; `17-ui-session-start-prompt.md` corrected to fix it before Website
 
 **What happened:** right after reporting the App surface (12 screens + theme picker) complete and asking whether to start Website, the user instead caught that two of the UI-redo brief's own mandatory rules were never actually executed during the 12-screen work:

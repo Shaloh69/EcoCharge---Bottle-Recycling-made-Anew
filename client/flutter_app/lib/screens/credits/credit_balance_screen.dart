@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:ecocharge/services/api_service.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/widgets/credit_balance_card.dart';
+import 'package:ecocharge/widgets/mascot_empty_state.dart';
 
 enum _TxFilter { all, earned, spent }
 
@@ -185,9 +187,16 @@ class _CreditBalanceScreenState extends State<CreditBalanceScreen> {
                 const SizedBox(height: 8),
                 Expanded(
                   child: filtered.isEmpty
-                      ? _EmptyState(
-                          colorScheme: colorScheme,
-                          textTheme: textTheme,
+                      ? MascotEmptyState(
+                          message: _transactions.isEmpty
+                              ? "You haven't earned or spent any credits yet — recycle a bottle to start your balance."
+                              : 'No transactions match this filter.',
+                          actionLabel: _transactions.isEmpty
+                              ? 'Scan a Kiosk'
+                              : null,
+                          onAction: _transactions.isEmpty
+                              ? () => context.go('/scan')
+                              : null,
                         )
                       : ListView(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -339,31 +348,3 @@ class _TransactionTile extends StatelessWidget {
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.colorScheme, required this.textTheme});
-  final ColorScheme colorScheme;
-  final TextTheme textTheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.receipt_long_outlined,
-            size: 48,
-            color: colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'No transactions yet',
-            style: textTheme.titleMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

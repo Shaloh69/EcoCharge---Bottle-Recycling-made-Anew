@@ -469,8 +469,10 @@ one** (set 2026-09-13):
 
 ## Brownout / power-loss recovery — STANDING RULE
 
-The host has gone down **four times** (2026-09-03, 2026-09-12, 2026-09-13,
-2026-09-18 — the last one host-only, with the kiosk PC still up).
+The host has gone down **five times** (2026-09-03, 2026-09-12, 2026-09-13,
+2026-09-18 — host-only, with the kiosk PC still up — and 2026-09-23, an unclean
+power loss at 18:33 after which everything restarted by itself and only the
+tunnel re-point was needed).
 User's standing instruction, 2026-09-13: **every time it happens, rerun the
 entire service stack and record the incident in `ops/BROWNOUT-LOG.md`** — a
 file, not chat, so the history survives `/clear`.

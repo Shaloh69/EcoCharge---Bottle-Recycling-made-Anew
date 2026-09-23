@@ -57,6 +57,113 @@ to Mantine's `Table`, `Menu`, `SegmentedControl`, `Pagination` and `Modal` witho
 importing Radix or Tailwind components; a switch would add a rewrite and no visible
 gain, so none is made.
 
+### App-surface correction (2026-09-23) — the two skipped gates, closed before Website
+
+`17-ui-session-start-prompt.md`'s "App-surface correction" section (found by the
+user right after the 12 screens were marked done): the Playwright live-template
+comparison gate (brief line 29) and the mascot-placement rule (brief §3.3) were
+both stated correctly all session but never actually executed for the App
+surface. Full incident writeup: `memory.md` 2026-09-23, "Playwright comparison
+and mascot placement were both skipped." This entry records the remediation.
+
+**1. Live-demo check, done for real this time (Playwright, not assumption) —
+none of the app's four external references has a working live demo:**
+
+| Reference | Used by | Checked how | Result |
+|---|---|---|---|
+| `danilo62x/flutter-fintech` | `home`, `charging`, `credit balance`, `deposit history` (primary visual reference) | README explicitly says it's "part of the free tier of the [template.dev.br](https://template.dev.br) catalog" — the one lead this correction's own instructions named to check rather than assume. Found the real listing at `template.dev.br/templates/flutter-fintech` ("Flutter Wallet") via Playwright, on both the homepage carousel and the `/templates` catalog grid, each showing a "Preview ao vivo" (live preview) button. **Clicked it** (`browser_click` on the card's preview button): opens a new tab that stays `about:blank` — zero console messages, zero network activity, the underlying link's own `href` is empty (`/url: ""` in the accessibility snapshot for the equivalent homepage-carousel button). The template's own detail page (`/templates/flutter-fintech`) confirms why: it ships a static screenshot gallery (8 screens × light/dark) and an APK download link, with no live-preview control of its own at all — the "Preview ao vivo" buttons that exist belong to sibling templates in the surrounding carousel/grid, not to this one. | **No functioning live demo.** Verified by actually clicking it, not by reading the README and stopping — the earlier pass's "none live" was the right conclusion, reached the wrong way. |
+| `NearHuscarl/flutter_login` | `login`, `register` (technique-only: fade+slide entrance) | README fetched directly: no hosted demo link anywhere, only a GIF (`demo/demo.gif`) and an mp4 recording. It's a pub.dev Flutter package with `flutter run` as its only "try it" instruction. | **No live demo exists to check against** — nothing for Playwright to visit. |
+| `YashMakan/awesome-splash-animations` | `splash` (technique-only: mascot entrance animation) | README fetched directly: no hosted demo, only a GIF; instructions are clone + `flutter run` with a note to edit `main.dart` to pick a screen. | **No live demo exists.** |
+| `Pyozer/introduction_screen` | `onboarding` (technique-only: bottom-nav shape) | README fetched directly: no hosted demo, only a GIF; a pub.dev package with no web build published. | **No live demo exists.** |
+
+None of the four had a live demo, so no Playwright side-by-side against a running
+reference was possible for any of the four external repos — that limitation is
+now demonstrated, not assumed. Where each screen's row above already carries a
+static-screenshot comparison (the repo's own `screenshots/*.png` alongside our
+`ours-emulator-*.png`), that stands as the honest equivalent: a real image
+comparison, correctly labelled as static-vs-live rather than live-vs-live.
+
+**Not part of this check, and correctly so:** `scan kiosk`'s reference is
+`kiosk_web`'s own `/session/deposit` page — an in-repo reuse, not something
+"found online," so the external-template gate doesn't apply to it (same
+reasoning that already excluded it from the four repos above). Its ultimate
+origin, `yudielcurbelo/react-qr-scanner`, already has a confirmed live demo
+(`yudielcurbelo.github.io/react-qr-scanner`), Playwright-screenshotted for the
+kiosk's own `/session/deposit` gate — see that row in the table above. `home`,
+`charging`, `credit balance`, `deposit history`, `login`, `register`, `splash`
+and `onboarding` all have `EcoCharge.pdf` (the deck) as a primary or contributing
+reference; a PDF deck has no live web demo to check either, and was never
+claimed to.
+
+**2. Mascot-placement audit, all 12 screens against brief §3.3's App row
+("splash, onboarding, home greeting, empty states — no deposits, no kiosks —
+update-required") and §6 B7 ("empty and error states: mascot + one warm
+sentence + one clear action"):**
+
+| Screen | Mascot? | Reasoning |
+|---|---|---|
+| `splash` | Already had it | Named in §3.3; done in the original pass. |
+| `onboarding` (slide 1) | Already had it | Named in §3.3; done in the original pass. |
+| `update-required` | Already had it | Named in §3.3; done in the original pass. |
+| `home` | **Added 2026-09-23** | §3.3 names "home greeting" explicitly; this screen had ZERO mascot presence despite that. New `EcoMascot(size: 44)` beside the greeting text (`home_screen.dart`), matching how the kiosk's own session-hub greeting already pairs the mascot with a personalised welcome. |
+| `credit balance` (no-transactions empty state) | **Added 2026-09-23** | Not literally named in §3.3 ("no deposits, no kiosks"), but the same class of zero-data empty state B7 targets, and the exact kind of gap this correction was opened to find. Was a plain `Icons.receipt_long_outlined` + text; now the shared `MascotEmptyState` (mascot + "You haven't earned or spent any credits yet…" + a real "Scan a Kiosk" action → `/scan`). |
+| `deposit history` (no-deposits empty state) | **Added 2026-09-23** | §3.3's literal "no deposits" case. Was `Icons.local_drink_outlined` + text; now `MascotEmptyState` with a "Scan a Kiosk" action. **Deliberately NOT applied to the separate filtered-mismatch message** ("No deposits match this filter") — that's not a zero-data state, just a filter that currently matches nothing, and the `SegmentedButton` to undo it is already on screen; giving it the same full mascot treatment as genuine emptiness would blur the two apart. |
+| `kiosk list` (no-kiosks / load-error state) | **Added 2026-09-23** | §3.3's literal "no kiosks" case. Previously had no icon at all — just a line of plain text reusing `_error ?? 'No kiosks found'` for both a genuine zero-result state and a real fetch failure. Now `MascotEmptyState` with a "Try Again" action wired to the real `_load()` retry, covering both cases the old text silently conflated. |
+| `login`, `register` | **Deliberately not added** | Not named in §3.3's App row. The deck's own reference mockups for these screens (`EcoCharge.pdf` p.39/40/53/54/74/75) show a clean wave-header form with no mascot — a considered difference from the kiosk's own `/auth` (a different screen concept: pairing a physical kiosk, not a personal account form). Forcing a mascot into the auth form would depart from the deck reference these screens were deliberately built against. |
+| `scan kiosk` | **Deliberately not added** | Not named in §3.3. It's a full-bleed live camera view; the finder-bracket chrome and status pill already occupy the frame, and a mascot overlay would compete with the one thing the screen has to show clearly (B1 — one focal point). |
+| `charging` | **Deliberately not added** | Not named in §3.3. The countdown ring is the screen's one deliberate focal point (B1); a mascot alongside it would create a second visual anchor competing with the first. |
+| `profile` | **Deliberately not added** | Not named in §3.3. The user's own avatar photo is already this screen's identity anchor (the deck's p.17/29/37 personal card, built around a real photo, not an illustration) — a mascot next to it would compete for the same visual role the avatar already fills. Considered and rejected, not overlooked. |
+
+**Still an open, unresolved verification gap, not newly discovered but re-stated
+so it isn't silently dropped again:** the 1-in-100 male-mascot easter egg's
+force flag (`?mascot=male`, `eco_mascot.dart`'s `forcedMascot()`) reads via
+`Uri.base.queryParameters`, which is live only on Flutter web and always empty
+on Android/iOS. `flutter build web` is still broken in this environment (see
+`08-master-checklist.md` E3 — a `flutter_web_sdk` cache-delete failure,
+reproduced repeatedly, not fixed) — so the easter egg has never been visually
+verified on the App surface, on any of the 12 screens, before or after this
+correction pass. It rolls correctly by code (same `Random.secure()`/modulo-bias
+guard as `kiosk_web`/`web_console`'s already-verified `lib/mascot.ts`), but that
+is code review, not a screenshot. Unblocking `flutter build web` is tracked in
+the E3 checklist entry, not solved here.
+
+**Also found and fixed while looking at the Home screenshot:** Home's "Recent
+Deposits" section rendered NOTHING for an account with no deposits (a heading
+over blank space). It now says "Your first recycled bottle will show up here." —
+plain text, not a second mascot, because Buer is already in the greeting on the
+same screen.
+
+**Verified live on the Android emulator** (`emulator-5554`, logged in as the
+disposable test account, against the live API on rotation 15), 2026-09-24:
+- `home/ours-emulator-light-mascot.png`, `…-dark-mascot.png` — Buer beside the
+  greeting, circle crop, no waist edge on either theme.
+- `credit-balance/ours-emulator-light-empty-mascot.png`, `…-dark-…` and
+  `deposit-history/ours-emulator-light-empty-mascot.png`, `…-dark-…` — mascot,
+  sentence, action. Tapping "Scan a Kiosk" really opened the scan screen (the
+  Android camera prompt appeared).
+- `kiosk-list/ours-emulator-light-error-mascot.png` — reached with a REAL
+  failure (airplane mode on, Kiosks tab opened for the first time), not a code
+  edit. Airplane mode off, "Try Again" then loaded the live list (Kiosk-001,
+  4 of 4 slots free), proving the action is wired to the real retry.
+
+**NOT seen on screen:** the kiosk-list state in dark (same widget as the two dark
+shots above, not separately captured); Home's new "Recent Deposits" sentence —
+the emulator stopped booting before it could be reinstalled (qemu hung at
+~190 MB three times with ~2-5 GB free; crash record noted 517 MB free). It is
+in the shipped 1.3.0 APK and `flutter analyze` is clean, but that is code
+review, not a screenshot. `flutter test`: 13 passed.
+
+**Released as app 1.3.0+4 (G9), 2026-09-24:** the 12-screen redesign and the
+theme picker had been committed after 1.2.0+3 without a version bump, so no APK
+had carried them. Version bumped, a signed release APK built after the bump
+(`aapt2`: `versionCode='4' versionName='1.3.0'`; signer SHA-256 `cf0ff1…dcab8c7a`
+= the release keystore; bakes the rotation-15 API host, not rotation 14's),
+changelog entry written, `APK_VERSION` 1.3.0, website rebuilt and deployed
+(live `/download` shows `v1.3.0`; the served APK's SHA-256 `0fc221cb…` equals
+the built file's). `LATEST_APP_VERSION` raised to 1.3.0 on the host (nudge
+only); `MIN_APP_VERSION` left at 1.1.0 — the hard-block decision stays with a
+deploy session, as before.
+
 ## Fonts
 
 | Font | Use | Licence |

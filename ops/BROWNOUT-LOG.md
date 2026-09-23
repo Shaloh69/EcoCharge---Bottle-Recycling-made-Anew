@@ -29,6 +29,62 @@ Newest first. Keep each field factual and say how each claim was verified.
 
 ---
 
+## 2026-09-23 18:33 — host lost power (unclean), came back 19:46 with everything running; fifteenth tunnel rotation; kiosk PC offline separately
+
+- **Detected by:** the UI session on 2026-09-24 00:18, when the phone app on the
+  emulator failed login with `Failed host lookup:
+  'bones-its-perception-aircraft.trycloudflare.com'`. `nslookup` → Non-existent
+  domain; SSH to the host by name answered normally.
+- **What happened (System event log, not inferred):** `6008` "previous system
+  shutdown at 6:33:01 PM … was unexpected" and Kernel-Power `41` "rebooted
+  without cleanly shutting down" → a power loss at **18:33:01**. It booted at
+  19:35, winlogon powered it off again at 19:35:52 (`1074`, reason untitled),
+  and it booted for good at **19:46:05**. `LastBootUpTime` 2026-09-23 19:45:51.
+- **Down for:** ~1 h 13 min for the machine (18:33 → 19:46). The public side
+  was then down **~4.5 h more**: services and tunnels were back by 19:52, but
+  every client still pointed at rotation 14's hostnames until this recovery
+  (00:18-00:30 on 2026-09-24).
+- **Came back on its own?:** **yes, all of it.** Ports 3306 and 30010-30014
+  bound, all 16 `EcoCharge*` tasks in their normal state, 6 cloudflared
+  processes. The tunnels logged ~20 s restart loops from 19:50:00 to 19:51:32
+  (DNS not ready yet after boot), then held. Their err logs then show
+  `Failed to refresh DNS local resolver … i/o timeout` every ~5 min all night
+  without dropping the tunnel, so that line is noise, not an outage.
+- **Tunnel rotation #:** **15.** api `uri-township-advertisements-and`, admin
+  `porter-determination-closed-reply`, ai `moisture-initiatives-adam-processing`,
+  kiosk `alternatively-ted-editions-packing`, web `boating-grand-alumni-pendant`.
+- **Recovery, the runbook in order:** all five new URLs from outside before
+  touching anything (api `/health` 200, admin `/login` 200, ai `/health` 200,
+  kiosk `/` 307 → `/start`, web `/` 200) → `ops/repoint_tunnels.ps1` (BOM check
+  `35 32 63` / `78 69 88` / `78 69 88`, every trycloudflare reference a new host,
+  localhost values kept) → dev machine: both `.env.local` and `api_service.dart`
+  re-pointed → clean rebuilds, **web_console** `N1vUrRVMmixYkYDqgB6mt` (new
+  host in 2 chunks, old host in 0 files outside `.next/cache`) and **kiosk_web**
+  `fbJNL_AnxSDXBbfTsd5B1` (4 chunks, 0) — neither app had a commit since its
+  last deploy, so this shipped only the hostname → tarball, extract to a
+  staging folder, swap, stop the port's node process and let the `.bat` loop
+  restart it (console back on 30011 in 16 s, previous kept as
+  `.next_prev_20260924_002504`; kiosk on 30013 in 10 s, previous
+  `.next_prev_20260924_002528`) → API restarted.
+- **Verified by:** a fresh `[Startup] Ready` at `2026-09-23T16:26:22Z`, 23 s
+  after the restart; `GET /api/app-config` → `download_url`
+  `boating-grand-alumni-pendant…/download`, `kiosk_url`
+  `alternatively-ted-editions-packing…`; CORS preflight from the new kiosk and
+  admin origins → `Access-Control-Allow-Origin` echoing each; kiosk
+  `/api/health-ai` → `online:true, keyConfigured:true`; `/api/health-backend` →
+  `online:true, status:200, url:http://localhost:30010`.
+- **Still open:**
+  - **No fresh `POST /telemetry`.** The kiosk PC (`desktop-5nrh6ug`) is
+    **offline** — `tailscale status` from the host: `offline, last seen 3h ago`
+    (≈ 21:30 on 2026-09-23, two hours AFTER the host was back, so not the same
+    event); SSH to 100.113.67.13 timed out. **Needs a person at the machine.**
+    This is the fourth time the two machines have gone down close together.
+  - **`MIN_APP_VERSION`/`LATEST_APP_VERSION` read `1.1.0`** while the served
+    APK is 1.2.0. Unchanged by this recovery; a deploy-session item.
+  - **The public APK still bakes rotation 14's API host.** `api_service.dart` is
+    re-pointed in the repo; the APK is rebuilt in the same pass as the pending
+    app release (G9), not separately.
+
 ## 2026-09-21 04:32 — the HOST stayed up; every tunnel died at once and nothing restarted them; fourteenth tunnel rotation
 
 - **Detected by:** the UI session on 2026-09-22 00:2x, before a deploy: every

@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-09-24",
+    title: "A redesigned app, a dark mode you can choose, and Buer keeping you company",
+    items: [
+      "Every screen has been redesigned: sign-in, home, scanning a kiosk, charging, your credits, your deposits, the kiosk list and your profile.",
+      "Dark mode follows your phone's setting, and you can now override it: Profile → Account Settings → Appearance lets you pick System, Light or Dark. Your choice is remembered after the app closes.",
+      "Buer, the EcoCharge mascot, greets you on the home screen. She also steps in when there is nothing to show yet, with a button that takes you to the next useful step.",
+      "Your credit and deposit lists can now be filtered (earned or used, accepted or rejected) and are grouped by day.",
+      "If the kiosk list cannot load, the app now says so and gives you a Try Again button, instead of claiming there are no kiosks.",
+      "The charging countdown is now a ring that shrinks as your time runs down.",
+    ],
+  },
+  {
     date: "2026-09-23",
     title: "The app is now called EcoCharge — a fresh install, with a real icon and a real signature",
     items: [

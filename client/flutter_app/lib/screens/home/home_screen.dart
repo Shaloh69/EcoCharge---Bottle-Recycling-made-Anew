@@ -6,6 +6,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/services/api_service.dart';
 import 'package:ecocharge/widgets/credit_balance_card.dart';
+import 'package:ecocharge/widgets/eco_mascot.dart';
 import 'package:ecocharge/widgets/update_nudge.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -123,6 +124,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 // above it would compete for attention instead of framing it.
                 Row(
                   children: [
+                    // Brief §3.3 App placement matrix: "home greeting" — Buer
+                    // welcoming the person in, beside their own identity
+                    // (the avatar) rather than replacing it.
+                    const EcoMascot(size: 44),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,6 +238,18 @@ class _HomeScreenState extends State<HomeScreen> {
                           .fadeIn(duration: 280.ms)
                           .slideX(begin: 0.04, end: 0, duration: 280.ms),
                     ),
+                // A plain line, not a second mascot: Buer is already in the
+                // greeting at the top of this screen.
+                if (!_loading && _deposits.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      'Your first recycled bottle will show up here.',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

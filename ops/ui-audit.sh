@@ -131,7 +131,14 @@ done
 zero "user-visible fields still reading flutter_app / Flutter App" "$ident" "launcher label, web manifest, iOS name"
 appid=0; grep -q 'com\.example\.' $F/android/app/build.gradle.kts 2>/dev/null && appid=1
 zero "Android applicationId is still com.example.*" "$appid" "renaming it = new app on the phone; see brief"
-sign=0; grep -q 'signingConfigs.getByName("debug")' $F/android/app/build.gradle.kts 2>/dev/null && sign=1
+# Only a build that never selects the release key counts. The debug config
+# also appears as the fallback for a checkout without key.properties, which is
+# correct and is not a debug-signed release.
+sign=0
+if grep -q 'signingConfigs.getByName("debug")' $F/android/app/build.gradle.kts 2>/dev/null \
+   && ! grep -q 'signingConfigs.getByName("release")' $F/android/app/build.gradle.kts 2>/dev/null; then
+  sign=1
+fi
 zero "release build is signed with the DEBUG key" "$sign" "lose/replace that key = no in-place updates"
 stock=0
 SDK="${FLUTTER_ROOT:-/d/Projects-Shem/Flutter/flutter}"
