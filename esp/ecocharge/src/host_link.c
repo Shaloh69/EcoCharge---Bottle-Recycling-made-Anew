@@ -143,10 +143,30 @@ static void _execute(const char *json)
         conveyor_stop();
     } else if (_json_str_is(json, "cmd", "reverse_conveyor")) {
         conveyor_reverse();
+
+    // The two bottle verbs were in the old HTTP poller (api_client.c) and were
+    // LOST when rev 5.0.0 replaced it with this file. The server kept queueing
+    // them, the board ignored both, and the FSM never left SCANNING: no
+    // accepted bottle was ever dropped, so every deposit ran out the kiosk's
+    // bin wait ("bin took too long" - even with a hand over the sensor, which
+    // the FSM only reads in DROPPING), and no rejected bottle was ever
+    // reversed out. Found 2026-09-24 from the bridge log: approve_bottle sent
+    // twice, fsm_state=scanning throughout.
+    } else if (_json_str_is(json, "cmd", "approve_bottle")) {
+        ESP_LOGI(HL_TAG, "cmd approve_bottle");
+        bottle_fsm_approve();
+    } else if (_json_str_is(json, "cmd", "reject_bottle")) {
+        ESP_LOGI(HL_TAG, "cmd reject_bottle");
+        bottle_fsm_reject();
+
     } else if (_json_str_is(json, "cmd", "ping")) {
         host_link_send_event("pong", "");
     } else {
+        // Also sent as an EVENT: a bare ESP_LOG line has no EC> prefix, so the
+        // bridge drops it and an ignored command leaves no trace anywhere -
+        // which is how the missing bottle verbs went unnoticed for 13 days.
         ESP_LOGW(HL_TAG, "unknown command: %.80s", json);
+        host_link_send_event("unknown_cmd", "");
     }
 }
 

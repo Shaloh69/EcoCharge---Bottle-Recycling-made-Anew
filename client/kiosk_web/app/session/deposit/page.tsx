@@ -520,7 +520,11 @@ function DepositContent() {
         setStatusMsg("Bin confirmation timed out. No credits awarded.");
         setTimeout(() => goToRejected("bin_timeout"), 2000);
       }
-    }, 12000); // 10s firmware timeout + 2s SSE travel buffer
+    // Must outlast the board's own worst case, so its verdict ("not detected")
+    // wins over this fallback: approve_bottle delivery (bridge polls ~2 s) +
+    // BOTTLE_BIN_TIMEOUT_MS 8 s + BOTTLE_BIN_RECHECK_MS 4 s + one telemetry
+    // cycle 2 s = ~16 s. It said "10s firmware timeout" and waited 12.
+    }, 18000);
 
     return () => clearTimeout(timer);
   }, [binPending, mode, router]);
