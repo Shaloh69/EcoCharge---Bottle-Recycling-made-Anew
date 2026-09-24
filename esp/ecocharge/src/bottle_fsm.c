@@ -37,6 +37,9 @@ static volatile bool               s_approve_req     = false;
 static volatile bool               s_reject_req      = false;
 static volatile bool               s_bin_confirmed   = false;
 static volatile bool               s_scan_timed_out  = false;
+// Whether this drop's bin_result event already went out (from DROPPING on a
+// hit, or from CONFIRMING with the final verdict) - exactly one per drop.
+static bool                        s_bin_result_sent = false;
 // Increments on every completed nudge. The kiosk uses the change, not the
 // value, to know a fresh stationary window just began.
 static uint32_t                    s_nudge_seq       = 0;
@@ -115,6 +118,8 @@ static void _bottle_fsm_task(void *arg)
             if (s_approve_req) {
                 s_approve_req = false;
                 ESP_LOGI(LOG_TAG, "Bottle approved — dropping into bin");
+                s_bin_confirmed   = false;
+                s_bin_result_sent = false;
                 conveyor_set_speed(CONVEYOR_SPEED_FAST);
                 conveyor_forward();
                 drop_start_tick = xTaskGetTickCount();
@@ -174,11 +179,17 @@ static void _bottle_fsm_task(void *arg)
 
         // ----------------------------------------------------------------
         case BOTTLE_FSM_DROPPING:
-            // Wait until bin sensor detects the bottle
-            if (ultrasonic_bottle_in_bin()) {
+            // Ping the two bin sensors ourselves, every tick, rather than read
+            // the sensor task's last sweep: a falling bottle is in a beam for
+            // ~0.1 s, and a sweep that samples each sensor every few hundred ms
+            // simply misses it. One hit is enough (see ultrasonic.c _bin_hit).
+            if (ultrasonic_read_bin_fast()) {
                 conveyor_stop();
                 s_bin_confirmed = true;
                 ESP_LOGI(LOG_TAG, "Bottle confirmed in bin");
+                // Now, not in the next telemetry frame: the kiosk is waiting.
+                host_link_send_event("bin_result", "\"confirmed\":true");
+                s_bin_result_sent = true;
                 _set_state(BOTTLE_FSM_CONFIRMING);
                 break;
             }
@@ -208,7 +219,7 @@ static void _bottle_fsm_task(void *arg)
                 TickType_t recheck_start = xTaskGetTickCount();
                 int consecutive = 0;
                 while (pdTICKS_TO_MS(xTaskGetTickCount() - recheck_start) < BOTTLE_BIN_RECHECK_MS) {
-                    if (ultrasonic_bottle_in_bin()) {
+                    if (ultrasonic_read_bin_fast()) {
                         consecutive++;
                         if (consecutive >= BOTTLE_BIN_CONFIRM_SAMPLES) {
                             s_bin_confirmed = true;
@@ -218,11 +229,21 @@ static void _bottle_fsm_task(void *arg)
                     } else {
                         consecutive = 0;
                     }
-                    vTaskDelay(pdMS_TO_TICKS(100));
+                    vTaskDelay(pdMS_TO_TICKS(BOTTLE_BIN_WATCH_MS));
                 }
                 if (!s_bin_confirmed) {
                     ESP_LOGW(LOG_TAG, "Bin re-check exhausted — no bottle confirmed");
                 }
+            }
+
+            // The FINAL verdict, once. The server rejects a deposit only on
+            // this - never on a telemetry frame that merely says "confirming,
+            // not in bin", which is also true for the whole re-check above.
+            if (!s_bin_result_sent) {
+                host_link_send_event("bin_result", s_bin_confirmed
+                                     ? "\"confirmed\":true"
+                                     : "\"confirmed\":false");
+                s_bin_result_sent = true;
             }
 
             // Telemetry task will report bottle_in_bin=s_bin_confirmed.
@@ -246,7 +267,10 @@ static void _bottle_fsm_task(void *arg)
 
         } // switch
 
-        vTaskDelay(pdMS_TO_TICKS(100)); // 10 Hz FSM tick
+        // 10 Hz normally; while a bottle is dropping, as fast as the bin watch
+        // can usefully run.
+        vTaskDelay(pdMS_TO_TICKS(s_state == BOTTLE_FSM_DROPPING
+                                 ? BOTTLE_BIN_WATCH_MS : 100));
     }
 }
 

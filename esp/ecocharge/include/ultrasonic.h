@@ -113,4 +113,12 @@ bool ultrasonic_bottle_at_entrance(void);
  */
 bool ultrasonic_bottle_in_bin(void);
 
+/**
+ * @brief Read ONLY the two bin sensors, back to back, and return true if
+ *        either one sees something nearer than its calibrated empty distance.
+ *        For the drop window: a falling bottle crosses a beam in ~0.1 s, far
+ *        shorter than a full sweep, so it is watched with this at ~20 Hz.
+ */
+bool ultrasonic_read_bin_fast(void);
+
 #endif // ULTRASONIC_H

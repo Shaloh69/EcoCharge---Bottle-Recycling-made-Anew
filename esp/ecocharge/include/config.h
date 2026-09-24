@@ -42,7 +42,7 @@
 // System Identity
 // ----------------------------------------------------------------------------
 #define LOG_TAG             "ECOCHARGE"
-#define FIRMWARE_VERSION    "5.9.1"
+#define FIRMWARE_VERSION    "5.10.0"
 
 // ----------------------------------------------------------------------------
 // Conveyor Motor — L298N H-Bridge Driver
@@ -180,6 +180,13 @@
 #define ULTRASONIC_BIN_TOP_EMPTY_CM       37.3f
 #define ULTRASONIC_BIN_BOT_EMPTY_CM       37.8f
 #define ULTRASONIC_BIN_DETECT_MARGIN_CM    5.0f
+// Fast bin watch while a bottle drops (A 5.10.0). A falling bottle crosses a
+// beam in ~0.1 s; the full sweep samples each sensor only every ~0.2-0.7 s and
+// missed it (user: "it did not update, but when I put my hand in to get the
+// bottle it returned one"). During DROPPING the FSM pings just the two bin
+// sensors: top, GAP, bottom, WATCH, repeat - each sensor ~every 45 ms.
+#define ULTRASONIC_BIN_FAST_GAP_MS          20
+#define BOTTLE_BIN_WATCH_MS                 20
 
 // ----------------------------------------------------------------------------
 // Bottle FSM
@@ -264,13 +271,20 @@
 // ----------------------------------------------------------------------------
 // Polling intervals
 // ----------------------------------------------------------------------------
-#define COMMAND_POLL_MS      2000
-// 2 s, not 5: this is what the admin console's port cards wait on, and at 5 s
-// a relay switching felt slow to a person standing at the kiosk. The API
-// stores at most one row per 5 s regardless (routes/devices.ts), so the
-// database does not grow because the UI got quicker.
-#define TELEMETRY_POST_MS    2000
-#define SENSOR_SAMPLE_MS     500
+// How often the board drains its UART for commands. It is a non-blocking read
+// of a local buffer, so there is no reason to wait: at 2000 (the old value,
+// left from HTTP polling) an approve_bottle the bridge delivered instantly by
+// long-poll could sit here for up to 2 s before the belt reacted.
+#define COMMAND_POLL_MS        50
+// 500 ms (was 2 s, was 5 s before that): the kiosk and console readouts should
+// react in real time (user, 2026-09-24: "Real TIME reactions"). The API stores
+// at most one row per 5 s regardless (routes/devices.ts), so the database does
+// not grow because the UI got quicker. ~775 bytes x 2/s is ~13% of 115200 baud.
+#define TELEMETRY_POST_MS     500
+// Pause between full sweeps. The sweep itself takes ~70 ms (the 30 ms
+// anti-cross-talk gaps plus the pings), so this is ~6 sweeps a second - and
+// the entrance debounce (3 sweeps) confirms a bottle in ~0.5 s, not ~1.7 s.
+#define SENSOR_SAMPLE_MS      100
 #define HEALTH_PING_MS       240000  // ping /health every 4 min to keep Render awake
 
 // ----------------------------------------------------------------------------

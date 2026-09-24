@@ -5,6 +5,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 
 // ============================================================================
 // EcoCharge — HC-SR04 Ultrasonic Driver
@@ -21,6 +22,10 @@
 // ============================================================================
 
 static ultrasonic_data_t s_data = { 400.0f, 400.0f, 400.0f };
+// Two tasks now trigger sensors: the sensor task's full sweep and the bottle
+// FSM's fast bin watch. Two pings at once in the same bin would hear each
+// other's echoes, so every measurement holds this lock.
+static SemaphoreHandle_t s_measure_lock = NULL;
 // Consecutive sweeps the entrance has read below threshold. A single bad
 // sample must not be able to start the conveyor - see the constant's comment.
 static int s_entrance_streak = 0;
@@ -60,7 +65,7 @@ static int _idle_high_count(int echo_gpio)
 // same lesson as the API log printing defaults that looked like measurements.
 #define US_DONE(f) do { if (why) *why = (f); } while (0)
 
-static float _measure_cm(int trig_gpio, int echo_gpio, ultrasonic_fault_t *why)
+static float _measure_cm_raw(int trig_gpio, int echo_gpio, ultrasonic_fault_t *why)
 {
     // ECHO should idle LOW. If it is already high before we trigger anything,
     // the line is shorted, mis-wired, or the previous pulse never ended -
@@ -128,6 +133,25 @@ static float _measure_cm(int trig_gpio, int echo_gpio, ultrasonic_fault_t *why)
     return (float)pulse_us * 0.0343f / 2.0f;
 }
 
+static float _measure_cm(int trig_gpio, int echo_gpio, ultrasonic_fault_t *why)
+{
+    if (s_measure_lock) xSemaphoreTake(s_measure_lock, portMAX_DELAY);
+    float cm = _measure_cm_raw(trig_gpio, echo_gpio, why);
+    if (s_measure_lock) xSemaphoreGive(s_measure_lock);
+    return cm;
+}
+
+// Bottle-in-bin, for one pair of readings: nearer than the sensor's own
+// calibrated empty distance by a clear margin. A faulted read comes back as
+// ULTRASONIC_MAX_DISTANCE_CM, never nearer than empty, so a dead sensor cannot
+// fake a bottle. A single reading is enough: the empty bin never read below
+// 36.6 cm in hundreds of samples, and the trigger is 32.3 / 32.8 cm.
+static bool _bin_hit(float top_cm, float bot_cm)
+{
+    return (top_cm < ULTRASONIC_BIN_TOP_EMPTY_CM - ULTRASONIC_BIN_DETECT_MARGIN_CM) ||
+           (bot_cm < ULTRASONIC_BIN_BOT_EMPTY_CM - ULTRASONIC_BIN_DETECT_MARGIN_CM);
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -162,6 +186,8 @@ esp_err_t ultrasonic_init(void)
     };
     ret = gpio_config(&echo_cfg);
     if (ret != ESP_OK) return ret;
+
+    if (!s_measure_lock) s_measure_lock = xSemaphoreCreateMutex();
 
     ESP_LOGI(LOG_TAG, "Ultrasonic init — entrance T:%d/E:%d  bin_top T:%d/E:%d  bin_bot T:%d/E:%d",
              ULTRASONIC_ENTRANCE_TRIG_GPIO, ULTRASONIC_ENTRANCE_ECHO_GPIO,
@@ -235,8 +261,21 @@ bool ultrasonic_bottle_at_entrance(void)
 
 bool ultrasonic_bottle_in_bin(void)
 {
-    // A faulted read comes back as ULTRASONIC_MAX_DISTANCE_CM, which is never
-    // nearer than the empty distance, so a dead sensor cannot fake a bottle.
-    return (s_data.bin_top_cm < ULTRASONIC_BIN_TOP_EMPTY_CM - ULTRASONIC_BIN_DETECT_MARGIN_CM) ||
-           (s_data.bin_bot_cm < ULTRASONIC_BIN_BOT_EMPTY_CM - ULTRASONIC_BIN_DETECT_MARGIN_CM);
+    return _bin_hit(s_data.bin_top_cm, s_data.bin_bot_cm);
+}
+
+bool ultrasonic_read_bin_fast(void)
+{
+    // Top, a short gap so the first ping's echoes die out, then bottom. At
+    // ~37 cm an echo returns in ~2 ms; the gap is what keeps the two sensors
+    // in one box from hearing each other.
+    s_data.bin_top_cm = _measure_cm(ULTRASONIC_BIN_TOP_TRIG_GPIO,
+                                    ULTRASONIC_BIN_TOP_ECHO_GPIO, &s_faults.bin_top);
+    if (_bin_hit(s_data.bin_top_cm, ULTRASONIC_MAX_DISTANCE_CM)) return true;
+
+    vTaskDelay(pdMS_TO_TICKS(ULTRASONIC_BIN_FAST_GAP_MS));
+
+    s_data.bin_bot_cm = _measure_cm(ULTRASONIC_BIN_BOT_TRIG_GPIO,
+                                    ULTRASONIC_BIN_BOT_ECHO_GPIO, &s_faults.bin_bot);
+    return _bin_hit(ULTRASONIC_MAX_DISTANCE_CM, s_data.bin_bot_cm);
 }

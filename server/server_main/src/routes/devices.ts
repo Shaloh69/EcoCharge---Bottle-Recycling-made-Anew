@@ -29,9 +29,9 @@ import { DeviceRequest } from "../types";
 const router = Router();
 router.use(requireDeviceKey);
 
-// Telemetry arrives every ~2 s (ESP32-A rev 5.2.1) so the console updates
-// quickly; rows are still written at this interval so history stays readable
-// and the table does not grow 2.5x for no analytical gain.
+// Telemetry arrives every ~0.5 s (ESP32-A 5.10.0) so the kiosk and console
+// react in real time; rows are still written at this interval so history stays
+// readable and the table does not grow 10x for no analytical gain.
 const TELEMETRY_STORE_MS = 5000;
 const lastStoredAt = new Map<number, number>();
 
@@ -39,6 +39,61 @@ async function touchKiosk(kioskId: number) {
   return prisma.kiosk.update({
     where: { id: kioskId },
     data: { status: "online", lastSeenAt: new Date() },
+  });
+}
+
+/**
+ * Settle the kiosk's pending deposit from a bin verdict — at most once.
+ *
+ * Two paths report the same drop now: the board's `bin_result` event (instant)
+ * and the `bottle_in_bin` field in every telemetry frame while CONFIRMING (a
+ * backup, and several frames long at 2 Hz). Reading the deposit and then
+ * updating it let two of them both see "pending_bin" and both award credits,
+ * so the transition is claimed with ONE conditional update and only the winner
+ * awards and broadcasts.
+ */
+async function resolveBin(kioskId: number, confirmed: boolean, source: string) {
+  const pending = await prisma.bottleDeposit.findFirst({
+    where: { status: "pending_bin", session: { kioskId } },
+    include: { session: true },
+    orderBy: { timestamp: "desc" },
+  });
+
+  // Normal for every frame after the first: the deposit is already settled.
+  if (!pending) return;
+
+  const claimed = await prisma.bottleDeposit.updateMany({
+    where: { id: pending.id, status: "pending_bin" },
+    data: confirmed
+      ? { status: "confirmed" }
+      : { status: "rejected", creditsAwarded: 0 },
+  });
+
+  if (claimed.count !== 1) return;
+
+  if (confirmed) {
+    log.device(
+      `[Stage 5] deposit #${pending.id} confirmed in bin (${source}) — ${pending.creditsAwarded} credits → user #${pending.session.userId}`,
+    );
+    if (pending.creditsAwarded > 0) {
+      await awardCredits(
+        pending.session.userId,
+        pending.creditsAwarded,
+        "bottle_deposit",
+        pending.id,
+      );
+    }
+  } else {
+    log.deviceWarn(
+      `kiosk #${kioskId} — deposit #${pending.id} rejected: bottle not seen in bin (${source})`,
+    );
+  }
+
+  broadcastToKiosk(String(kioskId), {
+    type: "bottleInBin",
+    confirmed,
+    deposit_id: pending.id,
+    credits_awarded: confirmed ? pending.creditsAwarded : 0,
   });
 }
 
@@ -141,6 +196,11 @@ router.post(
         // scan loop on this so it is already waiting for the first nudge_done
         // instead of missing it and waiting a whole extra nudge cycle.
         broadcastToKiosk(String(kioskId), { bottleAtEntrance: true });
+      } else if (body.t === "bin_result") {
+        // The board's final bin verdict, sent the instant it knows (a hit
+        // during the drop) or once its re-check ends (a miss). The ONLY thing
+        // that rejects a deposit - see resolveBin.
+        await resolveBin(kioskId, body.confirmed === true, "event");
       } else {
         log.device(`kiosk #${kioskId} event — ${JSON.stringify(body).slice(0, 160)}`);
       }
@@ -389,76 +449,14 @@ router.post(
         }
       }
 
-      // ── Bin confirmation — award credits when bottle lands ────────────────────
+      // ── Bin confirmation (backup path) ─────────────────────────────────────
+      // The board's `bin_result` event settles a drop instantly; this catches
+      // the case where that one event was lost. Confirm only: "confirming and
+      // not in bin" is also what the board reports for the whole of its 4 s
+      // re-check, and rejecting on it threw away bottles the re-check was
+      // about to find. A miss is settled by the event alone.
       if (bottle_in_bin === true) {
-        log.device(
-          `[Stage 5] bottle_in_bin=true received from ESP32 — kiosk #${kioskId}, looking for pending deposit`,
-        );
-
-        const pendingDeposit = await prisma.bottleDeposit.findFirst({
-          where: { status: "pending_bin", session: { kioskId } },
-          include: { session: true },
-          orderBy: { timestamp: "desc" },
-        });
-
-        if (pendingDeposit) {
-          log.device(
-            `[Stage 5] Confirming deposit #${pendingDeposit.id} — ${pendingDeposit.creditsAwarded} credits → user #${pendingDeposit.session.userId}`,
-          );
-
-          await prisma.bottleDeposit.update({
-            where: { id: pendingDeposit.id },
-            data: { status: "confirmed" },
-          });
-
-          if (pendingDeposit.creditsAwarded > 0) {
-            await awardCredits(
-              pendingDeposit.session.userId,
-              pendingDeposit.creditsAwarded,
-              "bottle_deposit",
-              pendingDeposit.id,
-            );
-            log.device(
-              `kiosk #${kioskId} — awarded ${pendingDeposit.creditsAwarded} credits to user #${pendingDeposit.session.userId}`,
-            );
-          }
-
-          broadcastToKiosk(String(kioskId), {
-            type: "bottleInBin",
-            confirmed: true,
-            deposit_id: pendingDeposit.id,
-            credits_awarded: pendingDeposit.creditsAwarded,
-          });
-        } else {
-          log.deviceWarn(
-            `kiosk #${kioskId} — bottle_in_bin=true but no pending deposit found`,
-          );
-        }
-      } else if (bottle_in_bin === false && fsm_state === "confirming") {
-        log.device(
-          `kiosk #${kioskId} — bin timeout (fsm=confirming), rejecting pending deposit`,
-        );
-
-        const pendingDeposit = await prisma.bottleDeposit.findFirst({
-          where: { status: "pending_bin", session: { kioskId } },
-          orderBy: { timestamp: "desc" },
-        });
-
-        if (pendingDeposit) {
-          await prisma.bottleDeposit.update({
-            where: { id: pendingDeposit.id },
-            data: { status: "rejected", creditsAwarded: 0 },
-          });
-          log.deviceWarn(
-            `kiosk #${kioskId} — deposit #${pendingDeposit.id} rejected (bin timeout)`,
-          );
-        }
-
-        broadcastToKiosk(String(kioskId), {
-          type: "bottleInBin",
-          confirmed: false,
-          credits_awarded: 0,
-        });
+        await resolveBin(kioskId, true, "telemetry");
       }
 
       // Port status is computed once and sent to BOTH audiences: it carries
