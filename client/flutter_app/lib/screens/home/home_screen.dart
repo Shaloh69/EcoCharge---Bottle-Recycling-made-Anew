@@ -5,6 +5,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/services/friendly_error.dart';
+import 'package:ecocharge/widgets/charging_now_card.dart';
 import 'package:ecocharge/widgets/credit_balance_card.dart';
 import 'package:ecocharge/widgets/eco_mascot.dart';
 import 'package:ecocharge/widgets/update_nudge.dart';
@@ -19,6 +21,7 @@ class _HomeScreenState extends State<HomeScreen> {
   ApiUser? _user;
   List<ApiDeposit> _deposits = [];
   List<ApiKiosk> _kiosks = [];
+  List<ApiChargingSession> _charging = [];
   bool _loading = true;
   Timer? _refreshTimer;
 
@@ -81,6 +84,41 @@ class _HomeScreenState extends State<HomeScreen> {
       final user = await ApiService.getMe();
       if (mounted) setState(() => _user = user);
     } catch (_) {}
+    await _loadCharging();
+  }
+
+  // Separate from _load on purpose: a failure here must not blank the rest of
+  // Home, and a stale list is better than none while the network recovers.
+  Future<void> _loadCharging() async {
+    try {
+      final sessions = await ApiService.getMyActiveCharging();
+      if (mounted) setState(() => _charging = sessions);
+    } catch (_) {}
+  }
+
+  Future<void> _stopSession(ApiChargingSession s) async {
+    try {
+      await ApiService.stopCharging(s.id);
+      if (mounted) AppToast.success(context, 'Port ${s.portNumber} stopped.');
+    } catch (e) {
+      if (mounted) {
+        AppToast.error(
+          context,
+          friendlyError(
+            e,
+            fallback: "We couldn't stop port ${s.portNumber}. Try again.",
+          ),
+        );
+      }
+    }
+    await _loadCharging();
+  }
+
+  String _kioskName(int id) {
+    for (final k in _kiosks) {
+      if (k.id == id) return k.name;
+    }
+    return 'Kiosk #$id';
   }
 
   Future<void> _load() async {
@@ -101,6 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
+    await _loadCharging();
   }
 
   @override
@@ -165,6 +204,29 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
                 const SizedBox(height: 20),
+                // The person's own live sessions first: the one thing on this
+                // screen that is running out while they look at it.
+                if (_charging.isNotEmpty) ...[
+                  Text('Charging now', style: textTheme.titleLarge),
+                  const SizedBox(height: 12),
+                  for (final s in _charging)
+                    ChargingNowCard(
+                      key: ValueKey(s.id),
+                      session: s,
+                      kioskName: _kioskName(s.kioskId),
+                      onStop: () => _stopSession(s),
+                      onTimeUp: _loadCharging,
+                      onOpen: () => context.go(
+                        '/charging',
+                        extra: {
+                          'sessionId': s.id,
+                          'durationSeconds': s.remainingSeconds(),
+                          'portNumber': s.portNumber,
+                        },
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                ],
                 // Optional-tier update nudge (Phase E3b). Renders nothing unless
                 // the gate says `optional` and this exact version hasn't been
                 // dismissed, so it costs nothing on the normal path.

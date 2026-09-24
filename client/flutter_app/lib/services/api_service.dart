@@ -115,6 +115,43 @@ class ApiKiosk {
       );
 }
 
+/// One of the signed-in person's own charging sessions, as
+/// `GET /api/charging/active` reports it (sessionToJson in routes/charging.ts).
+/// A person may hold several ports at once (user, 2026-09-18).
+class ApiChargingSession {
+  final int id;
+  final int kioskId;
+  final int portNumber;
+  final int creditsUsed;
+  final int durationSeconds;
+  final DateTime startedAt;
+  const ApiChargingSession({
+    required this.id,
+    required this.kioskId,
+    required this.portNumber,
+    required this.creditsUsed,
+    required this.durationSeconds,
+    required this.startedAt,
+  });
+  factory ApiChargingSession.fromJson(Map<String, dynamic> j) =>
+      ApiChargingSession(
+        id: j['id'] as int,
+        kioskId: (j['kiosk_id'] as num).toInt(),
+        portNumber: (j['port_number'] as num).toInt(),
+        creditsUsed: (j['credits_used'] as num?)?.toInt() ?? 0,
+        durationSeconds: (j['duration_seconds'] as num?)?.toInt() ?? 0,
+        startedAt: DateTime.parse(j['started_at'] as String).toLocal(),
+      );
+
+  /// Time left, from the phone's clock. Never negative: the server ends the
+  /// session itself when the time is up, and the list refreshes.
+  int remainingSeconds([DateTime? now]) {
+    final end = startedAt.add(Duration(seconds: durationSeconds));
+    final left = end.difference(now ?? DateTime.now()).inSeconds;
+    return left < 0 ? 0 : left;
+  }
+}
+
 /// One charging port at a kiosk, as `GET /api/kiosk/:id/ports` reports it.
 ///
 /// Mirrors `getPortStatus` in server/server_main/src/routes/kiosk.ts, the single
@@ -352,6 +389,15 @@ class ApiService {
 
   static Future<void> stopCharging(int sessionId) async {
     await _post('/api/charging/stop/$sessionId', {});
+  }
+
+  /// This account's sessions that are charging right now. The server scopes it
+  /// to the signed-in person, and /stop refuses anyone else's session.
+  static Future<List<ApiChargingSession>> getMyActiveCharging() async {
+    final list = await _get('/api/charging/active') as List;
+    return list
+        .map((e) => ApiChargingSession.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   // ── Avatar ────────────────────────────────────────────────────────────────

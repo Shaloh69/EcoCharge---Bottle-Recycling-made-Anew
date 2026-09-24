@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-09-24",
+    title: "See and stop your charging from your phone",
+    items: [
+      "The home screen now shows every port you are charging on, with the time left counting down live.",
+      "You can stop any of them early with the Stop button. The app asks first, and the port switches off right away. Time you haven't used isn't given back as credits.",
+      "Tap a charging port to open its full countdown.",
+    ],
+  },
+  {
+    date: "2026-09-24",
     title: "Clearer messages when something goes wrong",
     items: [
       "If sign-in or sign-up fails, the app now tells you what to do in one plain sentence. It used to show a block of technical text.",
