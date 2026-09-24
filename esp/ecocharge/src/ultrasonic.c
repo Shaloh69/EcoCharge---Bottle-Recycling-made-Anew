@@ -235,6 +235,8 @@ bool ultrasonic_bottle_at_entrance(void)
 
 bool ultrasonic_bottle_in_bin(void)
 {
-    return (s_data.bin_top_cm < ULTRASONIC_BIN_THRESHOLD_CM) ||
-           (s_data.bin_bot_cm < ULTRASONIC_BIN_THRESHOLD_CM);
+    // A faulted read comes back as ULTRASONIC_MAX_DISTANCE_CM, which is never
+    // nearer than the empty distance, so a dead sensor cannot fake a bottle.
+    return (s_data.bin_top_cm < ULTRASONIC_BIN_TOP_EMPTY_CM - ULTRASONIC_BIN_DETECT_MARGIN_CM) ||
+           (s_data.bin_bot_cm < ULTRASONIC_BIN_BOT_EMPTY_CM - ULTRASONIC_BIN_DETECT_MARGIN_CM);
 }

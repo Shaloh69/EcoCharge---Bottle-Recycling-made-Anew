@@ -42,7 +42,7 @@
 // System Identity
 // ----------------------------------------------------------------------------
 #define LOG_TAG             "ECOCHARGE"
-#define FIRMWARE_VERSION    "5.8.0"
+#define FIRMWARE_VERSION    "5.9.0"
 
 // ----------------------------------------------------------------------------
 // Conveyor Motor — L298N H-Bridge Driver
@@ -168,7 +168,18 @@
 // costs nothing real and rejects isolated noise. Mirrors
 // BOTTLE_BIN_CONFIRM_SAMPLES, which already does this for bin confirmation.
 #define ULTRASONIC_ENTRANCE_CONFIRM_SAMPLES  3
-#define ULTRASONIC_BIN_THRESHOLD_CM       20.0f  // bottle-in-bin if closer than 20 cm
+// Bottle-in-bin is judged against each sensor's CALIBRATED EMPTY distance, not a
+// fixed cutoff. Measured 2026-09-24 with the bin empty (user: "what's detecting
+// now is the calibrated distance"), ~40 sweeps each: bin_top 37.1-37.6 cm,
+// bin_bot 37.5-38.3 cm. The old fixed 20 cm could never fire for a bottle
+// resting more than 20 cm from the sensor in a 37.5 cm bin - every such
+// deposit ran out BOTTLE_BIN_TIMEOUT_MS ("bin took too long").
+//
+// The margin sits well above the idle scatter (+-0.6 cm) and well below any
+// bottle (6-9 cm across). Re-measure both after moving either sensor or the bin.
+#define ULTRASONIC_BIN_TOP_EMPTY_CM       37.3f
+#define ULTRASONIC_BIN_BOT_EMPTY_CM       37.8f
+#define ULTRASONIC_BIN_DETECT_MARGIN_CM    5.0f
 
 // ----------------------------------------------------------------------------
 // Bottle FSM

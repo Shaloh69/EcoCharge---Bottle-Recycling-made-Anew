@@ -135,6 +135,12 @@ router.post(
           seq: typeof body.seq === "number" ? body.seq : 0,
           stillMs: typeof body.still_ms === "number" ? body.still_ms : null,
         });
+      } else if (body.t === "bottle_detected") {
+        // The belt has just started for a bottle at the entrance. Telemetry
+        // says the same thing up to 2 s later; the deposit screen starts its
+        // scan loop on this so it is already waiting for the first nudge_done
+        // instead of missing it and waiting a whole extra nudge cycle.
+        broadcastToKiosk(String(kioskId), { bottleAtEntrance: true });
       } else {
         log.device(`kiosk #${kioskId} event — ${JSON.stringify(body).slice(0, 160)}`);
       }

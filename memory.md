@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-24 (18:00) — User at the bench: bin calibrated, "bin took too long" and "motor ran but didn't scan" fixed (A 5.9.0 + API)
+
+The user paused the UI work for a physical test: "calibrate the bin, what's detecting now is the calibrated distance", "it says bin took too long", and "the motor turned on but it did not scan right away".
+
+**Bin took too long — a threshold that could never fire.** Bottle-in-bin was `bin_top < 20 cm || bin_bot < 20 cm`, but the empty bin reads 37.5 cm on BOTH sensors. A bottle settling more than 20 cm from a sensor was never counted, so every such deposit ran out the 8 s + 4 s bin wait. A 5.9.0 judges each sensor against its own measured empty distance (37.3 / 37.8) minus a 5 cm margin. That works whichever way the sensors face (both reading the same 37.5 cm fits either side-mounted across the bin or top/bottom facing each other; I can't see which). The server's gauge now uses `bin_empty_cm` = 37.3 instead of the 60 placeholder, which had shown the empty bin as ~47% full.
+
+**Motor ran but no scan — the screen never heard about the bottle.** `bottle_at_entrance` in telemetry is the live "a bottle is here now" reading. The FSM starts the belt the instant the entrance is confirmed, the bottle leaves the sensor, and the 2 s telemetry frame almost never catches it: **zero `bottle_at_entrance=True` lines in the last 40,000 of the bridge log**, while the FSM sat in `scanning` for ~50 s (26 nudges) and timed out. The deposit screen only starts its scan loop on that `true`. Fix: A 5.9.0 emits a `bottle_detected` event the moment the belt starts; the API relays it as `bottleAtEntrance: true`, and the screen already acts on that from any event. No bridge or kiosk_web change needed (the bridge forwards every event; the screen ignores sensor-less events for its readout).
+
+**My own wrong turn, worth remembering:** I diffed the host's `server_main/src` against the repo, found it badly stale, and told the user the live API lacked the `/events` endpoint. It doesn't: the host only ever gets `dist/`. Its `src/` is a 2026-09-13 leftover, and the running `dist/` (2026-09-19) has everything. **Compare `dist` on the host, never `src`.** The API change shipped as one compiled `devices.js`, after confirming my build of the unchanged repo differs from the host's only by the new branch.
+
+**Deploy notes:** only A was flashed (`ops/flash_esp32a.ps1`; no A↔B version handshake; "Hash of data verified" ×3). The flashed image contains "5.9.0" and "bottle_detected", checked in `firmware.bin` because the boot event fires while the bridge is stopped. `docker exec … sh -c "…"` eats MySQL's backticks; pipe the SQL on stdin. `$ErrorActionPreference = "Stop"` turns MySQL's password warning into a fatal error.
+
+**Not yet proven:** both fixes need a real bottle. The next deposit should show "Bottle detected" as the belt starts, and a bin confirmation once the bottle lands in view of a bin sensor. `bin_full_cm` still needs measuring with a full bin.
+
+---
+
 ## 2026-09-24 (end) — UI redo session 10, continued: the website's token layer
 
 **Done:** the website's first step — tokens before pages. `app/globals.css` now holds the mandate's App+Website ramp in light and dark plus the image's brand greens, with a System/Light/Dark switcher that persists and sets `data-theme` before paint. Details and every measured contrast ratio: checklist Phase E, "Website — token layer".

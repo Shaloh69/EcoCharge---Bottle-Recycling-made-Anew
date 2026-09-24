@@ -158,11 +158,17 @@ files, then whatever specific phase or doc the current task actually touches.
   **Every supply, capacitor, divider and TRIG-level theory in the rules below
   was chasing this bug; treat them as history, not as open leads.** Lesson:
   never sleep inside a timing measurement, and never trust a comment's tick
-  length — read `CONFIG_FREERTOS_HZ`. **Still open (bench/calibration, not a
-  fault):** the entrance reads a steady ~3.5 cm, so the FSM treats it as a
-  bottle and keeps the belt nudging — find what is 3.5 cm in front of it or
-  calibrate the threshold from the empty-belt distance; bin-top scatters
-  78–171 cm while the belt moves — recheck with the belt stopped. **ESP32-A's
+  length — read `CONFIG_FREERTOS_HZ`. **Superseded 2026-09-24 (A 5.9.0):** the
+  old "entrance reads a steady 3.5 cm" and "bin-top scatters 78–171 cm" are gone.
+  With the machine idle the entrance now reads 27–74 cm (never under its 15 cm
+  trigger) and both bin sensors read a steady ~37.5 cm. **The bin is calibrated
+  to that empty reading:** bottle-in-bin fires when either bin sensor reads
+  more than 5 cm shorter than its own empty distance (`ULTRASONIC_BIN_*_EMPTY_CM`
+  in `config.h`), replacing a fixed "< 20 cm" that could never fire for a bottle
+  landing on the far half of a 37.5 cm bin. The server's fullness gauge uses
+  `bin_empty_cm` = 37.3 (set 2026-09-24); `bin_full_cm` is still the unmeasured
+  12 cm default. Moving either bin sensor or the bin means re-measuring both
+  places. **ESP32-A's
   stable wiring:** its own GND wire removed, ESP32-B's kept (7+ minutes, zero
   restarts, link up); with A's GND wire attached it crash-looped for two days.
 - **HISTORY — The ultrasonics are POWERED, CONNECTED and INTERMITTENT — not dead, and

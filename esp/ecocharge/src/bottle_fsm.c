@@ -86,6 +86,13 @@ static void _bottle_fsm_task(void *arg)
                 scan_last_nudge = xTaskGetTickCount();
                 scan_start_tick = scan_last_nudge;
                 _set_state(BOTTLE_FSM_SCANNING);
+                // Tell the kiosk NOW, not in the next 2 s telemetry frame. The
+                // deposit screen only starts its scan loop on bottleAtEntrance
+                // and then waits for a nudge_done; learning late meant it
+                // missed the first belt stop and waited a whole extra cycle,
+                // so the belt ran with no scan ("motor turned on but it did not
+                // scan right away", 2026-09-24).
+                host_link_send_event("bottle_detected", "");
             }
             break;
 
