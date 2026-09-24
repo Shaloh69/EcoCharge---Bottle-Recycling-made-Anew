@@ -35,12 +35,31 @@ router.use(requireDeviceKey);
 const TELEMETRY_STORE_MS = 5000;
 const lastStoredAt = new Map<number, number>();
 
+// Every committed write waits on MySQL's disk flush, which on this host
+// (Docker Desktop on Windows) is slow. At ESP32-A 5.10.0's 2 frames/s, writing
+// last_seen_at on EVERY frame queued each request behind the previous one's
+// COMMIT on the kiosk row: telemetry POSTs took 1-9 s and the bridge's reader
+// stalled with them (2026-09-24, processlist: COMMIT "waiting for handler
+// commit" + UPDATE kiosks in LOCK WAIT). The offline sweep's threshold is
+// 120 s, so recording "seen" every 10 s loses nothing.
+const TOUCH_KIOSK_MS = 10_000;
+const lastTouchedAt = new Map<number, number>();
+
 async function touchKiosk(kioskId: number) {
-  return prisma.kiosk.update({
+  const last = lastTouchedAt.get(kioskId) ?? 0;
+  if (Date.now() - last < TOUCH_KIOSK_MS) return;
+  lastTouchedAt.set(kioskId, Date.now());
+  await prisma.kiosk.update({
     where: { id: kioskId },
     data: { status: "online", lastSeenAt: new Date() },
   });
 }
+
+// Same reason, for charging sessions: persist the meter at most every 5 s,
+// unless something the rules depend on changed (see the metering loop).
+const METER_PERSIST_MS = 5_000;
+const sameTime = (a: Date | null | undefined, b: Date | null | undefined) =>
+  (a?.getTime() ?? null) === (b?.getTime() ?? null);
 
 /**
  * Settle the kiosk's pending deposit from a bin verdict — at most once.
@@ -395,6 +414,19 @@ router.post(
         };
 
         if (!r.end) {
+          // Skipping a write loses nothing: energy is integrated from the
+          // last SAVED lastMeteredAt, so the next saved tick covers the gap.
+          // But the over-limit window, class and peak must be saved the
+          // moment they change, or the rejection window would restart every
+          // frame and never mature.
+          const since = session.lastMeteredAt ?? session.startedAt;
+          const changed =
+            !sameTime(r.overLimitSince, session.overLimitSince) ||
+            r.deviceClass !== session.deviceClass ||
+            r.peakWatts !== session.peakWatts;
+          if (!changed && now.getTime() - since.getTime() < METER_PERSIST_MS) {
+            continue;
+          }
           await prisma.chargingSession.update({
             where: { id: session.id },
             data: metered,

@@ -6,6 +6,19 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-09-24 (20:55) — "The kiosk is not as responsive as before": 2 Hz telemetry swamped the API, and the bridge made events wait on it
+
+**Cause:** A 5.10.0 went from one telemetry frame every 2 s to one every 0.5 s. Each frame cost the API up to four writes: a `device_telemetry` insert, a `kiosk` status/lastSeenAt update, one `chargingSession` update per active port for metering, and a telemetry-history query with no `(kiosk_id, timestamp)` index. On Docker-on-Windows MySQL, where each COMMIT is slow, POSTs backed up to 3–9 s. The bridge sent telemetry **on its reader thread**, so during each slow POST it stopped reading the board. `bottle_detected`, `nudge_done` and `bin_result` then queued behind stale telemetry. Faster sampling made the whole kiosk slower.
+
+**Fix, three parts:**
+- **API:** the `touchKiosk` write is throttled to once per 10 s per kiosk (it is a liveness stamp). A meter write happens only when the device class, over-limit state or peak changes, or 5 s have passed. New migration `20260924000000_telemetry_kiosk_time_index`. Result: median 10 ms, p95 660 ms.
+- **Bridge:** telemetry now goes out from its own `telemetry_loop` thread over a keep-alive session. The loop always sends the NEWEST frame, and superseded frames are counted in STATS as `superseded=`. The reader never waits on a telemetry POST, so events go out at once however slow the API gets.
+- **Deploy:** deployed 20:53 (old file kept as `kiosk_bridge.py.bak-20260924`). 108 frames/min, 0 errors, 2 superseded in the first 2 minutes.
+
+**Lesson:** raising a sample rate multiplies every per-frame cost downstream. Before raising one, count the writes per frame, and never let a periodic stream share a thread with the latency-critical one.
+
+---
+
 ## 2026-09-24 (18:00) — User at the bench: bin calibrated, "bin took too long" and "motor ran but didn't scan" fixed (A 5.9.0 + API)
 
 The user paused the UI work for a physical test: "calibrate the bin, what's detecting now is the calibrated distance", "it says bin took too long", and "the motor turned on but it did not scan right away".

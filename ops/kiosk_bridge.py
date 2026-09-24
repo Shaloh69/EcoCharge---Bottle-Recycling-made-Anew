@@ -156,6 +156,14 @@ class Bridge:
         # Wall clock of the last EC> line, for the silence check below.
         self.last_rx = time.time()
         self.counts = {"telemetry": 0, "events": 0, "commands": 0, "errors": 0}
+        # Newest-frame handoff from the reader to telemetry_loop.
+        self._tele_lock = threading.Lock()
+        self._tele_latest = None
+        self._tele_ready = threading.Event()
+        self._tele_dropped = 0
+        # Kept-alive connection, used ONLY by telemetry_loop (requests.Session
+        # is not safe to share across threads).
+        self._tele_http = requests.Session()
         # The OTHER board's console port -- opened and read purely to keep it
         # drained. See drain_loop() for why that is load-bearing.
         self.secondary = {}
@@ -417,10 +425,37 @@ class Bridge:
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
     def post_telemetry(self, payload):
+        """Hand the newest frame to telemetry_loop and return at once.
+
+        This used to POST right here, on the READER thread. At 2 frames/s
+        (A 5.10.0) the API briefly took 3-9 s per frame (a slow MySQL commit,
+        2026-09-24), and every one of those seconds the reader stopped reading
+        the board - so bottle_detected, nudge_done and bin_result, which are
+        the time-critical lines, waited behind stale telemetry and the kiosk
+        felt sluggish. Now the reader never waits on the network for
+        telemetry, and a slow API costs superseded frames, not event latency.
+        """
         if self.dry_run:
             return
+        with self._tele_lock:
+            if self._tele_latest is not None:
+                self._tele_dropped += 1
+            self._tele_latest = payload
+        self._tele_ready.set()
+
+    def telemetry_loop(self):
+        while not self.stop.is_set():
+            if not self._tele_ready.wait(1):
+                continue
+            self._tele_ready.clear()
+            with self._tele_lock:
+                payload, self._tele_latest = self._tele_latest, None
+            if payload is not None:
+                self._send_telemetry(payload)
+
+    def _send_telemetry(self, payload):
         try:
-            r = self._timed("telemetry POST", lambda: requests.post(
+            r = self._timed("telemetry POST", lambda: self._tele_http.post(
                 f"{self.api}/api/devices/telemetry",
                 json=payload, headers=self._headers, timeout=10))
             if r.status_code >= 400:
@@ -448,14 +483,16 @@ class Bridge:
             self.counts["errors"] += 1
 
     def _timed(self, what, fn):
-        """Run fn, and log if it took long enough to stall the reader."""
+        """Run fn, and log if it was slow. Telemetry no longer runs on the
+        reader, so a slow POST now means superseded frames, not a stall."""
         t0 = time.time()
         try:
             return fn()
         finally:
             took = time.time() - t0
             if took > 3:
-                log("WARN", f"{what} took {took:.1f}s -- reader blocked that long")
+                log("WARN", f"{what} took {took:.1f}s -- API slow "
+                            f"(newer frames replace older ones meanwhile)")
 
     def poll_commands(self):
         if self.dry_run:
@@ -753,6 +790,7 @@ class Bridge:
                          f"events={self.counts['events']} "
                          f"commands={self.counts['commands']} "
                          f"errors={self.counts['errors']} "
+                         f"superseded={self._tele_dropped} "
                          f"serial={'up' if self.ser else 'down'} "
                          f"drained={','.join(self.secondary) or 'none'} "
                          f"drain_bytes={self.secondary_bytes}")
@@ -764,7 +802,8 @@ class Bridge:
             return 1
         threads = [threading.Thread(target=t, daemon=True)
                    for t in (self.reader_loop, self.command_loop,
-                             self.drain_loop, self.stats_loop)]
+                             self.drain_loop, self.stats_loop,
+                             self.telemetry_loop)]
         for t in threads:
             t.start()
         try:

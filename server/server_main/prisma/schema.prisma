@@ -183,6 +183,7 @@ model DeviceTelemetry {
   kiosk Kiosk @relation(fields: [kioskId], references: [id], onDelete: Cascade)
 
   @@index([kioskId])
+  @@index([kioskId, timestamp])
   @@map("device_telemetry")
 }
 
