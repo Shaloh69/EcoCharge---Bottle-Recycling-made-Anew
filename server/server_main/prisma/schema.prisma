@@ -15,7 +15,7 @@ model User {
   passwordHash      String   @map("password_hash") @db.VarChar(255)
   qrCode            String?  @unique @map("qr_code") @db.VarChar(64)
   profilePictureUrl String?  @map("profile_picture_url") @db.VarChar(512)
-  creditBalance     Int      @default(0) @map("credit_balance")
+  creditBalance     Float      @default(0) @map("credit_balance")
   isAdmin           Boolean  @default(false) @map("is_admin")
   createdAt         DateTime @default(now()) @map("created_at")
 
@@ -72,7 +72,7 @@ model BottleDeposit {
   volumeMl       Int?             @map("volume_ml")
   condition      BottleCondition?
   confidence     Float?
-  creditsAwarded Int              @default(0) @map("credits_awarded")
+  creditsAwarded Float              @default(0) @map("credits_awarded")
   status         DepositStatus    @default(pending_bin)
   timestamp      DateTime         @default(now())
 
@@ -98,8 +98,8 @@ model CreditTransaction {
   id           Int             @id @default(autoincrement())
   userId       Int             @map("user_id")
   type         TransactionType
-  amount       Int
-  balanceAfter Int             @map("balance_after")
+  amount       Float
+  balanceAfter Float             @map("balance_after")
   refType      String?         @map("ref_type") @db.VarChar(60)
   refId        Int?            @map("ref_id")
   timestamp    DateTime        @default(now())
@@ -120,7 +120,7 @@ model ChargingSession {
   userId          Int                   @map("user_id")
   kioskId         Int                   @map("kiosk_id")
   portNumber      Int                   @map("port_number")
-  creditsUsed     Int                   @map("credits_used")
+  creditsUsed     Float                   @map("credits_used")
   durationSeconds Int                   @map("duration_seconds")
   wattSnapshot    Float?                @map("watt_snapshot")
   // Load metering (services/loadMeteringService.ts), added 2026-09-13.

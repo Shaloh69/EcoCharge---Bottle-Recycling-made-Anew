@@ -73,6 +73,7 @@ Everything below is a **mandatory rule** I set on 2026-09-19.
 - deploy the website;
 - check it **live**: the card reads `Android · v1.4.1`, the served hash equals the build, and `/changelog` shows the entry;
 - set `LATEST_APP_VERSION` to `1.4.1` on the host.
+- **Before building it, make the app read credits as decimals** (2026-10-01, thesis Table 2.3): a 190 mL bottle earns 0.5. Today `api_service.dart` converts `credit_balance`, `credits_awarded`, `balance_after`, `credits_used` and the tariff's `credits` with `toInt()`, so 0.5 shows as 0 and 2.5 as 2. Show halves as "½" or "0.5 min".
 
 If the website redo stalls for days, ask me again rather than leaving phones on a dead host indefinitely.
 

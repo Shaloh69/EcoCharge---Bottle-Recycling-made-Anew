@@ -48,7 +48,8 @@ function sessionToJson(s: {
 const startSchema = z.object({
   kiosk_id: z.number().int().positive(),
   port_number: z.number().int().min(1).max(4),
-  credits: z.number().int().positive(),
+  // Points, in half-point steps: a 190 mL bottle earns 0.5 (Table 2.3).
+  credits: z.number().positive().multipleOf(0.5),
 });
 
 // POST /start

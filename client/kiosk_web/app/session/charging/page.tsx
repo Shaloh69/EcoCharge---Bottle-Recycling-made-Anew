@@ -71,6 +71,9 @@ type Refusal = {
   stay: boolean;
 };
 
+/** Spend steps in credits (= minutes since 2026-10-01). */
+const SPEND_LADDER = [0.5, 1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60];
+
 export default function ChargingPage() {
   const router = useRouter();
   const mascot = useMascot();
@@ -118,15 +121,24 @@ export default function ChargingPage() {
     ? Math.floor(tariff.max_charging_seconds / 60)
     : null;
   // Credits past this point are spent and buy nothing (calcDurationSeconds).
+  // Half-point steps: a 190 mL bottle earns 0.5 (thesis Table 2.3).
+  const floorHalf = (x: number) => Math.floor(x * 2) / 2;
   const maxSpend = Math.max(
-    1,
+    0.5,
     Math.min(
-      balance ?? 1,
+      floorHalf(balance ?? 1),
       perCredit && capMinutes
         ? Math.ceil(capMinutes / perCredit)
-        : (balance ?? 1),
+        : floorHalf(balance ?? 1),
     ),
   );
+  // Since 2026-10-01 a credit is one minute, so stepping by one would take 60
+  // taps to reach an hour. The buttons walk this ladder instead, and the
+  // person's whole balance is always the last stop.
+  const options = [
+    ...SPEND_LADDER.filter((v) => v < maxSpend),
+    maxSpend,
+  ];
   const minutes =
     perCredit === null
       ? null
@@ -137,7 +149,7 @@ export default function ChargingPage() {
     minutes !== null && capMinutes !== null && minutes >= capMinutes;
 
   useEffect(() => {
-    setSpend((s) => Math.min(Math.max(1, s), maxSpend));
+    setSpend((s) => Math.min(Math.max(0.5, s), maxSpend));
   }, [maxSpend]);
 
   const confirm = useCallback(async () => {
@@ -253,8 +265,14 @@ export default function ChargingPage() {
   const textRight = lay.textSide === "right";
   const t = (d: number) => ({ duration: reduce ? 0 : d });
   const rise = { hidden: { opacity: 0, y: 16 }, shown: { opacity: 1, y: 0 } };
-  const step = (by: number) =>
-    setSpend((s) => Math.min(maxSpend, Math.max(1, s + by)));
+  const step = (by: 1 | -1) =>
+    setSpend((s) => {
+      const at = options.findIndex((v) => v >= s);
+      const i = at === -1 ? options.length - 1 : at;
+      // Off the ladder (e.g. a balance of 7.5 shrank under it): snap first.
+      const next = options[i] !== s && by === -1 ? i - 1 : i + by;
+      return options[Math.min(options.length - 1, Math.max(0, next))];
+    });
 
   return (
     <KioskStage className="bg-ec-ground">
@@ -351,7 +369,7 @@ export default function ChargingPage() {
             <button
               aria-label="Less time"
               className="pointer-events-auto flex shrink-0 items-center justify-center rounded-full bg-ec-on-cta/15 outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-on-cta active:scale-95 disabled:opacity-40"
-              disabled={spend <= 1}
+              disabled={spend <= options[0]}
               style={{ width: 104, height: 104 }}
               type="button"
               onClick={() => step(-1)}

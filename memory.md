@@ -6,6 +6,33 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-01 (21:40) — Thesis Table 2.3 points, billing by charger strength, and does it pay?
+
+**Asked (user, with the thesis table):** points per bottle size (190 mL 0.5, 237–290 mL 1, 500 mL 3, 1 L 5, 1.5–1.75 L 8, 2 L 10), 1 point = 1 minute; points used faster the higher the charger's draw; and whether the machine returns money, at ₱18/kWh and ₱20/kg PET.
+
+**Done and live:**
+- Six-row table in settings (`credit_t1..6_min_ml/points/grams`). A bottle earns the largest row it reaches.
+- Credits are `DOUBLE` for the half point (migration `20261001000000_points_table_and_half_points`). Writes are rounded to halves.
+- 1 minute per point. Billing by charger strength: one point's energy = a minute at 15 W, so a 30 W charger spends points twice as fast. It has its own switch, `power_rate_enabled`, OFF until the current sensors are calibrated, per the load-policy rule.
+- The kiosk shows the table as a 3×2 grid. The charging picker walks a ½…60-minute ladder.
+- Admin Settings has the table and an Economics card.
+- Analytics rebuilt as recycling revenue minus electricity.
+
+**Things found on the way:**
+- The live DB held stored rows (10 min/credit, 5 Wh, the old tiers, ₱11), and stored rows override code defaults. A defaults-only change would have done nothing. The migration rewrites them.
+- **The admin Analytics page had never shown data.** The API returned a bare array; the page read `data.days`. Its "gain" also valued credits as energy and counted no bottle revenue.
+- The app already labelled the balance "min" while a credit bought 10 minutes. Table 2.3 makes the label true.
+- The AI's volume classes are 190/237/290/296/330/350/390/500/900/1000/1500 mL. **It cannot recognise 1750 or 2000 mL**, so the 2 L row is unreachable until the model is retrained. Between rows it rounds down: 330 mL earns 1, 900 mL earns 3.
+- **The settings cache can serve pre-migration values for ~30 s after a restart.** The port binds before migrations run. Tariff read `minutes_per_credit: 10` at 13:28–13:29Z, then 1. A fix would call `invalidateSettingsCache()` after migrations.
+- The Python-through-bash heredoc on this machine decodes non-ASCII as cp1252, and so did my `curl | python` check, which made a correct en dash look garbled. Write scripts with the Write tool, and decode response bytes as UTF-8.
+
+**The economics:** typical weights 8/11/12/22/31/47 g (cited in the comment above SETTING_DEFAULTS in settingsService.ts).
+- **Per charge, it returns 17-71× its electricity at 15 W.** With the power rate off and a 65 W laptop on time-only billing, the worst row is still 4×.
+- **The machine's own draw is the real question.** The kiosk PC, screen and boards at 60-150 W cost ₱26-65 a day at ₱18/kWh. That needs 1.3-3.2 kg of PET a day (≈110-270 × 500 mL bottles) just to break even. Measure the kiosk's real draw with a plug-in meter before quoting a number.
+- **Still to do for the 1.4.1 app:** parse credits as doubles. It uses `toInt()` today, so 0.5 shows as 0 and 2.5 as 2.
+
+---
+
 ## 2026-10-01 — Full server reset: the "outage" was Task Scheduler's 72 h limit
 
 The user asked for a full server reset, then rebooted the host themselves. The survey before the reboot found the real cause: every EcoCharge task carried the `schtasks /Create` default `ExecutionTimeLimit = PT72H`, and Windows killed all ten exactly 72 h after the 09-28 boot. Services came back via the watchdog; tunnels did not. Fixed to `PT0S` on all ten, enforced from now on by `brownout_recovery.ps1`; seventeenth rotation re-pointed and redeployed. Full record: `ops/BROWNOUT-LOG.md`.

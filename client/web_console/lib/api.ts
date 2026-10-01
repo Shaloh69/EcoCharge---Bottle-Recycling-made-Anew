@@ -320,9 +320,20 @@ export interface Analytics {
   days: Array<{
     date: string;
     kwh_consumed: number;
+    /** Part of kwh_consumed estimated at the reference draw (not metered). */
+    kwh_estimated?: number;
     credits_issued: number;
+    /** Confirmed deposits - the bottle reached the bin. Added 2026-10-01. */
+    bottles?: number;
+    pet_kg?: number;
+    /** Recycling value of the PET collected. */
+    revenue_php?: number;
+    /** Electricity the charging ports used. */
+    cost_php?: number;
+    /** revenue_php - cost_php. */
     gain_loss_php: number;
   }>;
+  rates?: { electricity_php_per_kwh: number; pet_php_per_kg: number };
 }
 /**
  * One port as the device actually reports it.

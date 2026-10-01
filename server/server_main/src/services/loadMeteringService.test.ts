@@ -12,8 +12,21 @@ import {
   type MeterState,
 } from "./loadMeteringService";
 
-const OFF = policyFromSettings({ ...SETTING_DEFAULTS });
-const ON = policyFromSettings({ ...SETTING_DEFAULTS, load_enforcement_enabled: "true" });
+// These tests were written for the pre-2026-10-01 scheme (10 min and 5 Wh per
+// credit). They pin it explicitly - 10 min at a 30 W reference is 5 Wh - so
+// their arithmetic still reads as written. The Table 2.3 scheme (1 min per
+// point, 15 W reference) has its own block at the end.
+const LEGACY = {
+  ...SETTING_DEFAULTS,
+  base_minutes_per_credit: "10",
+  power_rate_reference_watts: "30",
+};
+const OFF = policyFromSettings({ ...LEGACY });
+const ON = policyFromSettings({
+  ...LEGACY,
+  load_enforcement_enabled: "true",
+  power_rate_enabled: "true",
+});
 
 const t0 = new Date("2026-09-13T08:00:00Z");
 const at = (s: number) => new Date(t0.getTime() + s * 1000);
@@ -158,5 +171,55 @@ describe("remainingSeconds", () => {
   it("falls back to time when untrusted or not enforcing", () => {
     expect(remainingSeconds(session(), { watts: 60, relayOn: true }, ON, t0, false)).toBe(600);
     expect(remainingSeconds(session(), { watts: 60, relayOn: true }, OFF, t0, true)).toBe(600);
+  });
+});
+
+describe("Table 2.3 scheme: 1 point = 1 minute, faster above 15 W", () => {
+  const TABLE = policyFromSettings({ ...SETTING_DEFAULTS, power_rate_enabled: "true" });
+  const TABLE_OFF = policyFromSettings({ ...SETTING_DEFAULTS });
+  // 3 points (a 500 mL bottle) buys 3 minutes.
+  const three = () => session({ durationSeconds: 180, creditsUsed: 3 });
+
+  it("one point's energy is a minute at the reference draw (15 W = 0.25 Wh)", () => {
+    expect(TABLE.whPerCredit).toBeCloseTo(0.25, 10);
+  });
+
+  it("a standard charger at or below 15 W gets the full table time", () => {
+    const r = run(three(), 12, 400, TABLE);
+    expect(r.end?.reason).toBe("time");
+    expect(r.at).toBe(180);
+  });
+
+  it("a 30 W fast charger uses points twice as fast", () => {
+    const r = run(three(), 30, 400, TABLE);
+    expect(r.end?.reason).toBe("energy_budget");
+    expect(r.at).toBe(90);
+  });
+
+  it("a 60 W laptop uses points four times as fast", () => {
+    const r = run(three(), 60, 400, TABLE);
+    expect(r.end?.reason).toBe("energy_budget");
+    expect(r.at).toBe(45);
+  });
+
+  it("with the power rate OFF, every device gets the table time", () => {
+    const r = run(three(), 60, 400, TABLE_OFF);
+    expect(r.end?.reason).toBe("time");
+    expect(r.at).toBe(180);
+  });
+
+  it("never bills on an untrusted sensor, however high it reads", () => {
+    const r = run(three(), 60, 400, TABLE, false);
+    expect(r.end?.reason).toBe("time");
+    expect(r.at).toBe(180);
+  });
+
+  it("the power rate does not reject appliances - that is the enforcement switch", () => {
+    const r = run(three(), 1200, 400, TABLE);
+    expect(r.end?.reason).not.toBe("unsupported_load");
+  });
+
+  it("remainingSeconds follows the draw: 3 points at 30 W is 90 s", () => {
+    expect(remainingSeconds(three(), { watts: 30, relayOn: true }, TABLE, t0, true)).toBe(90);
   });
 });

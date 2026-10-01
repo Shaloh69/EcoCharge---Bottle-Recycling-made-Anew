@@ -121,6 +121,10 @@ export default function AnalyticsPage() {
   const totalKwh = days.reduce((sum, d) => sum + d.kwh_consumed, 0);
   const totalCredits = days.reduce((sum, d) => sum + d.credits_issued, 0);
   const totalGainLoss = days.reduce((sum, d) => sum + d.gain_loss_php, 0);
+  const totalRevenue = days.reduce((sum, d) => sum + (d.revenue_php ?? 0), 0);
+  const totalCost = days.reduce((sum, d) => sum + (d.cost_php ?? 0), 0);
+  const totalKg = days.reduce((sum, d) => sum + (d.pet_kg ?? 0), 0);
+  const totalBottles = days.reduce((sum, d) => sum + (d.bottles ?? 0), 0);
   // "No rows at all" and "rows that are all zero" both read as an empty chart
   // to a viewer, so treat them the same way.
   const isEmpty =
@@ -149,7 +153,7 @@ export default function AnalyticsPage() {
           <Skeleton height={520} radius="lg" />
         ) : (
           <>
-            <SimpleGrid cols={{ base: 1, md: 3 }} mb="lg" spacing="md">
+            <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} mb="lg" spacing="md">
               {/* Totals wear the primary text token. Only Net Gain/Loss carries a
                   hue, because there the sign genuinely is the meaning — the other
                   two were green purely for decoration, which SS2 forbids (a 0.00
@@ -165,6 +169,18 @@ export default function AnalyticsPage() {
                   label: "Credits Issued",
                   value: String(totalCredits),
                   sub: "total credits awarded",
+                  tone: undefined,
+                },
+                {
+                  label: "PET Collected",
+                  value: `${totalKg.toFixed(2)} kg`,
+                  sub: `${totalBottles} bottles, est. ₱${totalRevenue.toFixed(2)} at the PET price`,
+                  tone: undefined,
+                },
+                {
+                  label: "Electricity Cost",
+                  value: `₱${totalCost.toFixed(2)}`,
+                  sub: "charging ports only, at your kWh rate",
                   tone: undefined,
                 },
                 {
@@ -262,7 +278,7 @@ export default function AnalyticsPage() {
 
               <ChartCard
                 isEmpty={isEmpty}
-                subtitle="Positive = revenue from charging credits > electricity cost. Negative = subsidizing users."
+                subtitle="Recycling value of the PET collected minus the electricity the charging ports used. Not counted: the kiosk's own draw (PC, screen, boards), which runs all day."
                 title="Daily Gain / Loss (PHP)"
               >
                 <ResponsiveContainer height={240} width="100%">

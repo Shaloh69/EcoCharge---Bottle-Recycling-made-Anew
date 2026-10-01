@@ -13,15 +13,26 @@
  *      telemetry stream and runs roughly 20x below the hardware trip.
  * Neither replaces the other.
  *
- * HOW CREDITS ARE CONSUMED. A session is still prepaid: credits are spent at
- * start and buy BOTH a time allowance (base_minutes_per_credit) and an energy
- * allowance (energy_budget_wh_per_credit). It ends at whichever runs out first.
- * With the defaults (10 min and 5 Wh per credit) the crossover is 30 W:
- *   - a phone at 10 W uses 1.7 Wh in 10 min, so time runs out first — exactly
- *     the old behaviour;
- *   - a laptop at 60 W burns 5 Wh in 5 min, so its credit lasts half as long.
- * Consumption therefore scales with measured draw without refunds, partial
- * debits, or a second ledger path.
+ * HOW CREDITS ARE CONSUMED. A session is still prepaid: points are spent at
+ * start and buy BOTH a time allowance (base_minutes_per_credit, 1 minute per
+ * point since 2026-10-01) and an energy allowance. It ends at whichever runs
+ * out first. The energy allowance is what one point would use in its minute
+ * at the reference draw (power_rate_reference_watts, 15 W = 0.25 Wh), so:
+ *   - a standard charger at or below 15 W runs out of TIME first: 1 point =
+ *     1 minute, exactly the table;
+ *   - a 30 W fast charger burns 0.25 Wh in 30 s, so its points go twice as
+ *     fast; a 60 W laptop four times as fast.
+ * The user asked for "the higher the amperage, the faster the credits go".
+ * Real power is used rather than amps because it is what the electricity bill
+ * charges for, and it is the cleaner reading on this hardware (uncorrelated
+ * sensor noise cancels in mean(v x i): idle ports read +/-0.2 W while Irms
+ * sits on the ~0.13 A noise floor). At a fixed 220 V the two are proportional.
+ * Consumption scales with draw without refunds, partial debits, or a second
+ * ledger path.
+ *
+ * The rate has its OWN switch (power_rate_enabled), separate from
+ * load_enforcement_enabled, which also rejects appliances. Both stay off
+ * until the current sensors are calibrated against a known load.
  *
  * WHY NOTHING IS ENFORCED ON UNTRUSTED READINGS. Until 2026-09-13 the sensor
  * firmware sampled AC instantaneously (not RMS) and the sensors were not wired
@@ -49,6 +60,8 @@ export type EndReason = "time" | "energy_budget" | "unsupported_load";
 
 export interface LoadPolicy {
   enforce: boolean;
+  /** Bill points by measured power (see the header). */
+  powerRate: boolean;
   /** Below this, nothing is drawing (or the battery is full). */
   idleWatts: number;
   phoneMaxWatts: number;
@@ -68,12 +81,15 @@ export interface LoadPolicy {
 export function policyFromSettings(s: Record<string, string>): LoadPolicy {
   return {
     enforce: (s.load_enforcement_enabled ?? SETTING_DEFAULTS.load_enforcement_enabled) === "true",
+    powerRate: (s.power_rate_enabled ?? SETTING_DEFAULTS.power_rate_enabled) === "true",
     idleWatts: n(s, "load_idle_watts"),
     phoneMaxWatts: n(s, "load_phone_max_watts"),
     powerbankMaxWatts: n(s, "load_powerbank_max_watts"),
     maxDeviceWatts: n(s, "load_max_device_watts"),
     rejectAfterSeconds: n(s, "load_reject_after_seconds"),
-    whPerCredit: n(s, "energy_budget_wh_per_credit"),
+    // What one point uses in its one-point time allowance at the reference draw.
+    whPerCredit:
+      (n(s, "power_rate_reference_watts") * n(s, "base_minutes_per_credit")) / 60,
     sensorIdleToleranceWatts: n(s, "sensor_idle_tolerance_watts"),
     maxGapSeconds: 15,
   };
@@ -226,7 +242,7 @@ export function meterTick(
   } else if (elapsedS >= state.durationSeconds) {
     end = { reason: "time", refund: false };
   } else if (
-    p.enforce &&
+    p.powerRate &&
     trusted &&
     // While an over-limit window is still maturing, the rejection rule decides.
     // Found by the unit tests: a 1,500 W appliance burns a 5 Wh credit in 12 s,
@@ -252,8 +268,8 @@ export function meterTick(
 }
 
 /**
- * Seconds left: the smaller of the time allowance and, when enforcing on a
- * trusted reading, the energy allowance at the current draw.
+ * Seconds left: the smaller of the time allowance and, with the power rate on
+ * and a trusted reading, the energy allowance at the current draw.
  */
 export function remainingSeconds(
   state: Pick<MeterState, "startedAt" | "durationSeconds" | "creditsUsed" | "energyWh">,
@@ -266,7 +282,7 @@ export function remainingSeconds(
   const timeLeft = Math.max(0, state.durationSeconds - elapsedS);
 
   if (
-    p.enforce &&
+    p.powerRate &&
     trusted &&
     reading.relayOn &&
     reading.watts !== null &&

@@ -16,6 +16,7 @@ import {
   SETTING_DEFAULTS,
 } from "../services/settingsService";
 import { binThresholds } from "../services/binLevelService";
+import { creditTiers, tierForVolume } from "../services/creditService";
 import { queueCommand, cancelKioskCommands } from "../services/commandService";
 import { log } from "../logger";
 import { AuthRequest } from "../types";
@@ -481,6 +482,17 @@ router.put(
 );
 
 // GET /analytics?days=30
+//
+// Does the machine pay for itself? Revenue is the recycling value of the PET
+// it collected (confirmed deposits only - the bottle reached the bin - at the
+// tier's typical weight x pet_price_php_per_kg). Cost is the electricity the
+// charging ports used. Rewritten 2026-10-01: the old "gain" valued credits as
+// energy and never counted bottle revenue at all, and it returned a bare
+// array while the admin page reads `days`, so the page had never shown data.
+//
+// Not counted, and the reason the per-charge margin is not the whole story:
+// the kiosk's OWN draw (its PC, screen, boards and conveyor), which runs all
+// day whether anyone deposits or not.
 router.get(
   "/analytics",
   async (req: Request, res: Response, next: NextFunction) => {
@@ -488,73 +500,110 @@ router.get(
       const days = Math.max(1, parseInt((req.query.days as string) ?? "30"));
       const s = await getSettings();
       const electricityRate = n(s, "electricity_rate_php_per_kwh");
-      const energyBudgetWhPerCredit = n(s, "energy_budget_wh_per_credit");
+      const petPricePerKg = n(s, "pet_price_php_per_kg");
+      const referenceWatts = n(s, "power_rate_reference_watts");
+      const tiers = creditTiers(s);
 
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-      const [chargingSessions, earnTransactions] = await Promise.all([
+      const [chargingSessions, earnTransactions, deposits] = await Promise.all([
         prisma.chargingSession.findMany({
-          where: { status: "completed", startedAt: { gte: since } },
+          where: { status: { not: "active" }, startedAt: { gte: since } },
           select: {
             startedAt: true,
-            wattSnapshot: true,
+            endedAt: true,
             durationSeconds: true,
+            energyWh: true,
           },
         }),
         prisma.creditTransaction.findMany({
           where: { type: "EARN", timestamp: { gte: since } },
           select: { timestamp: true, amount: true },
         }),
+        prisma.bottleDeposit.findMany({
+          where: { status: "confirmed", timestamp: { gte: since } },
+          select: { timestamp: true, volumeMl: true },
+        }),
       ]);
 
-      // Build date map
-      const dateMap: Record<
-        string,
-        { kwh_consumed: number; credits_issued: number }
-      > = {};
-
-      // Initialize all days
+      type Day = {
+        kwh_consumed: number;
+        kwh_estimated: number;
+        credits_issued: number;
+        bottles: number;
+        pet_kg: number;
+      };
+      const blank = (): Day => ({
+        kwh_consumed: 0,
+        kwh_estimated: 0,
+        credits_issued: 0,
+        bottles: 0,
+        pet_kg: 0,
+      });
+      const dateMap: Record<string, Day> = {};
       for (let i = 0; i < days; i++) {
         const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
-        const dateStr = d.toISOString().split("T")[0];
-        dateMap[dateStr] = { kwh_consumed: 0, credits_issued: 0 };
+        dateMap[d.toISOString().split("T")[0]] = blank();
       }
+      const day = (t: Date) => {
+        const k = t.toISOString().split("T")[0];
+        return (dateMap[k] ??= blank());
+      };
 
       for (const session of chargingSessions) {
-        const dateStr = session.startedAt.toISOString().split("T")[0];
-        if (!dateMap[dateStr])
-          dateMap[dateStr] = { kwh_consumed: 0, credits_issued: 0 };
-        if (session.wattSnapshot && session.durationSeconds) {
-          dateMap[dateStr].kwh_consumed +=
-            (session.wattSnapshot * session.durationSeconds) / 3600 / 1000;
+        const d = day(session.startedAt);
+        if (session.energyWh > 0) {
+          d.kwh_consumed += session.energyWh / 1000;
+        } else {
+          // Not metered (power rate off, or the sensor was not trusted):
+          // estimate at the reference draw for the time it actually ran.
+          const ranS = session.endedAt
+            ? Math.min(
+                (session.endedAt.getTime() - session.startedAt.getTime()) / 1000,
+                session.durationSeconds,
+              )
+            : session.durationSeconds;
+          const kwh = (referenceWatts * Math.max(0, ranS)) / 3600 / 1000;
+          d.kwh_consumed += kwh;
+          d.kwh_estimated += kwh;
         }
       }
 
-      for (const tx of earnTransactions) {
-        const dateStr = tx.timestamp.toISOString().split("T")[0];
-        if (!dateMap[dateStr])
-          dateMap[dateStr] = { kwh_consumed: 0, credits_issued: 0 };
-        dateMap[dateStr].credits_issued += tx.amount;
+      for (const tx of earnTransactions) day(tx.timestamp).credits_issued += tx.amount;
+
+      for (const dep of deposits) {
+        const d = day(dep.timestamp);
+        d.bottles += 1;
+        if (dep.volumeMl) d.pet_kg += tierForVolume(dep.volumeMl, tiers).grams / 1000;
       }
 
+      const r2 = (x: number) => Math.round(x * 100) / 100;
+      const r4 = (x: number) => Math.round(x * 10000) / 10000;
       const analytics = Object.entries(dateMap)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, data]) => {
-          const cost_php = data.kwh_consumed * electricityRate;
-          const gain_php =
-            ((data.credits_issued * energyBudgetWhPerCredit) / 1000) *
-              electricityRate -
-            cost_php;
+        .map(([date, d]) => {
+          const cost_php = d.kwh_consumed * electricityRate;
+          const revenue_php = d.pet_kg * petPricePerKg;
           return {
             date,
-            kwh_consumed: Math.round(data.kwh_consumed * 10000) / 10000,
-            credits_issued: data.credits_issued,
-            cost_php: Math.round(cost_php * 100) / 100,
-            gain_php: Math.round(gain_php * 100) / 100,
+            kwh_consumed: r4(d.kwh_consumed),
+            kwh_estimated: r4(d.kwh_estimated),
+            credits_issued: d.credits_issued,
+            bottles: d.bottles,
+            pet_kg: r4(d.pet_kg),
+            revenue_php: r2(revenue_php),
+            cost_php: r2(cost_php),
+            gain_loss_php: r2(revenue_php - cost_php),
           };
         });
 
-      res.json(analytics);
+      res.json({
+        days: analytics,
+        rates: {
+          electricity_php_per_kwh: electricityRate,
+          pet_php_per_kg: petPricePerKg,
+        },
+      });
     } catch (err) {
       next(err);
     }

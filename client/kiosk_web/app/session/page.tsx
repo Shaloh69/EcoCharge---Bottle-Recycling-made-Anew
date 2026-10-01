@@ -394,16 +394,34 @@ export default function SessionPage() {
                 >
                   What a bottle earns
                 </p>
-                <div className="flex" style={{ gap: 16, marginTop: 18 }}>
-                  {(tariff?.tiers ?? []).map((tier) => (
+                {/* Six rows, two per category (thesis Table 2.3): Small /
+                    Medium / Large as columns, the way the table reads. */}
+                <div
+                  className="grid"
+                  style={{
+                    // Two rows must fit the 300 px band: tighter when six.
+                    gap: (tariff?.tiers.length ?? 0) > 3 ? 12 : 16,
+                    marginTop: (tariff?.tiers.length ?? 0) > 3 ? 12 : 18,
+                    gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, tariff?.tiers.length ?? 3))}, minmax(0, 1fr))`,
+                    gridAutoFlow: (tariff?.tiers.length ?? 0) === 6 ? "column" : "row",
+                    gridTemplateRows: (tariff?.tiers.length ?? 0) === 6 ? "repeat(2, auto)" : undefined,
+                  }}
+                >
+                  {(tariff?.tiers ?? []).map((tier, i) => (
                     <div
-                      key={tier.label}
+                      key={`${tier.label}-${tier.min_ml ?? i}`}
                       className="flex flex-1 flex-col items-center rounded-3xl bg-ec-panel"
-                      style={{ padding: "16px 8px" }}
+                      style={{
+                        padding:
+                          (tariff?.tiers.length ?? 0) > 3 ? "10px 8px" : "16px 8px",
+                      }}
                     >
                       <span
                         className="whitespace-nowrap font-label text-ec-heading tabular-nums"
-                        style={{ fontSize: 36, fontWeight: 600 }}
+                        style={{
+                          fontSize: (tariff?.tiers.length ?? 0) > 3 ? 32 : 36,
+                          fontWeight: 600,
+                        }}
                       >
                         {tier.credits}{" "}
                         {tier.credits === 1 ? "credit" : "credits"}
@@ -412,9 +430,10 @@ export default function SessionPage() {
                         className="whitespace-nowrap font-sans text-ec-muted"
                         style={{ fontSize: 22 }}
                       >
-                        {tier.max_ml
-                          ? `up to ${tier.max_ml} ml`
-                          : "anything bigger"}
+                        {tier.size_label ??
+                          (tier.max_ml
+                            ? `up to ${tier.max_ml} ml`
+                            : "anything bigger")}
                       </span>
                     </div>
                   ))}

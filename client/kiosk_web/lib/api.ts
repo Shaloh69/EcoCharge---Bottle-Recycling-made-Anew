@@ -141,15 +141,24 @@ export const auth = {
 /** What a bottle earns and what a credit buys — see GET /api/kiosk/tariff. */
 export interface Tariff {
   tiers: Array<{
+    /** Small / Medium / Large - two rows each in thesis Table 2.3. */
     label: string;
+    /** Added 2026-10-01; optional so an older API build does not break the page. */
+    min_ml?: number;
     /** Null on the largest tier, which is an open-ended "and above". */
     max_ml: number | null;
+    /** The range this row actually pays, e.g. "237–499 mL". */
+    size_label?: string;
+    /** Points; can be a half (a 190 mL bottle earns 0.5). */
     credits: number;
   }>;
   minutes_per_credit: number;
   max_charging_seconds: number;
   /** Added 2026-09-13; optional so an older API build does not break the page. */
   wh_per_credit?: number;
+  /** Added 2026-10-01: points go faster above reference_watts when on. */
+  power_rate_enabled?: boolean;
+  reference_watts?: number;
   max_device_watts?: number;
   load_limits_enforced?: boolean;
 }

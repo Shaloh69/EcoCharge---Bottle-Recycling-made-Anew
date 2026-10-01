@@ -1,15 +1,48 @@
 import prisma from "../prisma";
 
 export const SETTING_DEFAULTS: Record<string, string> = {
-  credit_tier_s_max_ml: "350",
-  credit_tier_s_credits: "1",
-  credit_tier_m_max_ml: "500",
-  credit_tier_m_credits: "2",
-  credit_tier_l_credits: "3",
-  energy_budget_wh_per_credit: "5",
-  base_minutes_per_credit: "10",
+  // ── Bottle -> points (thesis Table 2.3, user 2026-10-01) ──────────────────
+  // One point is one minute of charging. A bottle earns the row of the
+  // LARGEST size it reaches: the AI also reports 296/330/350/390 mL (-> the
+  // 237 row) and 900 mL (-> the 500 row), which the table does not list, and
+  // rounding down never pays more than the table says.
+  // `grams` is a typical empty PET weight for that size, used only to estimate
+  // recycling revenue in the analytics. Sources: 500 mL 8-12 g, 1 L 20-24 g,
+  // 1.5 L 29-33 g, 2 L 42-52 g; 190/237 mL estimated from the same curve.
+  // Weigh real bottles from the bin to replace them.
+  credit_t1_min_ml: "190",
+  credit_t1_points: "0.5",
+  credit_t1_grams: "8",
+  credit_t2_min_ml: "237",
+  credit_t2_points: "1",
+  credit_t2_grams: "11",
+  credit_t3_min_ml: "500",
+  credit_t3_points: "3",
+  credit_t3_grams: "12",
+  credit_t4_min_ml: "1000",
+  credit_t4_points: "5",
+  credit_t4_grams: "22",
+  credit_t5_min_ml: "1500",
+  credit_t5_points: "8",
+  credit_t5_grams: "31",
+  credit_t6_min_ml: "2000",
+  credit_t6_points: "10",
+  credit_t6_grams: "47",
+
+  // ── Charging ──────────────────────────────────────────────────────────────
+  base_minutes_per_credit: "1",
   max_charging_seconds: "3600",
-  electricity_rate_php_per_kwh: "11.0",
+  // Power-based rate: a point lasts one minute up to the reference draw, and
+  // proportionally less above it (30 W = 2 points a minute). Measured at the
+  // wall: 15 W covers a standard 5 V 2 A charger plus its losses, about
+  // 0.07 A at 220 V. OFF until the current sensors are calibrated against a
+  // known load: an uncalibrated sensor would bill a phone at the wrong rate.
+  power_rate_enabled: "false",
+  power_rate_reference_watts: "15",
+
+  // ── Economics (analytics only) ────────────────────────────────────────────
+  electricity_rate_php_per_kwh: "18",
+  pet_price_php_per_kg: "20",
 
   // Load metering (loadMeteringService.ts), added 2026-09-13. Watts are REAL
   // power measured at the wall, so charger losses are included.

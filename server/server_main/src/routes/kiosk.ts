@@ -9,7 +9,7 @@ import {
   pairingStartRateLimit,
 } from "../middleware/rateLimit";
 import { config } from "../config";
-import { creditsForVolume, awardCredits } from "../services/creditService";
+import { creditsForVolume, awardCredits, creditTiers } from "../services/creditService";
 import { getSettings, SETTING_DEFAULTS } from "../services/settingsService";
 import { binThresholds } from "../services/binLevelService";
 import {
@@ -706,30 +706,33 @@ router.get(
       const s = await getSettings();
       const num = (key: string) => Number(s[key] ?? SETTING_DEFAULTS[key]);
 
+      // Thesis Table 2.3. Each row's range is what it actually PAYS: a bottle
+      // earns the largest row it reaches, so 330 mL earns the 237 mL row and
+      // the label says 237-499, not the table's 237-290.
+      const CATEGORY = ["Small", "Small", "Medium", "Medium", "Large", "Large"];
+      const tiers = creditTiers(s);
+      const minutesPerCredit = num("base_minutes_per_credit");
+      const referenceWatts = num("power_rate_reference_watts");
+
       res.json({
-        tiers: [
-          {
-            label: "Small",
-            max_ml: num("credit_tier_s_max_ml"),
-            credits: num("credit_tier_s_credits"),
-          },
-          {
-            label: "Medium",
-            max_ml: num("credit_tier_m_max_ml"),
-            credits: num("credit_tier_m_credits"),
-          },
-          {
-            label: "Large",
-            max_ml: null,
-            credits: num("credit_tier_l_credits"),
-          },
-        ],
-        minutes_per_credit: num("base_minutes_per_credit"),
+        tiers: tiers.map((t, i) => {
+          const next = tiers[i + 1];
+          return {
+            label: CATEGORY[i] ?? "Bottle",
+            min_ml: t.minMl,
+            max_ml: next ? next.minMl - 1 : null,
+            size_label: next ? `${t.minMl}–${next.minMl - 1} mL` : `${t.minMl} mL and up`,
+            credits: t.points,
+          };
+        }),
+        minutes_per_credit: minutesPerCredit,
         max_charging_seconds: num("max_charging_seconds"),
-        // What the kiosk accepts, and whether a credit is also an energy
-        // allowance. The Start screen must not promise "10 minutes" to a
-        // laptop owner once energy billing is on: at 60 W a credit is 5 min.
-        wh_per_credit: num("energy_budget_wh_per_credit"),
+        // Whether a point is also an energy allowance. The Start screen must
+        // not promise a laptop owner the table minutes once the power rate is
+        // on: above reference_watts, points go proportionally faster.
+        power_rate_enabled: s.power_rate_enabled === "true",
+        reference_watts: referenceWatts,
+        wh_per_credit: (referenceWatts * minutesPerCredit) / 60,
         max_device_watts: num("load_max_device_watts"),
         load_limits_enforced: s.load_enforcement_enabled === "true",
       });

@@ -9,6 +9,7 @@ import {
   Skeleton,
   Stack,
   Switch,
+  Table,
   Text,
 } from "@mantine/core";
 
@@ -20,15 +21,30 @@ import { PageBody, PageHeader } from "@/components/admin/PageHeader";
 import { EmptyScene } from "@/components/admin/primitives";
 
 type Settings = {
-  credit_tier_s_max_ml: string;
-  credit_tier_s_credits: string;
-  credit_tier_m_max_ml: string;
-  credit_tier_m_credits: string;
-  credit_tier_l_credits: string;
-  energy_budget_wh_per_credit: string;
+  credit_t1_min_ml: string;
+  credit_t1_points: string;
+  credit_t1_grams: string;
+  credit_t2_min_ml: string;
+  credit_t2_points: string;
+  credit_t2_grams: string;
+  credit_t3_min_ml: string;
+  credit_t3_points: string;
+  credit_t3_grams: string;
+  credit_t4_min_ml: string;
+  credit_t4_points: string;
+  credit_t4_grams: string;
+  credit_t5_min_ml: string;
+  credit_t5_points: string;
+  credit_t5_grams: string;
+  credit_t6_min_ml: string;
+  credit_t6_points: string;
+  credit_t6_grams: string;
   base_minutes_per_credit: string;
   max_charging_seconds: string;
+  power_rate_enabled: string;
+  power_rate_reference_watts: string;
   electricity_rate_php_per_kwh: string;
+  pet_price_php_per_kg: string;
   load_enforcement_enabled: string;
   load_idle_watts: string;
   load_phone_max_watts: string;
@@ -56,15 +72,31 @@ type Settings = {
 };
 
 const DEFAULTS: Settings = {
-  credit_tier_s_max_ml: "350",
-  credit_tier_s_credits: "1",
-  credit_tier_m_max_ml: "500",
-  credit_tier_m_credits: "2",
-  credit_tier_l_credits: "3",
-  energy_budget_wh_per_credit: "5",
-  base_minutes_per_credit: "10",
+  // Thesis Table 2.3 - mirrors SETTING_DEFAULTS in settingsService.ts.
+  credit_t1_min_ml: "190",
+  credit_t1_points: "0.5",
+  credit_t1_grams: "8",
+  credit_t2_min_ml: "237",
+  credit_t2_points: "1",
+  credit_t2_grams: "11",
+  credit_t3_min_ml: "500",
+  credit_t3_points: "3",
+  credit_t3_grams: "12",
+  credit_t4_min_ml: "1000",
+  credit_t4_points: "5",
+  credit_t4_grams: "22",
+  credit_t5_min_ml: "1500",
+  credit_t5_points: "8",
+  credit_t5_grams: "31",
+  credit_t6_min_ml: "2000",
+  credit_t6_points: "10",
+  credit_t6_grams: "47",
+  base_minutes_per_credit: "1",
   max_charging_seconds: "3600",
-  electricity_rate_php_per_kwh: "11.0",
+  power_rate_enabled: "false",
+  power_rate_reference_watts: "15",
+  electricity_rate_php_per_kwh: "18",
+  pet_price_php_per_kg: "20",
   // Mirrors SETTING_DEFAULTS in server settingsService.ts.
   load_enforcement_enabled: "false",
   load_idle_watts: "3",
@@ -94,6 +126,16 @@ const DEFAULTS: Settings = {
   bin_almost_full_pct: "80",
   bin_full_pct: "95",
 };
+
+/** Thesis Table 2.3: two rows per category. */
+const TIERS = [
+  { n: 1, category: "Small" },
+  { n: 2, category: "Small" },
+  { n: 3, category: "Medium" },
+  { n: 4, category: "Medium" },
+  { n: 5, category: "Large" },
+  { n: 6, category: "Large" },
+] as const;
 
 function SettingRow({
   label,
@@ -212,7 +254,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader
-        description="System configuration and credit tiers"
+        description="System configuration and points per bottle"
         title="Settings"
       />
       <PageBody>
@@ -233,70 +275,72 @@ export default function SettingsPage() {
           <Stack gap="md" maw={640}>
             <Card withBorder p="lg" radius="md">
               <Text fw={700} size="sm">
-                Credit Tiers (by volume)
+                Points per bottle (thesis Table 2.3)
               </Text>
               <Text c="dimmed" mb="xs" size="xs">
-                Credits awarded when a bottle is deposited, based on volume.
+                One point is one minute of charging. A bottle earns the row of
+                the largest size it reaches, so sizes between rows round DOWN
+                (330 mL earns the 237 mL row). Weight is a typical empty bottle,
+                used only to estimate recycling revenue in Analytics.
               </Text>
               <Divider />
-              <SettingRow
-                label={`Small bottle (≤${settings.credit_tier_s_max_ml}ml)`}
-                min={1}
-                step={1}
-                sub="Credits per deposit"
-                unit="cr"
-                value={settings.credit_tier_s_credits}
-                onChange={(v) => set("credit_tier_s_credits", v)}
-              />
-              <Divider />
-              <SettingRow
-                label={`Medium bottle (${settings.credit_tier_s_max_ml}–${settings.credit_tier_m_max_ml}ml)`}
-                min={1}
-                step={1}
-                sub="Credits per deposit"
-                unit="cr"
-                value={settings.credit_tier_m_credits}
-                onChange={(v) => set("credit_tier_m_credits", v)}
-              />
-              <Divider />
-              <SettingRow
-                label={`Large bottle (>${settings.credit_tier_m_max_ml}ml)`}
-                min={1}
-                step={1}
-                sub="Credits per deposit"
-                unit="cr"
-                value={settings.credit_tier_l_credits}
-                onChange={(v) => set("credit_tier_l_credits", v)}
-              />
-            </Card>
-
-            <Card withBorder p="lg" radius="md">
-              <Text fw={700} size="sm">
-                Volume Thresholds (ml)
-              </Text>
-              <Text c="dimmed" mb="xs" size="xs">
-                Define where S/M/L boundaries fall.
-              </Text>
-              <Divider />
-              <SettingRow
-                label="S/M boundary"
-                min={100}
-                step={50}
-                sub="Max ml for Small"
-                unit="ml"
-                value={settings.credit_tier_s_max_ml}
-                onChange={(v) => set("credit_tier_s_max_ml", v)}
-              />
-              <Divider />
-              <SettingRow
-                label="M/L boundary"
-                min={200}
-                step={50}
-                sub="Max ml for Medium"
-                unit="ml"
-                value={settings.credit_tier_m_max_ml}
-                onChange={(v) => set("credit_tier_m_max_ml", v)}
-              />
+              <Table.ScrollContainer minWidth={420}>
+                <Table verticalSpacing="xs">
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>Category</Table.Th>
+                      <Table.Th>From (mL)</Table.Th>
+                      <Table.Th>Points</Table.Th>
+                      <Table.Th>Weight (g)</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {TIERS.map(({ n: i, category }) => (
+                      <Table.Tr key={i}>
+                        <Table.Td>
+                          <Text size="sm">{category}</Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <NumberInput
+                            aria-label={`Row ${i} from mL`}
+                            min={1}
+                            step={10}
+                            value={settings[`credit_t${i}_min_ml`]}
+                            w={96}
+                            onChange={(v) =>
+                              set(`credit_t${i}_min_ml`, String(v))
+                            }
+                          />
+                        </Table.Td>
+                        <Table.Td>
+                          <NumberInput
+                            aria-label={`Row ${i} points`}
+                            min={0.5}
+                            step={0.5}
+                            value={settings[`credit_t${i}_points`]}
+                            w={84}
+                            onChange={(v) =>
+                              set(`credit_t${i}_points`, String(v))
+                            }
+                          />
+                        </Table.Td>
+                        <Table.Td>
+                          <NumberInput
+                            aria-label={`Row ${i} weight in grams`}
+                            min={1}
+                            step={1}
+                            value={settings[`credit_t${i}_grams`]}
+                            w={84}
+                            onChange={(v) =>
+                              set(`credit_t${i}_grams`, String(v))
+                            }
+                          />
+                        </Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
             </Card>
 
             <Card withBorder p="lg" radius="md">
@@ -304,38 +348,92 @@ export default function SettingsPage() {
                 Charging Settings
               </Text>
               <Text c="dimmed" mb="xs" size="xs">
-                Controls how long each credit lasts and energy budget per
-                credit.
+                How long a point lasts, and how much faster it goes on a
+                stronger charger.
               </Text>
               <Divider />
               <SettingRow
-                label="Energy budget per credit"
-                min={1}
+                label="Minutes per point"
+                min={0.5}
                 step={0.5}
-                sub="A session ends once this much energy is used (when load limits are enforced) - bigger devices use credits faster"
-                unit="Wh"
-                value={settings.energy_budget_wh_per_credit}
-                onChange={(v) => set("energy_budget_wh_per_credit", v)}
-              />
-              <Divider />
-              <SettingRow
-                label="Base minutes per credit"
-                min={1}
-                step={1}
-                sub="Time allowance per credit; the session ends at whichever runs out first"
+                sub="Time a point buys on a standard charger (Table 2.3: 1)"
                 unit="min"
                 value={settings.base_minutes_per_credit}
                 onChange={(v) => set("base_minutes_per_credit", v)}
+              />
+              <Divider />
+              <Group justify="space-between" py="sm" wrap="nowrap">
+                <div>
+                  <Text fw={500} size="sm">
+                    Bill by charger strength
+                  </Text>
+                  <Text c="dimmed" size="xs">
+                    Above the reference draw, points go proportionally faster
+                    (30 W = twice as fast). Leave OFF until the current sensors
+                    are calibrated against a known load - an uncalibrated sensor
+                    would bill a phone at the wrong rate.
+                  </Text>
+                </div>
+                <Switch
+                  checked={settings.power_rate_enabled === "true"}
+                  color="dangerRed"
+                  onChange={(e) =>
+                    set(
+                      "power_rate_enabled",
+                      e.currentTarget.checked ? "true" : "false",
+                    )
+                  }
+                />
+              </Group>
+              <Divider />
+              <SettingRow
+                label="Reference draw"
+                min={1}
+                step={1}
+                sub="Wall power that gets 1 point per minute (15 W = a 5 V 2 A charger with losses, about 0.07 A at 220 V)"
+                unit="W"
+                value={settings.power_rate_reference_watts}
+                onChange={(v) => set("power_rate_reference_watts", v)}
               />
               <Divider />
               <SettingRow
                 label="Max charging duration"
                 min={60}
                 step={60}
-                sub="Hard cap regardless of credits"
+                sub="Hard cap regardless of points"
                 unit="sec"
                 value={settings.max_charging_seconds}
                 onChange={(v) => set("max_charging_seconds", v)}
+              />
+            </Card>
+
+            <Card withBorder p="lg" radius="md">
+              <Text fw={700} size="sm">
+                Economics
+              </Text>
+              <Text c="dimmed" mb="xs" size="xs">
+                Used by Analytics to compare recycling revenue with the
+                electricity the charging ports use.
+              </Text>
+              <Divider />
+              <SettingRow
+                label="Electricity rate"
+                min={0}
+                step={0.5}
+                sub="Your bill's total rate per kWh"
+                unit="₱/kWh"
+                value={settings.electricity_rate_php_per_kwh}
+                onChange={(v) => set("electricity_rate_php_per_kwh", v)}
+              />
+              <Divider />
+              <SettingRow
+                label="PET buying price"
+                min={0}
+                step={1}
+                sub="What a junk shop pays for clean PET bottles"
+                unit="₱/kg"
+                value={settings.pet_price_php_per_kg}
+                onChange={(v) => set("pet_price_php_per_kg", v)}
               />
             </Card>
 

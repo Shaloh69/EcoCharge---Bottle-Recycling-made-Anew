@@ -489,18 +489,42 @@ export default function AuthPage() {
             transition={t(0.18)}
             variants={rise}
           >
-            <p
-              className="m-0 font-label text-ec-label"
-              style={{ fontSize: 26, fontWeight: 600 }}
+            {/* The rate rides on the heading line: with Table 2.3's six rows a
+                separate footnote pushed the card up over the step labels. */}
+            <div className="flex items-baseline justify-between" style={{ gap: 12 }}>
+              <p
+                className="m-0 font-label text-ec-label"
+                style={{ fontSize: 26, fontWeight: 600 }}
+              >
+                What a bottle earns
+              </p>
+              <p
+                className="m-0 whitespace-nowrap font-sans text-ec-ink"
+                style={{ fontSize: dense ? 18 : 22 }}
+              >
+                {tariff
+                  ? `1 credit = ${tariff.minutes_per_credit} ${tariff.minutes_per_credit === 1 ? "minute" : "minutes"} of charging`
+                  : "Bigger bottles earn more time."}
+              </p>
+            </div>
+            {/* Thesis Table 2.3 has six rows, two per category: a 3-column
+                grid puts Small / Medium / Large in columns, the way the table
+                reads, instead of six chips in one row too narrow to read. */}
+            <div
+              className="grid"
+              style={{
+                gap: dense ? 8 : 12,
+                marginTop: dense ? 8 : 10,
+                gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, tariff?.tiers.length ?? 3))}, minmax(0, 1fr))`,
+                gridAutoFlow: (tariff?.tiers.length ?? 0) === 6 ? "column" : "row",
+                gridTemplateRows: (tariff?.tiers.length ?? 0) === 6 ? "repeat(2, auto)" : undefined,
+              }}
             >
-              What a bottle earns
-            </p>
-            <div className="flex" style={{ gap: 12, marginTop: 10 }}>
-              {(tariff?.tiers ?? []).map((tier) => (
+              {(tariff?.tiers ?? []).map((tier, i) => (
                 <div
-                  key={tier.label}
+                  key={`${tier.label}-${tier.min_ml ?? i}`}
                   className="flex flex-1 flex-col items-center rounded-2xl bg-ec-panel"
-                  style={{ padding: "10px 6px" }}
+                  style={{ padding: dense ? "6px 6px" : "10px 6px" }}
                 >
                   <span
                     className="whitespace-nowrap font-label text-ec-heading tabular-nums"
@@ -516,21 +540,14 @@ export default function AuthPage() {
                     className="whitespace-nowrap font-sans text-ec-muted"
                     style={{ fontSize: dense ? 15 : 18, marginTop: 2 }}
                   >
-                    {tier.max_ml
-                      ? `up to ${tier.max_ml} ml`
-                      : "anything bigger"}
+                    {tier.size_label ??
+                      (tier.max_ml
+                        ? `up to ${tier.max_ml} ml`
+                        : "anything bigger")}
                   </span>
                 </div>
               ))}
             </div>
-            <p
-              className="m-0 font-sans text-ec-ink"
-              style={{ fontSize: 22, marginTop: 10 }}
-            >
-              {tariff
-                ? `1 credit = ${tariff.minutes_per_credit} minutes of phone charging`
-                : "Bigger bottles earn more charging time."}
-            </p>
           </motion.section>
 
           <motion.section
