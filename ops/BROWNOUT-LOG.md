@@ -29,6 +29,65 @@ Newest first. Keep each field factual and say how each claim was verified.
 
 ---
 
+## 2026-10-01 08:35 — NOT a power event: Task Scheduler's 72 h limit killed all ten EcoCharge tasks; then a manual reboot at 20:14; seventeenth tunnel rotation
+
+- **Detected by:** the user, who asked for "a full server reset" on
+  2026-10-01 ~20:00 and warned that two other projects also host on this
+  machine. Survey: ports 30010-30014 bound, but **all five
+  `EcoChargeTunnel*` tasks `Ready` (not running)**, with only UniThrift's
+  cloudflared processes alive, and no `POST /telemetry` in the API log, only
+  health pings.
+- **What happened (task metadata, not inferred):** all five tunnel err logs end
+  in the same second, `2026-10-01T00:35:23Z` (08:35:23 local), each with
+  `LastTaskResult 0x41306` (task terminated). The host booted at
+  **2026-09-28 08:35:06** and the tasks started at 08:35:19, so they died
+  **exactly 72 h later**. Every long-running EcoCharge task had
+  `ExecutionTimeLimit = PT72H`, Task Scheduler's default for
+  `schtasks /Create`. UniThrift's tasks and our own watchdog have `PT0S` and
+  survived. The watchdog restarted the five services at 08:37:58; nothing
+  restarts tunnels. **The other projects on the host (UniThrift on
+  31000-31005, EngiRent on 3000/3001/5000/3307) were not the cause.**
+- **Earlier, unlogged:** the 2026-09-28 08:35 boot rotated the tunnels too (16th
+  rotation), and nobody re-pointed or logged it. The dev configs still held
+  rotation 15's `uri-township-advertisements-and` host.
+- **Down for:** public side ~11.5 h from the 72 h kill (08:35 → 20:23), on top
+  of whatever the unre-pointed 16th rotation already broke from 09-28.
+- **Recovery:** the user rebooted the host at 20:14:14. The fix was set
+  before anything else: `ExecutionTimeLimit = PT0S` on the 10 tasks, read back
+  as `PT0S`. Then EcoCharge's tasks only were restarted, killing by port owner
+  and by cloudflared command line containing `:3001x`, never by image name,
+  so UniThrift's tunnels on 31000/31002 stayed up (confirmed listening after).
+  MySQL healthy after ~3 min.
+- **Tunnel rotation #:** **17.** api `experienced-hey-beside-principle`, admin
+  `wilson-assuming-super-webmasters`, ai `whats-friday-productive-dishes`,
+  kiosk `sally-outstanding-tribe-respected`, web
+  `feat-complimentary-strongly-divide`.
+- **Verified by:**
+  - From outside: api `/health` 200, admin `/login` 200, ai `/health` 200,
+    kiosk `/` 307, web `/` 200.
+  - `repoint_tunnels.ps1`: BOM bytes `35 32 63` / `78 69 88` / `78 69 88`.
+  - Clean rebuilds with the new host in their chunks and the old host in 0
+    files outside `.next/cache`: web_console `1ksiD8-Xeq5IQxh5XXRyD` (2 chunks)
+    and kiosk_web `wPmzsHCskeOsOV5c5GS26` (4 chunks).
+  - Staged and swapped (30011 back in 40 s, 30013 in 18 s).
+  - API restarted: `[Startup] Ready` at `12:25:55Z`.
+  - `/api/app-config` shows the new download and kiosk URLs.
+  - CORS echoes both new origins.
+  - Kiosk `/api/health-ai` returns `online:true, auth:true`; `/api/health-backend` returns `online:true`.
+- **Prevention:** `brownout_recovery.ps1` now enforces `PT0S` on all ten tasks
+  every run.
+- **Still open:**
+  - **No telemetry: the kiosk PC is offline.** `tailscale status` shows
+    `desktop-5nrh6ug offline, last seen 19h ago`; SSH times out. **Needs a
+    person at the machine.**
+  - **The public APK (1.4.0) bakes a dead API host.** `api_service.dart` is
+    re-pointed in the repo, but phones run what they installed. The fix is a
+    G9 release (1.4.1), and that release deploys the website, which would also
+    ship its half-done token layer. **The user's call.**
+  - The watchdog probes ports only. A dead tunnel goes unnoticed, which has now
+    cost ~44 h (09-21) and ~11.5 h (10-01).
+  - EngiRent's tasks also have `PT72H`. Not ours to change; told the user.
+
 ## 2026-09-23 18:33 — host lost power (unclean), came back 19:46 with everything running; fifteenth tunnel rotation; kiosk PC offline separately
 
 - **Detected by:** the UI session on 2026-09-24 00:18, when the phone app on the

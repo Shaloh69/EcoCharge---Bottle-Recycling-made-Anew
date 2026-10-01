@@ -71,6 +71,22 @@ while ((Get-Date) -lt $deadline) {
 if ($dbReady) { Write-Output "  ecocharge-mysql: healthy" }
 else { Write-Output "  ecocharge-mysql: NOT HEALTHY after 4 min - fix this before trusting anything below" }
 
+# ---- 1b. No 72 h kill switch -------------------------------------------------
+# schtasks /Create gives every task Task Scheduler's default ExecutionTimeLimit
+# of PT72H. On 2026-10-01 08:35:23, exactly 72 h after the 09-28 boot, Windows
+# terminated all ten of these tasks at once (result 0x41306). The watchdog
+# revived the five services; nothing revived the tunnels, and EcoCharge was
+# off the internet for ~11.5 h. Enforce "no limit" on every recovery, so a
+# re-registered task cannot quietly bring the default back.
+foreach ($t in @($services | ForEach-Object { $_.Task }) + $tunnels) {
+  $def = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
+  if ($def -and $def.Settings.ExecutionTimeLimit -ne "PT0S") {
+    $def.Settings.ExecutionTimeLimit = "PT0S"
+    Set-ScheduledTask -InputObject $def | Out-Null
+    Write-Output ("  " + $t + ": time limit removed (was a 72 h kill switch) - restart it to apply")
+  }
+}
+
 # ---- 2. Services -------------------------------------------------------------
 Write-Output ""
 Write-Output "[2/5] Services"

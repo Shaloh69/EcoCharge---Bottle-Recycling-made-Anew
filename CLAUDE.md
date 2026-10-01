@@ -511,6 +511,16 @@ the kiosk PC is unreachable too, it is a site-wide power event, not a host bug.
 
 **"All services listening" is half of recovery, not the end of it.**
 
+**Every long-running host task must have `ExecutionTimeLimit = PT0S`.**
+`schtasks /Create` defaults to PT72H, and on 2026-10-01, exactly 72 h after
+boot, Windows killed all ten EcoCharge tasks at once (`0x41306`). The watchdog
+revived the services and nothing revived the tunnels: ~11.5 h offline with
+every port bound. `brownout_recovery.ps1` re-enforces it. **This host is
+shared** with UniThrift (31000-31005) and EngiRent (3000/3001/5000/3307). Stop
+EcoCharge processes by port owner or by command line, **never
+`taskkill /IM node.exe` or `/IM cloudflared.exe`**, which would take the other
+projects down with ours.
+
 ## Claude Code process
 
 Practices, context-management gates, task-handling rules, and prompt

@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-01 — Full server reset: the "outage" was Task Scheduler's 72 h limit
+
+The user asked for a full server reset, then rebooted the host themselves. The survey before the reboot found the real cause: every EcoCharge task carried the `schtasks /Create` default `ExecutionTimeLimit = PT72H`, and Windows killed all ten exactly 72 h after the 09-28 boot. Services came back via the watchdog; tunnels did not. Fixed to `PT0S` on all ten, enforced from now on by `brownout_recovery.ps1`; seventeenth rotation re-pointed and redeployed. Full record: `ops/BROWNOUT-LOG.md`.
+
+**Worth keeping:**
+- Before blaming the other projects sharing the host, compare the death time with the boot time. 08:35:23 against 08:35:19 three days earlier was the whole diagnosis.
+- On a shared host, never kill processes by name.
+
+**Still open:** the kiosk PC has been offline since ~01:00 10-01, and the public APK bakes a dead API host (needs a G9 release, which drags the undeployed website token layer with it).
+
+---
+
 ## 2026-09-24 (20:55) — "The kiosk is not as responsive as before": 2 Hz telemetry swamped the API, and the bridge made events wait on it
 
 **Cause:** A 5.10.0 went from one telemetry frame every 2 s to one every 0.5 s. Each frame cost the API up to four writes: a `device_telemetry` insert, a `kiosk` status/lastSeenAt update, one `chargingSession` update per active port for metering, and a telemetry-history query with no `(kiosk_id, timestamp)` index. On Docker-on-Windows MySQL, where each COMMIT is slow, POSTs backed up to 3–9 s. The bridge sent telemetry **on its reader thread**, so during each slow POST it stopped reading the board. `bottle_detected`, `nudge_done` and `bin_result` then queued behind stale telemetry. Faster sampling made the whole kiosk slower.
