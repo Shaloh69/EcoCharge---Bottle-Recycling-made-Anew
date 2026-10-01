@@ -77,7 +77,7 @@ Newest first. Keep each field factual and say how each claim was verified.
 - **Prevention:** `brownout_recovery.ps1` now enforces `PT0S` on all ten tasks
   every run.
 - **Still open:**
-  - **No telemetry: the kiosk PC is offline.** `tailscale status` shows
+  - **RESOLVED 20:28:** the kiosk PC came back and telemetry resumed (fresh `POST /telemetry` at 12:37:22Z). But ESP32-A is crash-looping on an electrical fault; see `memory.md` 2026-10-01. It was earlier offline:
     `desktop-5nrh6ug offline, last seen 19h ago`; SSH times out. **Needs a
     person at the machine.**
   - **The public APK (1.4.0) bakes a dead API host.** `api_service.dart` is

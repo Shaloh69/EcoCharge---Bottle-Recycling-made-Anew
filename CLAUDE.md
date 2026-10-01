@@ -406,6 +406,14 @@ files, then whatever specific phase or doc the current task actually touches.
   4. **Keep `APK_VERSION` in `components/DownloadClient.tsx` equal to the
      pubspec version and to the file actually being served.** A download page
      naming a version it is not serving is worse than one naming none.
+  5. **Deploy the website and check it LIVE** (user, 2026-10-01: "when an apk
+     update always do this and update the website and changelogs"). An APK
+     update is not done until, on the live website URL, the download card reads
+     **`Android · v<new version>`**, the downloaded file's hash equals the
+     built APK's, and `/changelog` shows the new entry. A repo commit or a local
+     build is not evidence. **Every APK rebuild counts as an update**, including
+     one made only to bake a new tunnel URL: it gets the bump, the changelog
+     entry and the website deploy like any other.
   For a change that breaks older installs — the 2026-09-18 QR format, for
   instance — also raise **`MIN_APP_VERSION`** on the host so old apps hard-block
   instead of failing in a person's hands at the machine; raise
