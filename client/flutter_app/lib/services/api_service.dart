@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ecocharge/services/credit_format.dart';
 
 // Self-hosted on desktop-gklhcri via a free Cloudflare quick tunnel — rotates
 // only if the tunnel process restarts (see esp/ecocharge/include/config.h's
@@ -15,7 +16,7 @@ class ApiUser {
   final String email;
   final String? phone;
   final String? profilePictureUrl;
-  final int creditBalance;
+  final double creditBalance;
   final bool isAdmin;
   const ApiUser({
     required this.id,
@@ -32,10 +33,10 @@ class ApiUser {
         email: j['email'] as String,
         phone: j['phone'] as String?,
         profilePictureUrl: j['profile_picture_url'] as String?,
-        creditBalance: (j['credit_balance'] as num).toInt(),
+        creditBalance: readCredits(j['credit_balance']),
         isAdmin: j['is_admin'] as bool? ?? false,
       );
-  String get balanceLabel => '$creditBalance min';
+  String get balanceLabel => '${formatCredits(creditBalance)} min';
 }
 
 class ApiDeposit {
@@ -44,7 +45,7 @@ class ApiDeposit {
   final int volumeMl;
   final String condition;
   final double confidence;
-  final int creditsAwarded;
+  final double creditsAwarded;
   final String timestamp;
   const ApiDeposit({
     required this.id,
@@ -61,19 +62,20 @@ class ApiDeposit {
         volumeMl: (j['volume_ml'] as num?)?.toInt() ?? 0,
         condition: j['condition'] as String? ?? '',
         confidence: (j['confidence'] as num?)?.toDouble() ?? 0.0,
-        creditsAwarded: (j['credits_awarded'] as num?)?.toInt() ?? 0,
+        creditsAwarded: readCredits(j['credits_awarded']),
         timestamp: j['timestamp'] as String? ?? '',
       );
   bool get accepted => creditsAwarded > 0;
-  String get creditLabel => accepted ? '+$creditsAwarded min' : 'Rejected';
+  String get creditLabel =>
+      accepted ? '+${formatCredits(creditsAwarded)} min' : 'Rejected';
   String get volumeLabel => volumeMl > 0 ? '${volumeMl}ml' : 'Unknown';
 }
 
 class ApiTransaction {
   final int id;
   final String type;
-  final int amount;
-  final int balanceAfter;
+  final double amount;
+  final double balanceAfter;
   final String timestamp;
   const ApiTransaction({
     required this.id,
@@ -85,12 +87,14 @@ class ApiTransaction {
   factory ApiTransaction.fromJson(Map<String, dynamic> j) => ApiTransaction(
         id: j['id'] as int,
         type: j['type'] as String,
-        amount: (j['amount'] as num).toInt(),
-        balanceAfter: (j['balance_after'] as num).toInt(),
+        amount: readCredits(j['amount']),
+        balanceAfter: readCredits(j['balance_after']),
         timestamp: j['timestamp'] as String? ?? '',
       );
   bool get isEarned => type == 'EARN';
-  String get amountLabel => isEarned ? '+$amount min' : '-$amount min';
+  String get amountLabel => isEarned
+      ? '+${formatCredits(amount)} min'
+      : '-${formatCredits(amount)} min';
 }
 
 class ApiKiosk {
@@ -122,7 +126,7 @@ class ApiChargingSession {
   final int id;
   final int kioskId;
   final int portNumber;
-  final int creditsUsed;
+  final double creditsUsed;
   final int durationSeconds;
   final DateTime startedAt;
   const ApiChargingSession({
@@ -138,7 +142,7 @@ class ApiChargingSession {
         id: j['id'] as int,
         kioskId: (j['kiosk_id'] as num).toInt(),
         portNumber: (j['port_number'] as num).toInt(),
-        creditsUsed: (j['credits_used'] as num?)?.toInt() ?? 0,
+        creditsUsed: readCredits(j['credits_used']),
         durationSeconds: (j['duration_seconds'] as num?)?.toInt() ?? 0,
         startedAt: DateTime.parse(j['started_at'] as String).toLocal(),
       );
@@ -236,18 +240,18 @@ class ApiPortStatus {
 /// What a bottle earns and what a credit buys — `GET /api/kiosk/tariff`.
 /// Read live rather than hardcoded: an admin can change these at runtime.
 class ApiTariff {
-  final int minutesPerCredit;
-  final List<({String label, int? maxMl, int credits})> tiers;
+  final double minutesPerCredit;
+  final List<({String label, int? maxMl, double credits})> tiers;
 
   const ApiTariff({required this.minutesPerCredit, required this.tiers});
 
   factory ApiTariff.fromJson(Map<String, dynamic> j) => ApiTariff(
-        minutesPerCredit: (j['minutes_per_credit'] as num?)?.toInt() ?? 10,
+        minutesPerCredit: (j['minutes_per_credit'] as num?)?.toDouble() ?? 1,
         tiers: ((j['tiers'] as List?) ?? [])
             .map((t) => (
                   label: (t as Map<String, dynamic>)['label'] as String? ?? '',
                   maxMl: (t['max_ml'] as num?)?.toInt(),
-                  credits: (t['credits'] as num?)?.toInt() ?? 0,
+                  credits: readCredits(t['credits']),
                 ))
             .toList(),
       );

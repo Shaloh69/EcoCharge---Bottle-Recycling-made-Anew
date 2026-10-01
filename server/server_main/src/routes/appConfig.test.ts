@@ -51,11 +51,14 @@ describe("GET /api/app-config", () => {
     // kiosk requires a session for anything that touches an account, and the
     // kiosk PC needs to DISCOVER it at boot because these hostnames rotate on
     // every restart. Nothing here is a credential. Think before extending it.
+    // `website_url` added 2026-10-01: the public website's main page, which
+    // the kiosk's "No app yet?" QR encodes. Public by definition.
     expect(Object.keys(res.body).sort()).toEqual([
       "download_url",
       "kiosk_url",
       "latest_version",
       "min_version",
+      "website_url",
     ]);
   });
 

@@ -33,7 +33,8 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "";
  *    FRESH code is minted (it used to loop "2:00" over an expired code);
  *  - the QR is an https URL, so a phone without the app lands on the
  *    website's download page (guest mode is gone, 2026-09-18);
- *  - the download link comes from /api/app-config, not from this build.
+ *  - the "No app yet?" QR is the website's MAIN PAGE (user, 2026-10-01), read
+ *    from /api/app-config, not from this build: never the APK or /download.
  *
  * Events on this page (docs/design-reference/KIOSK-EVENTS.md): F1 - the pairing
  * call fails -> the code card turns into a retry state with its own countdown;
@@ -125,7 +126,14 @@ export default function AuthPage() {
         if (!res.ok) return;
         const cfg = await res.json();
 
-        if (!cancelled && cfg.download_url) setDownloadUrl(cfg.download_url);
+        // The website's main page, not the download (user, 2026-10-01). An
+        // older API has no website_url: fall back to the download link's
+        // site root, never the download itself.
+        const site: string =
+          cfg.website_url ||
+          (cfg.download_url ?? "").replace(/\/download\/?$/, "");
+
+        if (!cancelled && site) setDownloadUrl(site);
       } catch {
         /* a missing download link is not worth blocking pairing */
       }
@@ -573,7 +581,7 @@ export default function AuthPage() {
                   bgColor="transparent"
                   fgColor="currentColor"
                   size={132}
-                  title="Download the EcoCharge app"
+                  title="The EcoCharge website"
                   value={downloadUrl}
                 />
               ) : (
@@ -591,7 +599,7 @@ export default function AuthPage() {
                 className="m-0 font-sans text-ec-muted"
                 style={{ fontSize: 20, lineHeight: 1.35, marginTop: 6 }}
               >
-                Scan to download, then scan the big code.
+                Scan for our website and the app, then scan the big code.
               </p>
             </div>
           </motion.section>

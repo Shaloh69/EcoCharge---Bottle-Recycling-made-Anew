@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:ecocharge/services/api_service.dart';
+import 'package:ecocharge/services/credit_format.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/widgets/credit_balance_card.dart';
 import 'package:ecocharge/widgets/mascot_empty_state.dart';
@@ -104,10 +105,10 @@ class _CreditBalanceScreenState extends State<CreditBalanceScreen> {
 
     final earned = _transactions
         .where((t) => t.isEarned)
-        .fold(0, (s, t) => s + t.amount);
+        .fold<double>(0, (s, t) => s + t.amount);
     final spent = _transactions
         .where((t) => !t.isEarned)
-        .fold(0, (s, t) => s + t.amount);
+        .fold<double>(0, (s, t) => s + t.amount);
 
     final filtered = switch (_filter) {
       _TxFilter.all => _transactions,
@@ -133,7 +134,7 @@ class _CreditBalanceScreenState extends State<CreditBalanceScreen> {
                       _StatCard(
                         icon: Icons.arrow_upward_rounded,
                         label: 'Total Earned',
-                        value: '$earned min',
+                        value: '${formatCredits(earned)} min',
                         iconBg: colorScheme.primaryContainer,
                         iconColor: colorScheme.onPrimaryContainer,
                       ),
@@ -141,7 +142,7 @@ class _CreditBalanceScreenState extends State<CreditBalanceScreen> {
                       _StatCard(
                         icon: Icons.arrow_downward_rounded,
                         label: 'Total Used',
-                        value: '$spent min',
+                        value: '${formatCredits(spent)} min',
                         iconBg: colorScheme.errorContainer,
                         iconColor: colorScheme.onErrorContainer,
                       ),

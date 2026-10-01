@@ -13,6 +13,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-10-01",
+    title: "Points by bottle size, and the app connects again",
+    items: [
+      "Every bottle now earns points by its size: 0.5 for a small 190 mL bottle, 1 for 237-290 mL, 3 for 500 mL, 5 for 1 L, 8 for 1.5-1.75 L and 10 for a 2 L bottle.",
+      "One point is one minute of charging. The kiosk shows the full table before you start.",
+      "Half points now show properly in the app: a balance of 2.5 reads 2.5 min, not 2.",
+      "Points you already had are kept as they are, and each one is now worth one minute.",
+      "Fixes the app being unable to sign in or load your balance after our server moved to a new address. Update to this version to connect again.",
+      "The \"No app yet?\" code on the kiosk now opens this website, where you can read about EcoCharge and get the app.",
+    ],
+  },
+  {
     date: "2026-09-24",
     title: "See and stop your charging from your phone",
     items: [

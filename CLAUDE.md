@@ -414,6 +414,16 @@ files, then whatever specific phase or doc the current task actually touches.
      build is not evidence. **Every APK rebuild counts as an update**, including
      one made only to bake a new tunnel URL: it gets the bump, the changelog
      entry and the website deploy like any other.
+  6. **The kiosk's "No app yet?" QR points at the website's MAIN PAGE** (user,
+     2026-10-01), never at the APK file or `/download`. It is read at runtime
+     from `/api/app-config`'s `website_url`, so a release never edits the QR;
+     the main page is where a first-timer learns what EcoCharge is and finds
+     the download. (The PAIRING QR is different: `/pair?token=…`, see below.)
+  **A release may not drag unfinished website work live.** If the repo's
+  website holds half-done pages, build the release from the website as it is
+  LIVE plus only the release files (APK, `APK_VERSION`, changelog), in a
+  worktree on drive D:. That is how 1.4.0 and 1.4.1 shipped while the dark-mode
+  token layer (`290ddd4`) waited for its pages.
   For a change that breaks older installs — the 2026-09-18 QR format, for
   instance — also raise **`MIN_APP_VERSION`** on the host so old apps hard-block
   instead of failing in a person's hands at the machine; raise

@@ -17,7 +17,7 @@ const APK_URL = "/downloads/ecocharge.apk";
 // Must match pubspec.yaml's version and the APK actually sitting in
 // public/downloads. Bump all three together - a download page naming a
 // version it is not serving is worse than one naming none.
-const APK_VERSION = "1.4.0";
+const APK_VERSION = "1.4.1";
 
 export function DownloadClient() {
   const [phase, setPhase] = useState<Phase>("idle");

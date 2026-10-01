@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:ecocharge/services/credit_format.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 
 /// Home's hero number, per docs/planning/02-design-mandate.md SS5: "Credit
@@ -8,7 +9,7 @@ import 'package:ecocharge/theme/app_theme.dart';
 /// widget until 2026-08-11 (the animation-stack deps were installed but
 /// never actually wired into any screen) - this is the real wiring.
 class CreditBalanceCard extends StatefulWidget {
-  final int? creditBalance;
+  final double? creditBalance;
   const CreditBalanceCard({super.key, required this.creditBalance});
 
   @override
@@ -16,7 +17,7 @@ class CreditBalanceCard extends StatefulWidget {
 }
 
 class _CreditBalanceCardState extends State<CreditBalanceCard> {
-  int _displayed = 0;
+  double _displayed = 0;
   bool _flashUp = false;
 
   @override
@@ -68,15 +69,16 @@ class _CreditBalanceCardState extends State<CreditBalanceCard> {
               loaded
                   ? TweenAnimationBuilder<double>(
                       tween: Tween(
-                        begin: _displayed.toDouble(),
-                        end: target.toDouble(),
+                        begin: _displayed,
+                        end: target,
                       ),
                       duration: const Duration(milliseconds: 650),
                       curve: Curves.easeOutCubic,
                       onEnd: () => _displayed = target,
                       builder: (context, value, _) {
                         return Text(
-                          '${value.round()} min',
+                          // Half steps, so a 0.5 balance never reads 0 or 1.
+                          '${formatCredits(value)} min',
                           style: AppTheme.monoStyle(
                             context,
                             fontSize: 36,
