@@ -6,6 +6,24 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-01 (23:10) — App 1.4.1 released without shipping the unfinished website; the kiosk download QR now opens the website
+
+**Asked:** the user asked why the app was still 1.4.0, then said to release it after all ("update the websites and then that also"). They also asked for the kiosk's "No app yet?" QR to open the website's main page, as a rule.
+
+**Shipped:**
+- App `1.4.1+7`: reads credits as decimals, so a 190 mL bottle's 0.5 shows, and it bakes the current API host.
+- The served APK was checked at the artifact and live:
+  - aapt2 reports `1.4.1`/7;
+  - its signer `cf0ff170…` matches 1.4.0's, so it installs as an update;
+  - served hash = built hash `b50d7eee…`;
+  - the live card reads `Android · v1.4.1`, and `/changelog` has the entry;
+  - `LATEST_APP_VERSION=1.4.1`. `MIN` stays 1.1.0: nothing breaks older installs that can still connect, and 1.4.0 cannot reach `app-config` at all.
+- `/api/app-config` now has `website_url`. The kiosk QR uses it and decodes to the website root (checked by decoding a screenshot).
+
+**How the release avoided the half-done website:** a worktree on D: at `ab18039`, then `git checkout 290ddd4^ -- client/web` and only the changelog and `DownloadClient.tsx` restored from HEAD. The files the token layer added were deleted. The diff against `290ddd4^` was exactly those two files, with zero `data-theme` in the built chunks. Then `node_modules` was junctioned on the same drive, and the junction was removed before `git worktree remove`.
+
+---
+
 ## 2026-10-01 (21:40) — Thesis Table 2.3 points, billing by charger strength, and does it pay?
 
 **Asked (user, with the thesis table):** points per bottle size (190 mL 0.5, 237–290 mL 1, 500 mL 3, 1 L 5, 1.5–1.75 L 8, 2 L 10), 1 point = 1 minute; points used faster the higher the charger's draw; and whether the machine returns money, at ₱18/kWh and ₱20/kg PET.

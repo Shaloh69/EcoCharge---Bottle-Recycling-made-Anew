@@ -65,17 +65,7 @@ Everything below is a **mandatory rule** I set on 2026-09-19.
 
 **Order of work:** brand assets, K2 (session end, `201d48c`), the idle video (V1), and **the whole kiosk surface are DONE** — all 14 kiosk pages redone, gated and live, the event matrix (K3), K1/K4 on every failure screen, the idle cycle (V2), and the kiosk's `ui-audit` rows at 0. **The admin console is DONE** — all 14 pages, light and dark. **The app is DONE** — the rename, the shared token/asset layer, all 12 screens, the in-app theme picker, and the correction pass (2026-09-24, released as 1.3.0+4). Don't redo any of the kiosk or admin work. V3/V4 audio is wired; the two generated pieces are `[!]` blocked on free memory, not on work. **The website is the only surface left.** Its token layer is DONE (2026-09-24: dark scheme, System/Light/Dark switcher, brand fonts and assets — see the checklist). Next: one recorded template for the shell (header with the logo, footer), then its 8 pages one at a time. Fix each surface's theme tokens before its first page.
 
-**Release 1.4.1 when the website's 8 pages are done — not before** (decided 2026-10-01). The installed app (1.4.0) bakes a dead API host from rotation 15. `api_service.dart` is already re-pointed in the repo; the release was held so the website's half-finished token layer doesn't ship early. So the website's first deploy IS the app release, and it follows `CLAUDE.md` G9 in full:
-- bump the pubspec to `1.4.1+7`;
-- rebuild the APK **after** the bump, against the **current** tunnel host (it rotates; check it, don't trust this note);
-- add a changelog entry;
-- set `APK_VERSION` to `1.4.1`;
-- deploy the website;
-- check it **live**: the card reads `Android · v1.4.1`, the served hash equals the build, and `/changelog` shows the entry;
-- set `LATEST_APP_VERSION` to `1.4.1` on the host.
-- **Before building it, make the app read credits as decimals** (2026-10-01, thesis Table 2.3): a 190 mL bottle earns 0.5. Today `api_service.dart` converts `credit_balance`, `credits_awarded`, `balance_after`, `credits_used` and the tariff's `credits` with `toInt()`, so 0.5 shows as 0 and 2.5 as 2. Show halves as "½" or "0.5 min".
-
-If the website redo stalls for days, ask me again rather than leaving phones on a dead host indefinitely.
+**App 1.4.1 is RELEASED (2026-10-01) - do not redo it.** The user changed the earlier "hold until the website pages" decision. It shipped from a release worktree: the LIVE website (before the token layer `290ddd4`) plus only the release files, so the half-finished dark mode stayed unreleased. It was checked live: card `Android · v1.4.1`, served hash = build `b50d7eee…`, `/changelog` entry, `LATEST_APP_VERSION=1.4.1`. **When the website pages are done, the website deploy is a normal deploy from main.** The next app change is 1.4.2+8 under `CLAUDE.md` G9.
 
 **When the UI redo is finished, and only then:**
 - The redo will probably take several sessions. After each `/clear`, I'll paste this same prompt again until it's done. "Done" means every Phase E redo item is `[x]` and `bash ops/ui-audit.sh --strict` exits 0.
