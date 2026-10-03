@@ -329,11 +329,24 @@ files, then whatever specific phase or doc the current task actually touches.
   200, and `Connecting to database…` every ~7 s as the process died and the
   `.bat` loop relaunched it. A port-plus-telemetry check would have called that
   healthy.
-- **There is no guest mode, and the kiosk QR is an https URL on purpose**
-  (user, 2026-09-18). A session starts by scanning the code on the kiosk
-  screen with the app; guest credits used to land in a shared pool that could
-  never be moved to an account registered afterwards, so a person could
-  deposit bottles and end up with nothing. The QR encodes
+- **Temporary kiosk accounts are ONE PER PERSON — never a shared guest**
+  (user, 2026-10-03, branch `feature/kiosk-temp-account`). "Continue as Guest"
+  → `/guest`; "No PIN code yet? Click here" creates a NEW user row with its
+  own 5-digit guest number and 6-digit PIN (server CSPRNG, PIN bcrypt-hashed,
+  shown once), its own balance in the normal ledger. Sign-in issues a KIOSK
+  token like pairing; unknown, wrong and expired give ONE answer; wrong PINs
+  lock the number (escalating), the kiosk and the IP, each its own limiter.
+  30 days without a sign-in closes it and forfeits the credits (a
+  `guest_expired` SPEND); there is no PIN recovery. It is saved into a real
+  account from the app (number + PIN) or at the kiosk after pairing, in one
+  transaction that awards once. **History, still binding:** the OLD guest
+  mode (removed 2026-09-18) gave every guest the same `guest@kiosk.local`
+  row, so credits went into a pool that could never reach the person who
+  earned them. Never reuse that row, `isGuestUser()` or a shared account for
+  anything; if a design puts two people's credits in one account, it is wrong.
+- **The kiosk QR is an https URL on purpose** (user, 2026-09-18). The
+  phone-app path starts by scanning the code on the kiosk screen with the
+  app. The QR encodes
   `<WEBSITE_URL>/pair?token=…&kiosk=…` rather than JSON or an `ecocharge://`
   scheme **so that a phone WITHOUT the app still lands somewhere useful** — the
   `/pair` page on the public website, which points at the download. Do not

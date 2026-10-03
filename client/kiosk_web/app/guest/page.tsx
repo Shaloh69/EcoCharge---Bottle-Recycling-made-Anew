@@ -154,7 +154,11 @@ export default function GuestPage() {
 
       holdReveal(r);
       beginGuestVisit(r);
-      router.push("/guest/new");
+      // Only the screenshot force switch travels (brief §3.4); the live
+      // kiosk never carries it, so the next page rolls its own mascot.
+      const forced = new URLSearchParams(window.location.search).get("mascot");
+
+      router.push(forced ? `/guest/new?mascot=${encodeURIComponent(forced)}` : "/guest/new");
     } catch (err) {
       setBusy(null);
       setFailure(
