@@ -23,9 +23,13 @@ const MAX_SUSPEND_MS = 180_000;
 const isHome = (p: string) => p === "/" || p === "/start";
 /** Screens that make sense only inside a visit. */
 const needsVisit = (p: string) =>
-  p === "/session" || p.startsWith("/session/") || p === "/auth/linked";
+  p === "/session" ||
+  p.startsWith("/session/") ||
+  p === "/auth/linked" ||
+  // The guest visit /guest just created (prompt 19, 2026-10-03).
+  p === "/guest/new";
 /** Screens a visit must never survive onto (a stray Back, a restored tab). */
-const endsVisit = (p: string) => isHome(p) || p === "/auth";
+const endsVisit = (p: string) => isHome(p) || p === "/auth" || p === "/guest";
 const IDLE_EVENTS = [
   "touchstart",
   "click",

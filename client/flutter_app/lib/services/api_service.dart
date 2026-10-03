@@ -257,6 +257,61 @@ class ApiTariff {
       );
 }
 
+/// What a guest-account claim moved (`POST /api/guest/claim`).
+class GuestClaim {
+  final double moved;
+  final double newBalance;
+  final String guestNumber;
+  const GuestClaim({
+    required this.moved,
+    required this.newBalance,
+    required this.guestNumber,
+  });
+  factory GuestClaim.fromJson(Map<String, dynamic> j) => GuestClaim(
+        moved: readCredits(j['moved']),
+        newBalance: readCredits(j['new_balance']),
+        guestNumber: j['guest_number'] as String? ?? '',
+      );
+}
+
+/// Why a claim was refused, as the server answers it. `noMatch` covers an
+/// unknown number, a wrong PIN AND an expired account on purpose - the server
+/// gives one answer for all three so it cannot be used to find live numbers.
+enum GuestClaimErrorKind { noMatch, locked, alreadySaved, notAllowed, other }
+
+class GuestClaimError implements Exception {
+  final GuestClaimErrorKind kind;
+  final int? retryAfterSeconds;
+  const GuestClaimError(this.kind, {this.retryAfterSeconds});
+
+  factory GuestClaimError.fromResponse(int status, Map<String, dynamic> body) {
+    switch (status) {
+      case 401:
+        // Only the server's own "no_match": a 401 for an expired sign-in on
+        // this phone must not read as "that number and PIN don't match".
+        return GuestClaimError(
+          body['error'] == 'no_match'
+              ? GuestClaimErrorKind.noMatch
+              : GuestClaimErrorKind.other,
+        );
+      case 429:
+        return GuestClaimError(
+          GuestClaimErrorKind.locked,
+          retryAfterSeconds: (body['retry_after_seconds'] as num?)?.toInt(),
+        );
+      case 409:
+        return const GuestClaimError(GuestClaimErrorKind.alreadySaved);
+      case 403:
+        return const GuestClaimError(GuestClaimErrorKind.notAllowed);
+      default:
+        return const GuestClaimError(GuestClaimErrorKind.other);
+    }
+  }
+
+  @override
+  String toString() => 'GuestClaimError($kind)';
+}
+
 class ApiService {
   /// The API origin this build talks to. Exposed so the launch-time update
   /// gate ([AppVersionService]) can reach `/api/app-config` without
@@ -387,6 +442,32 @@ class ApiService {
       'session_token': sessionToken,
       'kiosk_id': kioskId,
     });
+  }
+
+  // ── Guest accounts (prompt 19, 2026-10-03) ───────────────────────────────
+
+  /// Move a kiosk guest account's credits into this account, for good.
+  ///
+  /// A guest account is ONE person's temporary account made at the kiosk
+  /// (a 5-digit guest number + 6-digit PIN) - never a shared pool. The server
+  /// moves the whole balance and closes the guest account in one step, so a
+  /// second try (or a second phone) cannot claim it again. Throws a
+  /// [GuestClaimError] whose [GuestClaimError.kind] the screen designs for.
+  static Future<GuestClaim> claimGuest(String guestNumber, String pin) async {
+    await _loadToken();
+    final res = await http.post(
+      Uri.parse('$_base/api/guest/claim'),
+      headers: _headers,
+      body: jsonEncode({'guest_number': guestNumber, 'pin': pin}),
+    );
+    Map<String, dynamic> data;
+    try {
+      data = jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      data = {};
+    }
+    if (res.statusCode == 200) return GuestClaim.fromJson(data);
+    throw GuestClaimError.fromResponse(res.statusCode, data);
   }
 
   // ── Charging ──────────────────────────────────────────────────────────────
