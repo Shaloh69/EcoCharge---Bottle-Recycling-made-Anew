@@ -54,11 +54,13 @@ The old `guest@kiosk.local` row and `isGuestUser()`/`guestActionAllowed()`
 are still in the code for history. Don't reuse them for this feature; build
 temporary accounts as a new, separate kind of account.
 
-## Decisions to put to the user FIRST (AskUserQuestion), with recommendations
+## Decisions: ANSWERED by the user on 2026-10-03 ("yes" to all four recommendations)
 
-These change the design, so ask them before writing code.
+Don't ask these again. Build to the recommended option in each. Raise one
+again only if building it turns up a real conflict, and then say what the
+conflict is.
 
-- **D1. How a person proves it's their account.** A PIN alone is weak: a
+- **D1 — DECIDED: guest number + 6-digit PIN.** How a person proves it's their account. A PIN alone is weak: a
   6-digit PIN shared across every active guest can be guessed at scale, and
   two guests could get the same one.
   - *Recommended:* the server hands out a short **guest number** (e.g. 5
@@ -67,14 +69,14 @@ These change the design, so ask them before writing code.
     chosen by the browser.
   - *Alternative:* one longer code (8+ digits), easier to remember as a
     single thing but harder to keep secure.
-- **D2. When an unused temporary account expires, and what happens to its
-  credits.** *Recommended:* 30 days with no activity, after which the credits
+- **D2 — DECIDED: 30 days with no activity, then the credits are lost.**
+  When an unused temporary account expires, and what happens to its credits. *Recommended:* 30 days with no activity, after which the credits
   are lost. Every guest screen and receipt says so in plain words.
-- **D3. Where claiming happens.** *Recommended:* in the app — "Move kiosk
+- **D3 — DECIDED: both the app and the kiosk.** Where claiming happens. *Recommended:* in the app — "Move kiosk
   credits to my account", entering the guest number and PIN. Also offered at
   the kiosk when a person pairs their app while signed in as a guest. Ask
   whether the user wants both or only the app.
-- **D4. Lost PIN.** *Recommended:* no recovery. There is no email or phone to
+- **D4 — DECIDED: no recovery.** Lost PIN. *Recommended:* no recovery. There is no email or phone to
   recover through, so the screen that shows the PIN says to write it down or
   photograph it. Confirm with the user.
 
@@ -175,5 +177,5 @@ Playwright restarts).
 ## End of session
 
 Report what's on the branch, what's tested, and what's waiting on the user:
-the merge, deployment, and the D1-D4 answers if any are still open. Then run
+the merge and deployment. Then run
 `bash ops/phase-status.sh` and report the real table.
