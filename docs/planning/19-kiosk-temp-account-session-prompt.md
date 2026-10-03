@@ -11,6 +11,15 @@ Before anything else: `git checkout feature/kiosk-temp-account` and confirm
 the branch. Merging to `main`, pushing, and deploying each wait for the
 user's word.
 
+## THIS IS NOT ONE GUEST MODE (user, 2026-10-03)
+
+**There is no single shared guest account.** Every person who starts a
+temporary account at the kiosk gets their OWN account (their own user row,
+their own guest number and PIN, their own balance and history). Nothing is
+pooled or shared between guests, and nobody signs in "as Guest". The old
+shared `guest@kiosk.local` account must never be used for this. If a design
+step would put two people's credits or sessions in one account, it is wrong.
+
 ## Read first, and only this
 
 1. This file, all of it.
