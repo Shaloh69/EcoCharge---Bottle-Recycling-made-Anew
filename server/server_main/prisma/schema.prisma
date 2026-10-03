@@ -22,8 +22,45 @@ model User {
   sessions           KioskSession[]
   creditTransactions CreditTransaction[]
   chargingSessions   ChargingSession[]
+  guestAccount       GuestAccount?
 
   @@map("users")
+}
+
+// A temporary account made at the kiosk with a guest number + PIN (prompt 19,
+// user 2026-10-03). ONE PER PERSON: every "No PIN code yet?" makes a new user
+// row with its own balance in the normal ledger. This is NOT the old shared
+// guest@kiosk.local pool, which was removed 2026-09-18 because credits put
+// there could never reach the person who earned them.
+model GuestAccount {
+  id     Int @id @default(autoincrement())
+  userId Int @unique @map("user_id")
+  // What the person types. Unique among ACTIVE accounts only: set to null when
+  // the account closes, so a number can be handed out again later.
+  guestNumber  String?            @unique @map("guest_number") @db.VarChar(8)
+  // The number as issued, kept for history after guestNumber is cleared.
+  issuedNumber String             @map("issued_number") @db.VarChar(8)
+  pinHash      String             @map("pin_hash") @db.VarChar(255)
+  status       GuestAccountStatus @default(active)
+  createdKioskId Int?             @map("created_kiosk_id")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  // Expiry runs from here: 30 days with no sign-in closes the account.
+  lastActiveAt DateTime           @default(now()) @map("last_active_at")
+  closedAt     DateTime?          @map("closed_at")
+  claimedByUserId Int?            @map("claimed_by_user_id")
+  // What the claim moved, or what expiry forfeited.
+  closedCredits Float?            @map("closed_credits")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, lastActiveAt])
+  @@map("guest_accounts")
+}
+
+enum GuestAccountStatus {
+  active
+  claimed
+  expired
 }
 
 model Kiosk {

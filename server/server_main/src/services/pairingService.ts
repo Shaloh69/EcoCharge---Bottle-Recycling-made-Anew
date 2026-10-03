@@ -41,6 +41,11 @@ type Pairing = {
   userId?: number;
   /** The kiosk-session row created at claim time, handed to the kiosk. */
   sessionId?: number;
+  /**
+   * Set when a signed-in temporary (guest) account minted the code to save
+   * itself to the app (D3, 2026-10-03). The kiosk then offers the move.
+   */
+  guestUserId?: number;
 };
 
 const pairings = new Map<string, Pairing>();
@@ -53,11 +58,15 @@ function sweep(now: number) {
 
 export type PairStatus =
   | { status: "pending"; expiresAt: number }
-  | { status: "claimed"; userId: number; sessionId: number }
+  | { status: "claimed"; userId: number; sessionId: number; guestUserId?: number }
   | { status: "unknown" };
 
 /** Create a code for a kiosk to display. */
-export function startPairing(kioskId: number, now = Date.now()): { code: string; expiresAt: number } {
+export function startPairing(
+  kioskId: number,
+  now = Date.now(),
+  guestUserId?: number,
+): { code: string; expiresAt: number } {
   sweep(now);
 
   const mine = [...pairings.values()].filter((p) => p.kioskId === kioskId);
@@ -72,7 +81,7 @@ export function startPairing(kioskId: number, now = Date.now()): { code: string;
   const code = crypto.randomBytes(16).toString("hex");
   const expiresAt = now + PAIRING_TTL_MS;
 
-  pairings.set(code, { code, kioskId, expiresAt });
+  pairings.set(code, { code, kioskId, expiresAt, guestUserId });
 
   return { code, expiresAt };
 }
@@ -117,7 +126,12 @@ export function consumePairing(code: string, now = Date.now()): PairStatus {
 
   pairings.delete(code);
 
-  return { status: "claimed", userId: p.userId, sessionId: p.sessionId! };
+  return {
+    status: "claimed",
+    userId: p.userId,
+    sessionId: p.sessionId!,
+    guestUserId: p.guestUserId,
+  };
 }
 
 /** Which kiosk a code belongs to, without consuming or claiming it. */

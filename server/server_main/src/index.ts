@@ -3,6 +3,7 @@ import { createApp, allowedOrigins } from "./app";
 import { printBanner, log } from "./logger";
 import { runMigrations } from "./startup";
 import { startStaleSessionSweep } from "./services/chargingService";
+import { startGuestExpirySweep } from "./services/guestAccountService";
 
 const app = createApp();
 
@@ -14,6 +15,7 @@ app.listen(config.PORT, () => {
 runMigrations()
   .then(() => {
     startStaleSessionSweep();
+    startGuestExpirySweep();
     log.startup("Ready ✔");
   })
   .catch((err) => {

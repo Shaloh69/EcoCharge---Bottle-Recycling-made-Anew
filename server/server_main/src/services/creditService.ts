@@ -35,6 +35,17 @@ export function tierForVolume(
   return match;
 }
 
+/**
+ * Credits EARNED by recycling, for totals. A temporary-account claim (refType
+ * "guest_claim", 2026-10-03) writes an EARN on the receiving account for
+ * credits already counted when the guest earned them; summing every EARN would
+ * count those twice. The explicit null branch matters: SQL's `<>` drops NULLs.
+ */
+export const EARNED_WHERE = {
+  type: "EARN" as const,
+  OR: [{ refType: null }, { refType: { not: "guest_claim" } }],
+};
+
 /** Points are kept to half-point steps so the ledger stays exact. */
 export function roundToHalf(points: number): number {
   return Math.round(points * 2) / 2;
@@ -73,12 +84,15 @@ export async function spendCredits(
   refType: string,
   refId: number,
 ) {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  if (user.creditBalance < amount) throw new Error("Insufficient credits");
-  const updated = await prisma.user.update({
-    where: { id: userId },
+  // One conditional update, not read-then-decrement: a guest-account claim
+  // (2026-10-03) can empty a balance between the two, which would have left
+  // it negative.
+  const taken = await prisma.user.updateMany({
+    where: { id: userId, creditBalance: { gte: amount } },
     data: { creditBalance: { decrement: amount } },
   });
+  if (taken.count !== 1) throw new Error("Insufficient credits");
+  const updated = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   return prisma.creditTransaction.create({
     data: {
       userId,

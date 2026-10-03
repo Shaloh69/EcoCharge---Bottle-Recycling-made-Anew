@@ -65,8 +65,12 @@ router.post(
 
       const user = await prisma.user.findUnique({
         where: { email: body.email },
+        include: { guestAccount: true },
       });
-      if (!user) {
+      // A temporary kiosk account has no password and signs in only at the
+      // kiosk, with its number and PIN (routes/guest.ts). Its stored hash is
+      // not a bcrypt hash, so nothing could match it anyway; this says so.
+      if (!user || user.guestAccount) {
         log.authWarn(`LOGIN failed — user not found: ${body.email}`);
         res.status(401).json({ error: "invalid credentials" });
         return;
@@ -128,7 +132,9 @@ router.post(
   },
 );
 
-// Guest sessions were REMOVED 2026-09-18 (user decision). A session now starts
+// Guest sessions were REMOVED 2026-09-18 (user decision). Not to be confused
+// with TEMPORARY accounts (routes/guest.ts, 2026-10-03), which are one per
+// person and never touch the shared row described below. A session now starts
 // by pairing a phone (POST /api/kiosk/:id/pair), so every deposit and charge
 // belongs to a real account. The old endpoint issued a token for one shared
 // "guest@kiosk.local" user whose credits went to a pool and were effectively

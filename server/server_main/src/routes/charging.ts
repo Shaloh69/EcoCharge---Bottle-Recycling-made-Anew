@@ -116,12 +116,26 @@ router.post(
         },
       });
 
-      const transaction = await spendCredits(
-        req.userId!,
-        body.credits,
-        "charging_session",
-        chargingSession.id,
-      );
+      let transaction;
+
+      try {
+        transaction = await spendCredits(
+          req.userId!,
+          body.credits,
+          "charging_session",
+          chargingSession.id,
+        );
+      } catch {
+        // The balance went below the price after the check above (a guest
+        // claim moved it, or a second start raced this one). Close the row so
+        // it cannot hold the port "active" with nothing paid and no relay on.
+        await prisma.chargingSession.update({
+          where: { id: chargingSession.id },
+          data: { status: "error", endedAt: new Date(), endReason: "insufficient_credits" },
+        });
+        res.status(400).json({ error: "insufficient credits" });
+        return;
+      }
 
       await queueCommand(body.kiosk_id, "activate_port", {
         port: body.port_number,

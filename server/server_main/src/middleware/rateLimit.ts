@@ -5,7 +5,9 @@ import { log } from "../logger";
 // In-memory sliding-window rate limiting, keyed by client IP.
 // Single-instance deployment (self-hosted), so no shared store is needed.
 // Guest traffic is the abuse surface: self-hosting removes the managed
-// platform's implicit mitigation, and the guest account is shared/pooled.
+// platform's implicit mitigation. (The shared guest account this first
+// described was removed 2026-09-18; temporary accounts since 2026-10-03 are
+// one per person, see guestCreateRateLimit below.)
 
 interface Window {
   timestamps: number[];
@@ -88,6 +90,31 @@ export function pairingPollRateLimit(req: Request, res: Response, next: NextFunc
   if (!allowPairingPoll(ip)) {
     log.authWarn(`Pairing-poll rate limit hit — ip=${ip}`);
     res.status(429).json({ error: "too many requests" });
+    return;
+  }
+  next();
+}
+
+// ── Temporary guest accounts (prompt 19, 2026-10-03) ─────────────────────────
+// Creating one is public (the kiosk screen has no credentials), so it is
+// throttled per IP AND per kiosk. Sized from the screen: a person reads and
+// writes down a new number and PIN, so a visit that creates one takes well
+// over a minute - at most ~15 in 15 minutes at one kiosk. Doubled, as for
+// pairing, so a busy queue is never refused. Wrong PINs are a separate,
+// escalating lockout (routes/guest.ts), not a request budget.
+const GUEST_CREATE_WINDOW_MS = 15 * 60 * 1000;
+const GUEST_CREATE_MAX = 30;
+
+const allowGuestCreateIp = makeLimiter(GUEST_CREATE_WINDOW_MS, GUEST_CREATE_MAX);
+const allowGuestCreateKiosk = makeLimiter(GUEST_CREATE_WINDOW_MS, GUEST_CREATE_MAX);
+
+export function guestCreateRateLimit(req: Request, res: Response, next: NextFunction): void {
+  const ip = req.ip ?? "?";
+  const kiosk = String((req.body as { kiosk_id?: unknown } | undefined)?.kiosk_id ?? "?");
+
+  if (!allowGuestCreateIp(ip) || !allowGuestCreateKiosk(kiosk)) {
+    log.authWarn(`Guest-create rate limit hit — ip=${ip} kiosk=${kiosk}`);
+    res.status(429).json({ error: "too many new guest accounts, try again shortly" });
     return;
   }
   next();

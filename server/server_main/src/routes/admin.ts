@@ -16,7 +16,7 @@ import {
   SETTING_DEFAULTS,
 } from "../services/settingsService";
 import { binThresholds } from "../services/binLevelService";
-import { creditTiers, tierForVolume } from "../services/creditService";
+import { EARNED_WHERE, creditTiers, tierForVolume } from "../services/creditService";
 import { queueCommand, cancelKioskCommands } from "../services/commandService";
 import { log } from "../logger";
 import { AuthRequest } from "../types";
@@ -48,7 +48,7 @@ router.get(
         prisma.bottleDeposit.count(),
         prisma.chargingSession.count({ where: { status: "active" } }),
         prisma.creditTransaction.aggregate({
-          where: { type: "EARN" },
+          where: EARNED_WHERE,
           _sum: { amount: true },
         }),
         prisma.kiosk.count({ where: { status: "online" } }),
@@ -517,7 +517,7 @@ router.get(
           },
         }),
         prisma.creditTransaction.findMany({
-          where: { type: "EARN", timestamp: { gte: since } },
+          where: { ...EARNED_WHERE, timestamp: { gte: since } },
           select: { timestamp: true, amount: true },
         }),
         prisma.bottleDeposit.findMany({
@@ -794,7 +794,7 @@ async function adminSnapshot(): Promise<object[]> {
     prisma.bottleDeposit.count(),
     prisma.chargingSession.count({ where: { status: "active" } }),
     prisma.creditTransaction.aggregate({
-      where: { type: "EARN" },
+      where: EARNED_WHERE,
       _sum: { amount: true },
     }),
     prisma.kiosk.count({ where: { status: "online" } }),
@@ -891,7 +891,7 @@ router.get(
         prisma.bottleDeposit.count(),
         prisma.chargingSession.count({ where: { status: "active" } }),
         prisma.creditTransaction.aggregate({
-          where: { type: "EARN" },
+          where: EARNED_WHERE,
           _sum: { amount: true },
         }),
         prisma.kiosk.count({ where: { status: "online" } }),

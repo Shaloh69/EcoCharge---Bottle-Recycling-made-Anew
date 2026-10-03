@@ -25,7 +25,7 @@ interface TokenPayload {
  * the screen next inherited the last person's session and credits until the
  * token expired. Ending the session now ends the token too.
  */
-async function kioskSessionOpen(sessionId: number, userId: number) {
+export async function kioskSessionOpen(sessionId: number, userId: number) {
   const s = await prisma.kioskSession.findUnique({
     where: { id: sessionId },
     select: { userId: true, endedAt: true },
@@ -87,6 +87,7 @@ export function requireAuth(
   // A kiosk token never carries admin rights, whoever paired: the screen is
   // a public machine. /qr-status signs it with isAdmin false as well.
   req.isAdmin = false;
+  req.kioskSessionId = payload.ksid;
   kioskSessionOpen(payload.ksid, req.userId).then(
     (open) => {
       if (!open) {

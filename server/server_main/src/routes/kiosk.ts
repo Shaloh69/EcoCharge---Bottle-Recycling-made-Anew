@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import prisma from "../prisma";
-import { requireAuth } from "../middleware/auth";
+import { kioskSessionOpen, requireAuth } from "../middleware/auth";
 import {
   guestActionAllowed,
   pairingPollRateLimit,
@@ -28,6 +28,11 @@ import {
   startPairing,
 } from "../services/pairingService";
 import { pairingUrl } from "../services/pairingUrl";
+import {
+  guestOf,
+  isExpired,
+  putClaimOffer,
+} from "../services/guestAccountService";
 import {
   addKioskClient,
   kioskEvents,
@@ -479,7 +484,43 @@ router.post(
         return;
       }
 
-      const { code, expiresAt } = startPairing(kioskId);
+      // A signed-in temporary account asking for a code to save itself to
+      // the app (D3). Optional: without a token this is the ordinary public
+      // call. With one, it must be a live kiosk token for THIS kiosk, held by
+      // an active guest account, or the screen is told its visit is over.
+      let guestUserId: number | undefined;
+      const bearer = (req.headers.authorization ?? "").replace("Bearer ", "").trim();
+
+      if (bearer) {
+        const p = (() => {
+          try {
+            return jwt.verify(bearer, config.JWT_SECRET) as { sub: string; ksid?: number };
+          } catch {
+            return null;
+          }
+        })();
+        const uid = p ? parseInt(p.sub) : NaN;
+        const s = p?.ksid !== undefined
+          ? await prisma.kioskSession.findUnique({ where: { id: p.ksid } })
+          : null;
+        const g = Number.isInteger(uid) ? await guestOf(uid) : null;
+
+        if (
+          !p?.ksid ||
+          !s ||
+          s.kioskId !== kioskId ||
+          !(await kioskSessionOpen(p.ksid, uid)) ||
+          !g ||
+          g.status !== "active" ||
+          isExpired(g.lastActiveAt)
+        ) {
+          res.status(401).json({ error: "session ended" });
+          return;
+        }
+        guestUserId = uid;
+      }
+
+      const { code, expiresAt } = startPairing(kioskId, Date.now(), guestUserId);
 
       res.json({
         session_token: code,
@@ -626,6 +667,25 @@ router.get(
         `QR-STATUS — linked! user #${user.id} (${user.email}) session #${entry.sessionId}`,
       );
 
+      // A guest saving itself to the app (D3): offer the move on the new
+      // session. Only to a registered account, and only while the guest
+      // account is still open. The kiosk shows it; /api/guest/claim-offer
+      // takes it with this session's token.
+      let guest_offer: { guest_number: string; credits: number } | null = null;
+
+      if (pairing.guestUserId !== undefined && pairing.guestUserId !== user.id) {
+        const [g, mine] = await Promise.all([guestOf(pairing.guestUserId), guestOf(user.id)]);
+        const guestUser = g
+          ? await prisma.user.findUnique({ where: { id: g.userId } })
+          : null;
+
+        if (g && guestUser && !mine && g.status === "active" && !isExpired(g.lastActiveAt)) {
+          putClaimOffer(entry.sessionId, g.userId);
+          guest_offer = { guest_number: g.issuedNumber, credits: guestUser.creditBalance };
+          log.kiosk(`QR-STATUS — guest #${g.issuedNumber} offered to user #${user.id}`);
+        }
+      }
+
       // A KIOSK token, not the phone's kind (2026-09-19, brief 16 §11b K2):
       // bound to this kiosk session by `ksid`, so it stops working the moment
       // the session ends; never admin, because the screen is public even when
@@ -649,7 +709,9 @@ router.get(
           email: user.email,
           credit_balance: user.creditBalance,
           is_admin: user.isAdmin,
+          is_guest: false,
         },
+        guest_offer,
       });
     } catch (err) {
       next(err);
