@@ -278,11 +278,21 @@ files, then whatever specific phase or doc the current task actually touches.
   `kiosk_url`, kept current by `repoint_tunnels.ps1`. **Registered AT LOGON with
   an Interactive principal** — the opposite of the host's `/RU SYSTEM` services,
   because a browser needs a desktop to draw on.
-- **`AutoAdminLogon` is 0 on the KIOSK PC too, so the touchscreen does not come
-  back by itself after a power cut.** The bridge does (it is a SYSTEM ONSTART
-  task), so telemetry returns while the screen stays at the lock screen — the
-  kiosk looks dead while the backend looks healthy. Enabling autologon stores a
-  password in the registry, so it is the user's call, not a default.
+- **The kiosk PC signs in by itself and the touchscreen browser is SUPERVISED
+  (2026-10-03).** Its `EcoCharge` account has a BLANK password (verified with
+  `LogonUser`: error 1327, not 1326), so Windows already signed it in 9 s after
+  boot, and `AutoAdminLogon=1` is now set explicitly with an empty
+  `DefaultPassword`: nothing secret is stored. The real failure was the
+  autorun itself: after the 2026-10-02 power cut Edge launched at 19:11:32,
+  closed 30 s later, and the script ENDED NORMALLY. Task Scheduler only
+  restarts a task that FAILS, so the screen stayed empty. `ops/kiosk_autorun.ps1`
+  now checks every 10 s for the Edge process on the kiosk profile (by command
+  line, not by PID: Edge often hands a launch off and that PID exits) and
+  relaunches it, backing off after 5 deaths in 5 min. Verified by killing the
+  browser: it was back in 2 s. **For maintenance, create
+  `C:\EcoCharge\kiosk-ui.pause`** (or stop `EcoChargeKioskUI`), or it will
+  keep reopening. If a password is ever set on that account, auto sign-in
+  stops and storing one becomes the user's call.
 - **A single sensor sample must never start a motor.** `BOTTLE_FSM_IDLE ->
   SCANNING` calls `conveyor_forward()`, so one spurious sub-threshold ultrasonic
   reading ran the belt for up to `BOTTLE_SCAN_TIMEOUT_MS` and then reversed it —
@@ -443,6 +453,21 @@ files, then whatever specific phase or doc the current task actually touches.
   `[System.IO.File]::WriteAllLines(..., UTF8Encoding($false))`. A bash
   heredoc (`<<'EOF'`) crossing into a written file still eats one backslash
   level — use `bytes([92])`/`chr(92)` or the Write tool instead.
+
+## The AI model
+
+**Since 2026-10-03 the bottle SIZE comes from the detector**, the user's
+`v3.pt` (Ultralytics Platform "EcoCharge Bottle Detection v3", YOLO26s,
+classes `190ml`...`2000ml`, 1,557 conveyor images). Deployed as
+`server_AI/models/best_detector_v3.pt` via `YOLO_WEIGHTS` in the host's
+`server_AI/.env`. The old `best_detector.pt` is kept for rollback (one `.env`
+line). On v3's own 155-image test split: 150 sized correctly (96.8%), 1
+missed, and no mistake overpays. The previous detector plus classifier, on
+the same images: 47 of 155 bottles found, 8 sized correctly. The classifier
+now supplies brand and condition only; `inference.py` switches the volume
+source by itself when every detector class is named `<n>ml`, and logs any
+disagreement with the classifier. The `.ndjson` manifest in the repo root
+carries signed CDN links and is gitignored.
 
 ## Testing reality
 

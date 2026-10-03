@@ -6,6 +6,22 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-03 — The v3 model now decides bottle size; the kiosk screen keeps itself open
+
+**Asked:** "Check the root, we have a new PT and another file. Use that for the AI. Then the kiosk did not auto run, fix that also."
+
+**The model.** `v3.pt` is a YOLO26s detector trained on the Ultralytics Platform (2026-09-09, Ultralytics 8.4.144). Its 8 classes ARE sizes: 190/237/290/500/1000/1500/1750/2000 mL. The `.ndjson` beside it is that dataset's manifest: 1,557 top-down conveyor images, split 1,168 train / 234 val / 155 test, with signed CDN links. I measured both models on the 155 test images rather than trusting the training mAP:
+- **v3:** sized 150 correctly (96.8%) and missed 1. The four mistakes were 1500→1750 ×2 (same 8 points), 1000→500 and 500→290 (both underpay). None overpays. About 80 ms per image on CPU.
+- **The live pair (old 1-class detector + classifier):** found 47 of 155 bottles and sized 8 correctly (5.2%). The classifier also cannot name 1750 or 2000 mL, so the 2 L points row was unreachable.
+
+`inference.py` takes the volume from the detector when every class is `<n>ml`, keeps the classifier for brand and condition, and logs disagreements. It was deployed as `models/best_detector_v3.pt` through `YOLO_WEIGHTS`, with `best_detector.pt` and `inference.py.prev_*` kept. The host venv has ultralytics 8.4.32 and loads it fine. The log shows `volume source=DETECTOR`, and three real requests through the running server returned 1750, 190 and 2000 mL.
+
+**Kiosk autorun.** The kiosk PC lost power at 01:39 on 10-02 and came back at 19:10 on 10-03. It signed in by itself (blank password, error 1327, not 1326), and the task launched Edge at 19:11:32. Edge closed 30 s later and the script ended normally, so Task Scheduler (which restarts on failure only) did nothing. The deployed script was also older than the repo's and lacked the autoplay flag. `ops/kiosk_autorun.ps1` is now a supervisor: every 10 s it looks for Edge on the kiosk profile by command line and relaunches it if missing, with a back-off and a pause file. Deployed with `AutoAdminLogon=1` and an empty password, so no secret is stored. **Verified by killing the browser: back in 2 s**, on `http://desktop-gklhcri:30013`, with autoplay on.
+
+**Still to confirm on real bottles:** the v3 test images are from this same conveyor and camera, but the live camera feed is the real test. Watch `Volume: detector … overrides classifier …` lines in `D:\EcoCharge\logs\server_AI\stderr.log` during the next physical deposit.
+
+---
+
 ## 2026-10-01 (23:10) — App 1.4.1 released without shipping the unfinished website; the kiosk download QR now opens the website
 
 **Asked:** the user asked why the app was still 1.4.0, then said to release it after all ("update the websites and then that also"). They also asked for the kiosk's "No app yet?" QR to open the website's main page, as a rule.

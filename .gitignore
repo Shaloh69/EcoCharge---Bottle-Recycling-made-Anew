@@ -312,3 +312,9 @@ ops/__pycache__/
 brand/audio/_candidates/
 brand/audio/_check.wav
 brand/audio/_pick.wav
+
+# User-supplied model drops in the repo root (2026-10-03). The weights are
+# deployed to server/server_AI/models/ (ignored); the .ndjson is the Ultralytics
+# Platform dataset manifest and carries SIGNED CDN links - never commit it.
+/v3.pt
+/ecocharge-bottle-detection-v*.ndjson

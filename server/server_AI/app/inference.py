@@ -4,6 +4,15 @@ EcoCharge inference module.
 Wraps the two-stage pipeline (YOLO26 detection → CNN attribute classification)
 into a single callable used by the FastAPI service.
 
+SIZE COMES FROM THE DETECTOR when it can tell sizes apart (2026-10-03, the
+user's v3 model: "EcoCharge Bottle Detection v3", YOLO26s, 8 classes named
+"190ml" ... "2000ml", trained on 1,557 top-down conveyor images). On its own
+155-image test split it sized 150 correctly (96.8%) and missed one bottle;
+the old classifier head cannot even name 1750 or 2000 mL, so the 2 L row of
+the points table was unreachable before. The classifier still supplies brand
+and condition, which v3 does not predict. With the old single-class
+"plastic-bottle" detector everything falls back to the classifier as before.
+
 Models are loaded once at startup; `run()` is safe to call from multiple requests.
 """
 from __future__ import annotations
@@ -39,6 +48,10 @@ CONF_THRESHOLD = float(os.environ.get("CONF_THRESHOLD", "0.50"))
 # Internal state (populated on first load)
 # ---------------------------------------------------------------------------
 _yolo = None
+# True when the detector's classes are bottle sizes ("500ml"), so its class is
+# the volume. Decided from the weights' own names, not from a flag that could
+# drift from the file actually loaded.
+_detector_sizes = False
 _classifier = None
 _inv_maps: dict | None = None
 _cls_transform = None
@@ -51,7 +64,7 @@ def _get_device() -> torch.device:
 
 def load_models():
     """Load YOLO and classifier into memory. Called once at app startup."""
-    global _yolo, _classifier, _inv_maps, _cls_transform, _device
+    global _yolo, _detector_sizes, _classifier, _inv_maps, _cls_transform, _device
 
     from ultralytics import YOLO
 
@@ -67,7 +80,12 @@ def load_models():
 
     t0 = time.perf_counter()
     _yolo = YOLO(str(YOLO_WEIGHTS))
-    logger.info(f"YOLO loaded in {int((time.perf_counter()-t0)*1000)}ms")
+    names = list(_yolo.names.values())
+    _detector_sizes = bool(names) and all(_ml_from_name(n) is not None for n in names)
+    logger.info(
+        f"YOLO loaded in {int((time.perf_counter()-t0)*1000)}ms | classes={names} | "
+        f"volume source={'DETECTOR' if _detector_sizes else 'classifier'}"
+    )
 
     if not CLASSIFIER_WEIGHTS.exists():
         logger.error(f"Classifier weights NOT FOUND: {CLASSIFIER_WEIGHTS}")
@@ -102,6 +120,14 @@ def load_models():
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ])
+
+
+def _ml_from_name(name: str) -> int | None:
+    """'1500ml' -> 1500; anything else -> None."""
+    n = str(name).strip().lower()
+    if n.endswith("ml") and n[:-2].isdigit():
+        return int(n[:-2])
+    return None
 
 
 @torch.no_grad()
@@ -175,8 +201,10 @@ def run(image: Image.Image) -> dict:
     best_idx = int(boxes.conf.argmax())
     conf = float(boxes.conf[best_idx].item())
     x1, y1, x2, y2 = [float(v) for v in boxes.xyxy[best_idx].tolist()]
+    det_class = _yolo.names[int(boxes.cls[best_idx].item())]
     logger.info(
-        f"[Stage 3a] Best detection conf={conf:.4f} bbox=[{x1:.0f},{y1:.0f},{x2:.0f},{y2:.0f}]"
+        f"[Stage 3a] Best detection class={det_class} conf={conf:.4f} "
+        f"bbox=[{x1:.0f},{y1:.0f},{x2:.0f},{y2:.0f}]"
     )
 
     pad  = 5
@@ -187,6 +215,17 @@ def run(image: Image.Image) -> dict:
     logger.info(f"[Stage 3b] Classifier — crop size {crop.size}")
 
     attrs = _classify_crop(crop)
+
+    if _detector_sizes:
+        det_ml = _ml_from_name(det_class)
+        if attrs["volume_ml"] != det_ml:
+            # Kept in the log so the two models can be compared on real bottles.
+            logger.info(
+                f"[Stage 3b] Volume: detector {det_ml}mL overrides classifier "
+                f"{attrs['volume_ml']}mL({attrs['volume_confidence']:.0%})"
+            )
+        attrs["volume_ml"] = det_ml
+        attrs["volume_confidence"] = round(conf, 4)
 
     final = {
         "detected": True,
