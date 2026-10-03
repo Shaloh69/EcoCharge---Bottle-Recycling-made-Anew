@@ -185,6 +185,24 @@ silent — nothing throws.
 | F8 | Charging start refused (port taken 409, not enough credits) | `/session/charging` | **Done 2026-09-20** | Warn outcome with the reason, action "Pick another slot"/"Choose again", 15 s → `/session`; anything else is a fault outcome, 10 s → `/start` | Seeded 409 and 400 | `session-charging/charging-F8-port-taken.png`, `charging-F8-not-enough-credits.png`, `charging-F1-server.png` |
 | F9 | Unspent-credit visit after a fault | any | — | Covered by K4's copy: credits stay on the account | — | |
 
+## H. Temporary guest accounts (prompt 19, 2026-10-03)
+
+Each guest is their OWN temporary account: a guest number and a 6-digit PIN,
+one user row per person, never a shared guest. Written before the pages were
+built (K3). Server side: `routes/guest.ts`, `services/guestAccountService.ts`.
+
+| ID | Event | Pages | Designed outcome | Exercised by | Shot |
+|---|---|---|---|---|---|
+| H1 | Number + PIN don't match (unknown number, wrong PIN, or an account closed after 30 days unused — **one answer for all three**, `401 no_match`) | `/guest` | The PIN boxes shake once and clear, "That number and PIN don't match. Check them and try again." The number stays filled in. No countdown: the person is mid-task | Real call, wrong PIN, on the local API | |
+| H2 | Locked: too many wrong PINs (`429 too_many_tries`, `retry_after_seconds`) — per number, per kiosk or per IP | `/guest` | Warn panel with the mascot's sentence "Too many tries — this number is resting for N minutes." The pad is disabled; action "Make a new guest account" stays available; 15 s → `/start` (K1) | Real: six wrong PINs on the local API | |
+| H3 | API unreachable / 5xx on sign-in or create (F1) | `/guest`, `/guest/new` | Fault outcome "I can't reach the EcoCharge server right now." Action "Try again", 10 s → `/start` | Seeded network error (API stopped) | |
+| H4 | Create refused: `429` (too many new accounts at this kiosk) | `/guest/new` | Warn outcome "Lots of new guests right now — please wait a minute and try again." 15 s → `/start` | Seeded 429 | |
+| H5 | The one-time number and PIN, never shown again | `/guest/new` | Shown large with "Write this down or take a photo", the 30-day rule and the app nudge. Leaving needs a deliberate "I've saved it" tap; a reload of the page does NOT show them again (they live only in memory) | Real create, then reload | |
+| H6 | Signed in as a guest: the nudge | `/session`, `/session/result` (accepted), `/receipt/credit`, `/receipt/charge`, `/receipt/guest` | One band: guest number, "Create an account in the EcoCharge app so you don't lose these credits", a QR to the website's MAIN page (`website_url`), and on the hub "Save to my app" | Real guest visit on the local API | |
+| H7 | A guest taps "Done" (the sign-out screen) | `/receipt/guest` | A receipt of the guest account (number, credits, "keep it alive by signing in within 30 days"), the nudge, 15 s → `/start`; the visit is ended on arrival (K2) | Real | |
+| H8 | "Save to my app" → the phone pairs → `guest_offer` | `/auth?save=1` → `/auth/linked` | Linked page shows "Move N credits from guest 12345 to <name>'s account?" — "Move them" / "Not now". Moved → the new balance; `409`/`404` → "Already saved" (warn line, no error page) | Real: guest code + a registered app user's `/qr-link` on the local API | |
+| H9 | A guest's token dies mid-visit (claimed from the app on another phone, expired, ended elsewhere) | every visit page | As F2: `leaveToStart()` | Real: claim from the API while the kiosk visit is open | |
+
 ## Found while writing this (read in code, 2026-09-20)
 
 1. **FIXED 2026-09-20 (the hub and deposit redo).** ~~The kiosk drops `ultrasonicFault`~~ — the server sends it in every `ports`

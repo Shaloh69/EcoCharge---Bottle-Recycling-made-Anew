@@ -91,8 +91,12 @@ export async function leaveToStart(
 }
 
 // ── base fetch ───────────────────────────────────────────────────────────────
-async function req<T>(url: string, opts: RequestInit = {}): Promise<T> {
-  const tok = token.get();
+async function req<T>(
+  url: string,
+  opts: RequestInit = {},
+  { auth = true }: { auth?: boolean } = {},
+): Promise<T> {
+  const tok = auth ? token.get() : null;
   const res = await fetch(url, {
     ...opts,
     headers: {
@@ -137,6 +141,91 @@ export const auth = {
   // starts by pairing a phone; see kioskApi.startPairing below.
 };
 
+// ── temporary guest accounts (prompt 19, 2026-10-03) ─────────────────────────
+/**
+ * A guest is ONE PERSON's own temporary account - a guest number and a PIN -
+ * never a shared "guest" (that was removed 2026-09-18). Both calls hand back a
+ * KIOSK token, the same kind pairing gives, so a guest visit ends exactly like
+ * any other: through leaveToStart().
+ */
+export interface GuestUser {
+  id: number;
+  name: string;
+  credit_balance: number;
+  is_guest: true;
+  guest_number: string;
+  /** 30 days after the last sign-in; credits are lost after it (D2). */
+  guest_expires_at: string;
+}
+
+export interface GuestSignIn {
+  access_token: string;
+  session_id: number;
+  user: GuestUser;
+}
+
+/** Shown once: the PIN is never returned by any endpoint again. */
+export interface GuestCreated extends GuestSignIn {
+  guest_number: string;
+  pin: string;
+  expiry_days: number;
+}
+
+/** An API refusal the page designs for (H1, H2, H4), kept apart from a dead network (H3). */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    public body: Record<string, unknown>,
+  ) {
+    super(code);
+  }
+}
+
+async function guestPost<T>(path: string, body: object): Promise<T> {
+  // Not req(): these run with no token, and a 401 here means "no match", not
+  // "your visit is over" - req() would send the screen home for it.
+  const res = await fetch(`${API}/api/guest/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+
+  if (!res.ok) {
+    throw new ApiError(res.status, String(data.error ?? `HTTP ${res.status}`), data);
+  }
+
+  return data as T;
+}
+
+export const guestApi = {
+  create: (kiosk_id: number) => guestPost<GuestCreated>("create", { kiosk_id }),
+  signIn: (kiosk_id: number, guest_number: string, pin: string) =>
+    guestPost<GuestSignIn>("sign-in", { kiosk_id, guest_number, pin }),
+  /** At the kiosk, after a guest paired the app (D3). Uses the NEW session's token. */
+  claimOffer: () =>
+    req<{ moved: number; new_balance: number; guest_number: string }>(
+      `${API}/api/guest/claim-offer`,
+      { method: "POST" },
+    ),
+};
+
+/** Start a visit from a sign-in or create response, as /auth does after a scan. */
+export function beginGuestVisit(r: GuestSignIn) {
+  token.set(r.access_token);
+  session.set(String(r.session_id));
+  userStore.set(r.user);
+}
+
+/** The signed-in person, if they are a guest. Read after mount only. */
+export function currentGuest(): GuestUser | null {
+  const u = userStore.get();
+
+  return u?.is_guest ? (u as GuestUser) : null;
+}
+
 // ── kiosk session ────────────────────────────────────────────────────────────
 /** What a bottle earns and what a credit buys — see GET /api/kiosk/tariff. */
 export interface Tariff {
@@ -180,8 +269,16 @@ export const kioskApi = {
    * browser from `Date.now()` + `Math.random()`, which is not a cryptographic
    * generator - and whoever holds the code can collect an access token.
    */
-  startPairing: (kioskId: number) =>
-    req<PairingCode>(`${API}/api/kiosk/${kioskId}/pair`, { method: "POST" }),
+  startPairing: (kioskId: number, { saveGuest = false } = {}) =>
+    req<PairingCode>(
+      `${API}/api/kiosk/${kioskId}/pair`,
+      { method: "POST" },
+      // Only "Save to my app" (/auth?save=1) sends the signed-in guest's
+      // token, so the code carries the offer (D3). Otherwise never: the
+      // page's effects run BEFORE KioskRoot's K2 guard has ended a leftover
+      // visit, and the server answers a non-guest token here with a 401.
+      { auth: saveGuest },
+    ),
 
   /**
    * Credit tiers and minutes-per-credit, read live from server settings.

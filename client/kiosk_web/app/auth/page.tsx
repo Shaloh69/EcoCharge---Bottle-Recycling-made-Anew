@@ -6,6 +6,8 @@ import QRCode from "react-qr-code";
 import {
   IconAlertTriangle,
   IconChevronLeft,
+  IconChevronRight,
+  IconDialpad,
   IconRefresh,
 } from "@tabler/icons-react";
 
@@ -35,6 +37,13 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "";
  *    website's download page (guest mode is gone, 2026-09-18);
  *  - the "No app yet?" QR is the website's MAIN PAGE (user, 2026-10-01), read
  *    from /api/app-config, not from this build: never the APK or /download.
+ *
+ * 2026-10-03 (prompt 19): "Continue as Guest" for a person with no phone or a
+ * dead one. Template: shadcn/ui login-03 (MIT) - the primary path, an "Or
+ * continue with" divider ruled on both sides, and a full-width outlined
+ * secondary button under it. The QR stays the primary path; the scan steps
+ * moved into the text column (a vertical list) to make the room. Each guest
+ * gets their OWN temporary account on /guest - this is not a shared guest.
  *
  * Events on this page (docs/design-reference/KIOSK-EVENTS.md): F1 - the pairing
  * call fails -> the code card turns into a retry state with its own countdown;
@@ -310,11 +319,49 @@ export default function AuthPage() {
             own account.
           </motion.p>
 
+          {/* The app's three steps, as a list in the text column */}
+          <motion.ol
+            aria-label="How to scan"
+            className={`absolute m-0 flex list-none flex-col p-0 ${lay.textSide === "right" ? "items-end" : ""}`}
+            style={{
+              // Mirrored, the list stops short of the leaf sprig at x 880+
+              // (it ran "code" into the leaves); his arm ends near x 530.
+              ...(lay.textSide === "right" ? { right: 200 } : { left: 76 }),
+              top: 640,
+              gap: 14,
+            }}
+            transition={t(0.18)}
+            variants={rise}
+          >
+            {["Open EcoCharge", "Tap Scan Kiosk", "Point it at this code"].map(
+              (label, i) => (
+                <li
+                  key={label}
+                  className={`flex items-center ${lay.textSide === "right" ? "flex-row-reverse" : ""}`}
+                  style={{ gap: 16 }}
+                >
+                  <span
+                    className="flex shrink-0 items-center justify-center rounded-full bg-ec-badge font-label text-ec-on-cta"
+                    style={{ width: 48, height: 48, fontSize: 26, fontWeight: 600 }}
+                  >
+                    {i + 1}
+                  </span>
+                  <span
+                    className="whitespace-nowrap font-label text-ec-label"
+                    style={{ fontSize: 28, fontWeight: 600 }}
+                  >
+                    {label}
+                  </span>
+                </li>
+              ),
+            )}
+          </motion.ol>
+
           {/* The code: framed by the same scan brackets as the Scan step */}
           <motion.section
             aria-label="Pairing code"
             className="absolute"
-            style={{ left: 290, top: 880, width: 500, height: 500 }}
+            style={{ left: 310, top: 870, width: 460, height: 460 }}
             transition={t(0.2)}
             variants={{
               hidden: { opacity: 0, scale: 0.96 },
@@ -328,13 +375,13 @@ export default function AuthPage() {
               strokeLinecap="round"
               strokeWidth={7}
               style={{ inset: -22 }}
-              viewBox="0 0 544 544"
+              viewBox="0 0 504 504"
             >
               {[
-                "M4 60V4h56",
-                "M484 4h56v56",
-                "M540 484v56h-56",
-                "M60 540H4v-56",
+                "M4 56V4h52",
+                "M448 4h52v52",
+                "M500 448v52h-52",
+                "M56 500H4v-52",
               ].map((d) => (
                 <path key={d} className="stroke-ec-scan-frame" d={d} />
               ))}
@@ -345,7 +392,7 @@ export default function AuthPage() {
                   <QRCode
                     bgColor="transparent"
                     fgColor="currentColor"
-                    size={420}
+                    size={384}
                     title="Scan with the EcoCharge app"
                     value={qrValue}
                   />
@@ -395,7 +442,7 @@ export default function AuthPage() {
                   aria-label="Preparing your code"
                   className="skeleton-pulse rounded-3xl bg-ec-step"
                   role="status"
-                  style={{ width: 420, height: 420 }}
+                  style={{ width: 384, height: 384 }}
                 />
               )}
             </div>
@@ -405,7 +452,7 @@ export default function AuthPage() {
           {!pairError && (
             <motion.div
               className="absolute flex items-center justify-center font-sans text-ec-muted"
-              style={{ left: 0, width: 1080, top: 1418, gap: 14, fontSize: 28 }}
+              style={{ left: 0, width: 1080, top: 1352, gap: 14, fontSize: 28 }}
               transition={t(0.18)}
               variants={rise}
             >
@@ -443,42 +490,57 @@ export default function AuthPage() {
             </motion.div>
           )}
 
-          {/* The app's three steps, in the start page's step language */}
-          <motion.ol
-            aria-label="How to scan"
-            className="absolute m-0 list-none p-0"
-            style={{ left: 60, width: 960, top: 1510 }}
+          {/* The other way in (shadcn login-03's divider and secondary
+              button): ruled on both sides, then one big outlined button -
+              second to the QR, but never a small link. */}
+          {/* Even 36 px gaps: countdown, divider, button, cards (design
+              review 2026-10-03). The cards cannot grow into it: the server
+              always sends exactly six tiers (creditService CREDIT_TIER_COUNT). */}
+          <motion.div
+            className="absolute flex items-center font-sans text-ec-muted"
+            style={{ left: 100, width: 880, top: 1430, gap: 24, fontSize: 26 }}
             transition={t(0.18)}
             variants={rise}
           >
-            {["Open EcoCharge", "Tap Scan Kiosk", "Point it at this code"].map(
-              (label, i) => (
-                <li
-                  key={label}
-                  className="absolute flex flex-col items-center text-center"
-                  style={{ left: i * 320, width: 320, gap: 12 }}
-                >
-                  <span
-                    className="flex items-center justify-center rounded-full bg-ec-badge font-label text-ec-on-cta"
-                    style={{
-                      width: 56,
-                      height: 56,
-                      fontSize: 30,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {i + 1}
-                  </span>
-                  <span
-                    className="font-label text-ec-label"
-                    style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.15 }}
-                  >
-                    {label}
-                  </span>
-                </li>
-              ),
-            )}
-          </motion.ol>
+            <span aria-hidden className="h-[2px] flex-1 bg-ec-line" />
+            No phone with you?
+            <span aria-hidden className="h-[2px] flex-1 bg-ec-line" />
+          </motion.div>
+          <motion.button
+            className="absolute flex items-center rounded-full border-[3px] border-ec-cta bg-ec-panel font-label text-ec-heading outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.98] active:bg-ec-step"
+            style={{
+              left: 100,
+              width: 880,
+              top: 1505,
+              height: 112,
+              padding: "0 36px 0 20px",
+              gap: 22,
+            }}
+            transition={t(0.18)}
+            type="button"
+            variants={rise}
+            onClick={() => router.push("/guest")}
+          >
+            <span
+              aria-hidden
+              className="flex shrink-0 items-center justify-center rounded-full bg-ec-step text-ec-icon-charge"
+              style={{ width: 82, height: 82 }}
+            >
+              <IconDialpad size={46} stroke={2.2} />
+            </span>
+            <span className="flex flex-1 flex-col items-start text-left">
+              <span style={{ fontSize: 40, fontWeight: 600, lineHeight: 1.05 }}>
+                Continue as Guest
+              </span>
+              <span
+                className="font-sans text-ec-muted"
+                style={{ fontSize: 24, fontWeight: 400, marginTop: 2 }}
+              >
+                Your own guest number and PIN — no app needed
+              </span>
+            </span>
+            <IconChevronRight aria-hidden size={40} stroke={2.4} />
+          </motion.button>
 
           {/* What a bottle earns (larger) and No app yet (smaller): B6, not twin cards */}
           <motion.section
