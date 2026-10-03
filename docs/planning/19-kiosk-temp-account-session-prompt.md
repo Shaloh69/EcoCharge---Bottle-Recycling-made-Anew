@@ -129,17 +129,48 @@ each page:
 - `python ops/check-image-edges.py` on any new image;
 - its failure events added to KIOSK-EVENTS.md.
 
-Planned pages; confirm the list with the user:
-1. **Kiosk `/auth` change:** a clear second path such as "No phone, or phone
-   dead? Use a guest PIN". It changes a gated page, so that page is re-gated.
-2. **Kiosk `/guest/new`:** create the account and reveal the guest number
-   and PIN once, large, with "write this down", the expiry rule and the app
-   nudge.
-3. **Kiosk `/guest/pin`:** a number pad for signing back in, with lockout
-   and retry states.
+### The flow the user specified (2026-10-03, build exactly this)
+
+**At the kiosk:**
+1. The sign-in screen (`/auth`) gets a **"Continue as Guest"** button beside
+   the QR path.
+2. It opens the **guest sign-in screen**: a number pad asking for the guest
+   number and PIN (D1).
+3. On that same screen, a **clearly visible** button: **"No PIN code yet?
+   Click here"**. It must not be a small text link: it's the way in for every
+   first-time guest, so it gets real size and contrast.
+4. It **creates a NEW guest account for that person** and shows their guest
+   number and PIN once, large, with "write this down or take a photo", the
+   30-day rule and the app nudge. Then they continue into the session as that
+   guest.
+
+Every press of "No PIN code yet?" makes a separate account, so any number of
+guests can each have their own (see "This is not one guest mode" above).
+
+**In the app:**
+5. **Right after a person creates an account**, the app asks: **"Have a
+   guest account? Enter your PIN here to save it permanently."** It takes the
+   guest number and PIN, and moves the guest balance into the new account
+   atomically. It can be skipped.
+6. The same "Save a guest account" action also stays available later, from
+   Home or the credits screen. A person may only remember their PIN days
+   after registering.
+
+**At the kiosk, when pairing an app (D3):** if the person is signed in as a
+guest and then pairs the app, the kiosk offers to save that guest balance to
+the app's account.
+
+### Pages: each goes through the full gate
+
+1. **Kiosk `/auth` change:** the "Continue as Guest" button. It changes a
+   gated page, so that page is re-gated.
+2. **Kiosk `/guest`:** guest number + PIN pad, the large "No PIN code yet?
+   Click here" button, and the lockout and retry states.
+3. **Kiosk `/guest/new`:** reveals the new guest number and PIN once.
 4. **Kiosk session hub, deposit result and receipts:** the guest nudge
    banner, a change to existing pages.
-5. **App:** the claim screen. This is an app change, so G9 applies in full:
+5. **App:** the after-registration prompt and the "Save a guest account"
+   screen. This is an app change, so G9 applies in full:
    - 1.4.2+8;
    - APK rebuilt after the bump;
    - a changelog entry;
