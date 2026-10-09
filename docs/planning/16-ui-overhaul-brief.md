@@ -33,7 +33,7 @@ chat history; it was measured, not remembered.
 | **R3** | **Screen responsiveness.** | Every web page passes at 390×844, 768×1024 and 1440×900; the app at 360×800, 390×844, 412×915; the kiosk at 1080×1920 only. No horizontal scroll, overlap or clipping at any of them. |
 | **R4** | **UI animations.** | Rule B8 in §6. Every page has entrance, press feedback and one ambient motion, all off under reduced motion. |
 | **R5** | **"Find a Real Usable Template online and do a Playwright Session to compare One page to that page. Copying not just the Layout but also the components the UI Elements that will be useful. Do this one page at a time. Check if that page passes then continue to the next page."** | The loop in §5. A page is not "done" until its gate passes; the next page does not start before that. |
-| **R6** | **"Do that in all surfaces":** Kiosk, App, Admin, Website. | 48 pages in all (§7). Same loop everywhere. |
+| **R6** | **"Do that in all surfaces":** Kiosk, App, Admin, Website. | 52 pages in all (§7; 48 until the 2026-10-03 guest pages). Same loop everywhere. |
 | **R7** | **The two mascots in the images are "the two real Mascots" — use them everywhere** (kiosk, admin, phone app, website): **"If you can fit a mascot put it in."** | They replace every previous mascot, including the deck's. Placement matrix in §3.3. |
 | **R8** | **"The Male Mascot is an easter egg where 1 in every 100 triggers it to show."** | §3.4. One cryptographically random roll per mascot appearance. |
 | **R9** | **"I want this Exact Layout in the image as the Starting Page in the Kiosk — exact Color Scheming, exact Fonts and Icons. Find these online or just take it out of the image."** | §2 is the measured spec. Acceptance is a pixel overlay against the image, not an impression. |
@@ -425,13 +425,13 @@ emulator or device instead — say which in the record.
 
 ---
 
-## 7. The pages (48) and the order
+## 7. The pages (52) and the order
 
 | Surface | Pages |
 |---|---|
-| **Kiosk (14)** | **`/start` first (the image)**, `/`, `/auth`, `/auth/linking`, `/auth/linked`, `/session`, `/session/deposit`, `/session/result`, `/session/bin-full`, `/session/credits`, `/session/charging`, `/receipt/credit`, `/receipt/charge`, `/diag` |
+| **Kiosk (17)** | **`/start` first (the image)**, `/`, `/auth`, `/auth/linking`, `/auth/linked`, `/session`, `/session/deposit`, `/session/result`, `/session/bin-full`, `/session/credits`, `/session/charging`, `/receipt/credit`, `/receipt/charge`, `/diag`; **added 2026-10-03 (prompt 19, temporary guest accounts):** `/guest`, `/guest/new`, `/receipt/guest` |
 | **Admin (14)** | `/login`, `/dashboard`, `/dashboard/kiosks`, `/dashboard/kiosks/[id]`, `/dashboard/alerts`, `/dashboard/sessions`, `/dashboard/deposits`, `/dashboard/charging`, `/dashboard/credits`, `/dashboard/users`, `/dashboard/analytics` (load the `dataviz` skill first), `/dashboard/ml-review`, `/dashboard/settings`, `/` |
-| **App (12)** | splash, onboarding, login, register, home, scan kiosk, charging, credit balance, deposit history, kiosk list, profile, update-required |
+| **App (13)** | splash, onboarding, login, register, home, scan kiosk, charging, credit balance, deposit history, kiosk list, profile, update-required; **added 2026-10-03:** save a guest account (`/save-guest`, also the after-sign-up prompt) |
 | **Website (8)** | `/`, `/how-it-works`, `/download`, `/pair`, `/about`, `/docs`, `/changelog`, `/update-required` |
 
 Suggested order: **brand assets (§3.1–3.2) → kiosk `/start` → the rest of the

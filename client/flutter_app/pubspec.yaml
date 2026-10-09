@@ -1,7 +1,7 @@
 name: ecocharge
 description: "EcoCharge - Recycle bottles. Earn charging credits."
 publish_to: 'none'
-version: 1.4.1+7
+version: 1.4.2+8
 
 environment:
   sdk: ^3.9.2
@@ -35,6 +35,7 @@ dependencies:
   flutter_animate: ^4.5.2    # list/card entrance transitions
   cached_network_image: ^3.4.1  # avatars, any bottle-photo display
   flutter_svg: ^2.0.10+1     # the logo lockup/mark ship as SVG (brand/logo/), same files web_console and kiosk_web use
+  pinput: ^6.0.2
 
 dev_dependencies:
   flutter_test:

@@ -11,6 +11,7 @@ import 'package:ecocharge/screens/auth/scan_kiosk_screen.dart';
 import 'package:ecocharge/screens/home/home_screen.dart';
 import 'package:ecocharge/screens/history/deposit_history_screen.dart';
 import 'package:ecocharge/screens/credits/credit_balance_screen.dart';
+import 'package:ecocharge/screens/credits/save_guest_screen.dart';
 import 'package:ecocharge/screens/kiosks/kiosk_list_screen.dart';
 import 'package:ecocharge/screens/profile/profile_screen.dart';
 import 'package:ecocharge/screens/profile/settings_screen.dart';
@@ -46,6 +47,14 @@ final _router = GoRouter(
     GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
     GoRoute(path: '/register', builder: (_, __) => const RegisterScreen()),
     GoRoute(path: '/scan', builder: (_, __) => const ScanKioskScreen()),
+    // Prompt 19: save a kiosk guest account. Full screen, outside the tabs;
+    // `?from=register` is the after-sign-up prompt (no Back, a Skip).
+    GoRoute(
+      path: '/save-guest',
+      builder: (context, state) => SaveGuestScreen(
+        afterRegister: state.uri.queryParameters['from'] == 'register',
+      ),
+    ),
     GoRoute(
       path: '/charging',
       builder: (context, state) {

@@ -62,7 +62,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             : _phoneController.text.trim(),
         password,
       );
-      if (mounted) context.go('/home');
+      // "Have a guest account?" first (prompt 19). Skippable, and it stays
+      // reachable later from Home and Credits.
+      if (mounted) context.go('/save-guest?from=register');
     } catch (e) {
       setState(
         () => _error = friendlyError(

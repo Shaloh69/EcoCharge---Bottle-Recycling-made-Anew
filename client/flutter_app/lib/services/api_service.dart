@@ -77,12 +77,17 @@ class ApiTransaction {
   final double amount;
   final double balanceAfter;
   final String timestamp;
+
+  /// What the move was for (`ref_type`): bottle_deposit, charging_session,
+  /// guest_claim (prompt 19), guest_expired. Null on older rows.
+  final String? refType;
   const ApiTransaction({
     required this.id,
     required this.type,
     required this.amount,
     required this.balanceAfter,
     required this.timestamp,
+    this.refType,
   });
   factory ApiTransaction.fromJson(Map<String, dynamic> j) => ApiTransaction(
         id: j['id'] as int,
@@ -90,8 +95,19 @@ class ApiTransaction {
         amount: readCredits(j['amount']),
         balanceAfter: readCredits(j['balance_after']),
         timestamp: j['timestamp'] as String? ?? '',
+        refType: j['ref_type'] as String?,
       );
   bool get isEarned => type == 'EARN';
+
+  /// A person's words for the row, not the ledger's ("EARN"). A saved guest
+  /// account had no name here before prompt 19 added the move.
+  String get label => switch (refType) {
+        'bottle_deposit' => 'Bottle recycled',
+        'charging_session' => 'Charging',
+        'guest_claim' => isEarned ? 'Saved from a guest account' : 'Moved to an account',
+        'guest_expired' => 'Guest account expired',
+        _ => isEarned ? 'Credits added' : 'Credits used',
+      };
   String get amountLabel => isEarned
       ? '+${formatCredits(amount)} min'
       : '-${formatCredits(amount)} min';

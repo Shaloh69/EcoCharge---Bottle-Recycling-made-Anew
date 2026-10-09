@@ -7,6 +7,7 @@ import 'package:ecocharge/services/credit_format.dart';
 import 'package:ecocharge/theme/app_theme.dart';
 import 'package:ecocharge/widgets/credit_balance_card.dart';
 import 'package:ecocharge/widgets/mascot_empty_state.dart';
+import 'package:ecocharge/widgets/save_guest_entry.dart';
 
 enum _TxFilter { all, earned, spent }
 
@@ -148,6 +149,11 @@ class _CreditBalanceScreenState extends State<CreditBalanceScreen> {
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 12),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: SaveGuestEntry(),
                 ),
                 const SizedBox(height: 16),
                 Padding(
@@ -328,7 +334,7 @@ class _TransactionTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(transaction.type, style: textTheme.labelLarge),
+                  Text(transaction.label, style: textTheme.labelLarge),
                   Text(dateLabel, style: textTheme.bodySmall),
                 ],
               ),

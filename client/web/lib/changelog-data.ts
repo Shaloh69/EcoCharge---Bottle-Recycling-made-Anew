@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-10-10",
+    title: "No phone? Recycle as a guest, then save it to the app",
+    items: [
+      "Phone dead or not with you? Tap \"Continue as Guest\" on the kiosk. \"No PIN code yet?\" gives you your own guest number and a 6-digit PIN - write them down or take a photo, because the PIN is shown only once.",
+      "A guest account is yours alone: its own credits, which you can recycle into and charge from just like a normal account. Next time, type the number and PIN to pick up where you left off.",
+      "Save it for good in the app: right after you sign up, the app asks \"Have a guest account?\", and you can also find it later on Home and on your Credits. Enter the number and PIN and every credit moves into your account.",
+      "Already signed in as a guest at the kiosk? Tap \"Save to it\", scan the code with the app, and the kiosk asks before it moves your credits.",
+      "A guest account you don't use for 30 days closes, and its credits are lost. There is no way to recover a forgotten PIN, so save it to the app when you can.",
+      "Your credit history now says what each line was for, such as \"Bottle recycled\", \"Charging\" or \"Saved from a guest account\".",
+      "The app connects to EcoCharge's new server address.",
+    ],
+  },
+  {
     date: "2026-10-01",
     title: "Points by bottle size, and the app connects again",
     items: [

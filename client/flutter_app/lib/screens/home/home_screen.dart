@@ -9,6 +9,7 @@ import 'package:ecocharge/services/friendly_error.dart';
 import 'package:ecocharge/widgets/charging_now_card.dart';
 import 'package:ecocharge/widgets/credit_balance_card.dart';
 import 'package:ecocharge/widgets/eco_mascot.dart';
+import 'package:ecocharge/widgets/save_guest_entry.dart';
 import 'package:ecocharge/widgets/update_nudge.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -266,6 +267,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 12),
+                // Prompt 19: quiet, below the main action (design review).
+                const SaveGuestEntry(),
                 const SizedBox(height: 24),
                 Text('Nearby Kiosks', style: textTheme.titleLarge),
                 const SizedBox(height: 12),
