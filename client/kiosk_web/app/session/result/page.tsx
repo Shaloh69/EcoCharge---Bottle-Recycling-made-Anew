@@ -3,8 +3,9 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { IconArrowBackUp, IconRecycle } from "@tabler/icons-react";
 
+import { GuestNudge } from "@/components/kiosk/GuestNudge";
 import { OutcomeScreen } from "@/components/kiosk/OutcomeScreen";
-import { leaveToStart } from "@/lib/api";
+import { currentGuest, leaveToStart, type GuestUser } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { parseRejectReason, rejectionCopy } from "@/lib/rejection";
 
@@ -49,9 +50,11 @@ function ResultContent() {
     m,
   );
   const [last, setLast] = useState<LastDeposit | null>(null);
+  const [guest, setGuest] = useState<GuestUser | null>(null);
 
   // Read after mount: sessionStorage does not exist in the server render.
   useEffect(() => {
+    setGuest(currentGuest());
     try {
       setLast(JSON.parse(sessionStorage.getItem("lastDeposit") ?? "null"));
     } catch {
@@ -69,6 +72,9 @@ function ResultContent() {
 
     return (
       <OutcomeScreen
+        aside={
+          guest ? <GuestNudge guestNumber={guest.guest_number} variant="compact" /> : undefined
+        }
         action={{
           label: "Recycle another",
           icon: <IconRecycle aria-hidden size={40} stroke={2.2} />,

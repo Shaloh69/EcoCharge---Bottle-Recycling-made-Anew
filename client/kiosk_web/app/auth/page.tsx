@@ -13,7 +13,15 @@ import {
 
 import { KioskStage } from "@/components/kiosk/KioskStage";
 import { SheetBackdrop } from "@/components/kiosk/SheetBackdrop";
-import { kioskApi, session, token, userStore, type Tariff } from "@/lib/api";
+import {
+  currentGuest,
+  kioskApi,
+  session,
+  token,
+  userStore,
+  type GuestUser,
+  type Tariff,
+} from "@/lib/api";
 import placement from "@/lib/brand/mascot-placement.json";
 import { useMascot } from "@/lib/mascot";
 
@@ -44,6 +52,11 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "";
  * secondary button under it. The QR stays the primary path; the scan steps
  * moved into the text column (a vertical list) to make the room. Each guest
  * gets their OWN temporary account on /guest - this is not a shared guest.
+ *
+ * `?save=1` is the same page for a signed-in GUEST saving their credits to
+ * the app (D3, KIOSK-EVENTS H8): the code is minted with the guest's token so
+ * it carries the offer, the guest path is hidden, and Back returns to the
+ * visit. KioskRoot leaves this one visit alive on /auth for that reason.
  *
  * Events on this page (docs/design-reference/KIOSK-EVENTS.md): F1 - the pairing
  * call fails -> the code card turns into a retry state with its own countdown;
@@ -78,14 +91,27 @@ export default function AuthPage() {
   const [pairError, setPairError] = useState(false);
   const [mintKey, setMintKey] = useState(0);
   const [tariff, setTariff] = useState<Tariff | null>(null);
+  // Set only in "save to my app" mode, for a signed-in guest.
+  const [saving, setSaving] = useState<GuestUser | null>(null);
 
   // Mint a pairing code (server-side), and again whenever mintKey moves.
   useEffect(() => {
     let cancelled = false;
 
+    // Read here, not from state: the very first mint must already carry the
+    // guest, and this effect runs before any state set on mount lands.
+    const saveGuest =
+      new URLSearchParams(window.location.search).get("save") === "1"
+        ? currentGuest()
+        : null;
+
+    setSaving(saveGuest);
+
     void (async () => {
       try {
-        const data = await kioskApi.startPairing(parseInt(KIOSK_ID));
+        const data = await kioskApi.startPairing(parseInt(KIOSK_ID), {
+          saveGuest: saveGuest !== null,
+        });
 
         if (cancelled) return;
         setSessionToken(data.session_token);
@@ -180,6 +206,15 @@ export default function AuthPage() {
           const data = await res.json();
 
           if (data.linked) {
+            // A guest saving to the app (D3): /auth/linked offers the move.
+            // The new person's token replaces the guest's - /qr-link already
+            // ended the guest's session on the server.
+            if (data.guest_offer) {
+              sessionStorage.setItem(
+                "guestOffer",
+                JSON.stringify(data.guest_offer),
+              );
+            }
             token.set(data.access_token);
             session.set(String(data.session_id));
             userStore.set(data.user);
@@ -280,7 +315,7 @@ export default function AuthPage() {
           transition={t(0.18)}
           type="button"
           variants={rise}
-          onClick={() => router.push("/start")}
+          onClick={() => router.push(saving ? "/session" : "/start")}
         >
           <IconChevronLeft aria-hidden size={34} stroke={2.2} />
           Back
@@ -300,8 +335,17 @@ export default function AuthPage() {
             transition={t(0.18)}
             variants={rise}
           >
-            Scan <br />
-            to start
+            {saving ? (
+              <>
+                Save to <br />
+                your app
+              </>
+            ) : (
+              <>
+                Scan <br />
+                to start
+              </>
+            )}
           </motion.h1>
           <motion.p
             className={`absolute m-0 font-sans text-ec-ink ${lay.textSide === "right" ? "text-right" : ""}`}
@@ -315,8 +359,9 @@ export default function AuthPage() {
             transition={t(0.18)}
             variants={rise}
           >
-            Link your EcoCharge app, and every bottle you recycle goes to your
-            own account.
+            {saving
+              ? `Scan with your EcoCharge app to move guest ${saving.guest_number}'s credits into it.`
+              : "Link your EcoCharge app, and every bottle you recycle goes to your own account."}
           </motion.p>
 
           {/* The app's three steps, as a list in the text column */}
@@ -342,7 +387,12 @@ export default function AuthPage() {
                 >
                   <span
                     className="flex shrink-0 items-center justify-center rounded-full bg-ec-badge font-label text-ec-on-cta"
-                    style={{ width: 48, height: 48, fontSize: 26, fontWeight: 600 }}
+                    style={{
+                      width: 48,
+                      height: 48,
+                      fontSize: 26,
+                      fontWeight: 600,
+                    }}
                   >
                     {i + 1}
                   </span>
@@ -496,51 +546,80 @@ export default function AuthPage() {
           {/* Even 36 px gaps: countdown, divider, button, cards (design
               review 2026-10-03). The cards cannot grow into it: the server
               always sends exactly six tiers (creditService CREDIT_TIER_COUNT). */}
-          <motion.div
-            className="absolute flex items-center font-sans text-ec-muted"
-            style={{ left: 100, width: 880, top: 1430, gap: 24, fontSize: 26 }}
-            transition={t(0.18)}
-            variants={rise}
-          >
-            <span aria-hidden className="h-[2px] flex-1 bg-ec-line" />
-            No phone with you?
-            <span aria-hidden className="h-[2px] flex-1 bg-ec-line" />
-          </motion.div>
-          <motion.button
-            className="absolute flex items-center rounded-full border-[3px] border-ec-cta bg-ec-panel font-label text-ec-heading outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.98] active:bg-ec-step"
-            style={{
-              left: 100,
-              width: 880,
-              top: 1505,
-              height: 112,
-              padding: "0 36px 0 20px",
-              gap: 22,
-            }}
-            transition={t(0.18)}
-            type="button"
-            variants={rise}
-            onClick={() => router.push("/guest")}
-          >
-            <span
-              aria-hidden
-              className="flex shrink-0 items-center justify-center rounded-full bg-ec-step text-ec-icon-charge"
-              style={{ width: 82, height: 82 }}
+          {saving && (
+            <motion.p
+              className="absolute m-0 text-center font-sans text-ec-ink"
+              style={{
+                left: 120,
+                width: 840,
+                top: 1440,
+                fontSize: 28,
+                lineHeight: 1.4,
+              }}
+              transition={t(0.18)}
+              variants={rise}
             >
-              <IconDialpad size={46} stroke={2.2} />
-            </span>
-            <span className="flex flex-1 flex-col items-start text-left">
-              <span style={{ fontSize: 40, fontWeight: 600, lineHeight: 1.05 }}>
-                Continue as Guest
-              </span>
-              <span
-                className="font-sans text-ec-muted"
-                style={{ fontSize: 24, fontWeight: 400, marginTop: 2 }}
+              Nothing moves until you say yes on the next screen. Until then
+              your credits stay on guest {saving.guest_number}.
+            </motion.p>
+          )}
+          {!saving && (
+            <>
+              <motion.div
+                className="absolute flex items-center font-sans text-ec-muted"
+                style={{
+                  left: 100,
+                  width: 880,
+                  top: 1430,
+                  gap: 24,
+                  fontSize: 26,
+                }}
+                transition={t(0.18)}
+                variants={rise}
               >
-                Your own guest number and PIN — no app needed
-              </span>
-            </span>
-            <IconChevronRight aria-hidden size={40} stroke={2.4} />
-          </motion.button>
+                <span aria-hidden className="h-[2px] flex-1 bg-ec-line" />
+                No phone with you?
+                <span aria-hidden className="h-[2px] flex-1 bg-ec-line" />
+              </motion.div>
+              <motion.button
+                className="absolute flex items-center rounded-full border-[3px] border-ec-cta bg-ec-panel font-label text-ec-heading outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.98] active:bg-ec-step"
+                style={{
+                  left: 100,
+                  width: 880,
+                  top: 1505,
+                  height: 112,
+                  padding: "0 36px 0 20px",
+                  gap: 22,
+                }}
+                transition={t(0.18)}
+                type="button"
+                variants={rise}
+                onClick={() => router.push("/guest")}
+              >
+                <span
+                  aria-hidden
+                  className="flex shrink-0 items-center justify-center rounded-full bg-ec-step text-ec-icon-charge"
+                  style={{ width: 82, height: 82 }}
+                >
+                  <IconDialpad size={46} stroke={2.2} />
+                </span>
+                <span className="flex flex-1 flex-col items-start text-left">
+                  <span
+                    style={{ fontSize: 40, fontWeight: 600, lineHeight: 1.05 }}
+                  >
+                    Continue as Guest
+                  </span>
+                  <span
+                    className="font-sans text-ec-muted"
+                    style={{ fontSize: 24, fontWeight: 400, marginTop: 2 }}
+                  >
+                    Your own guest number and PIN — no app needed
+                  </span>
+                </span>
+                <IconChevronRight aria-hidden size={40} stroke={2.4} />
+              </motion.button>
+            </>
+          )}
 
           {/* What a bottle earns (larger) and No app yet (smaller): B6, not twin cards */}
           <motion.section
@@ -561,7 +640,10 @@ export default function AuthPage() {
           >
             {/* The rate rides on the heading line: with Table 2.3's six rows a
                 separate footnote pushed the card up over the step labels. */}
-            <div className="flex items-baseline justify-between" style={{ gap: 12 }}>
+            <div
+              className="flex items-baseline justify-between"
+              style={{ gap: 12 }}
+            >
               <p
                 className="m-0 font-label text-ec-label"
                 style={{ fontSize: 26, fontWeight: 600 }}
@@ -586,8 +668,12 @@ export default function AuthPage() {
                 gap: dense ? 8 : 12,
                 marginTop: dense ? 8 : 10,
                 gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, tariff?.tiers.length ?? 3))}, minmax(0, 1fr))`,
-                gridAutoFlow: (tariff?.tiers.length ?? 0) === 6 ? "column" : "row",
-                gridTemplateRows: (tariff?.tiers.length ?? 0) === 6 ? "repeat(2, auto)" : undefined,
+                gridAutoFlow:
+                  (tariff?.tiers.length ?? 0) === 6 ? "column" : "row",
+                gridTemplateRows:
+                  (tariff?.tiers.length ?? 0) === 6
+                    ? "repeat(2, auto)"
+                    : undefined,
               }}
             >
               {(tariff?.tiers ?? []).map((tier, i) => (

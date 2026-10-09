@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { IconLogout2 } from "@tabler/icons-react";
 
-import { leaveToStart, userStore } from "@/lib/api";
+import { currentGuest, leaveToStart, userStore } from "@/lib/api";
 
 /**
  * The header on every page inside a visit (redo 2026-09-20): the logo, the
@@ -18,12 +19,18 @@ import { leaveToStart, userStore } from "@/lib/api";
  * Placed in 1080x1920 stage coordinates (KioskStage), top 44-132.
  */
 export function VisitHeader() {
+  const router = useRouter();
   const [first, setFirst] = useState<string | null>(null);
+  const [isGuest, setIsGuest] = useState(false);
 
   useEffect(() => {
     const name: string | undefined = userStore.get()?.name;
+    const g = currentGuest();
 
-    setFirst(name?.trim().split(/\s+/)[0] ?? null);
+    // A guest's chip shows the whole "Guest 12345": it is the number they
+    // will need next time (prompt 19).
+    setFirst(g ? g.name : (name?.trim().split(/\s+/)[0] ?? null));
+    setIsGuest(g !== null);
   }, []);
 
   return (
@@ -69,7 +76,9 @@ export function VisitHeader() {
             fontWeight: 500,
           }}
           type="button"
-          onClick={() => void leaveToStart()}
+          // A guest leaves through their own receipt (KIOSK-EVENTS H7), which
+          // ends the visit on arrival; everyone else leaves at once (K2).
+          onClick={() => (isGuest ? router.push("/receipt/guest") : void leaveToStart())}
         >
           <IconLogout2 aria-hidden size={32} stroke={2.2} />
           Done

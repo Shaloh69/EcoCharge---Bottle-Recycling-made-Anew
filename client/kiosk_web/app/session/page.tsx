@@ -10,6 +10,7 @@ import {
 } from "@tabler/icons-react";
 
 import { ChargeGlyph } from "@/components/kiosk/ChargeGlyph";
+import { GuestNudge } from "@/components/kiosk/GuestNudge";
 import { KioskStage } from "@/components/kiosk/KioskStage";
 import { SheetBackdrop } from "@/components/kiosk/SheetBackdrop";
 import { SlotRail, SlotRailSkeleton } from "@/components/kiosk/SlotRail";
@@ -17,7 +18,14 @@ import { VisitHeader } from "@/components/kiosk/VisitHeader";
 import { useAiHealth } from "@/hooks/useAiHealth";
 import { useMachineState, type Blocker } from "@/hooks/useMachineState";
 import { usePorts } from "@/hooks/usePorts";
-import { kioskApi, user, userStore, type Tariff } from "@/lib/api";
+import {
+  currentGuest,
+  kioskApi,
+  user,
+  userStore,
+  type GuestUser,
+  type Tariff,
+} from "@/lib/api";
 import placement from "@/lib/brand/mascot-placement.json";
 import { useMascot } from "@/lib/mascot";
 import { playLine } from "@/lib/speech";
@@ -71,6 +79,8 @@ export default function SessionPage() {
   const [tariff, setTariff] = useState<Tariff | null>(null);
   const [slotsFull, setSlotsFull] = useState(false);
   const [first, setFirst] = useState<string | null>(null);
+  // A temporary guest account (prompt 19): the info band becomes the nudge.
+  const [guest, setGuest] = useState<GuestUser | null>(null);
 
   const loadCredits = useCallback(async () => {
     try {
@@ -82,6 +92,7 @@ export default function SessionPage() {
 
   useEffect(() => {
     setFirst(userStore.get()?.name?.trim().split(/\s+/)[0] ?? null);
+    setGuest(currentGuest());
     void loadCredits();
     void (async () => {
       try {
@@ -340,7 +351,15 @@ export default function SessionPage() {
             transition={t(0.18)}
             variants={rise}
           >
-            {notice ? (
+            {/* A machine notice still outranks the guest nudge: it says why
+                something on this screen cannot be used right now. */}
+            {!notice && guest ? (
+              <GuestNudge
+                guestNumber={guest.guest_number}
+                variant="band"
+                onSave={() => router.push("/auth?save=1")}
+              />
+            ) : notice ? (
               <div
                 className={`flex h-full items-center rounded-[36px] ${
                   notice.tone === "fault"

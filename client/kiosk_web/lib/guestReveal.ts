@@ -9,21 +9,25 @@ import type { GuestCreated } from "@/lib/api";
  * nothing here, and says so instead of showing the PIN again; leaveToStart()
  * is a full page load, so it wipes this too.
  */
-let pending: Pick<GuestCreated, "guest_number" | "pin" | "expiry_days"> | null = null;
+let pending: Pick<GuestCreated, "guest_number" | "pin" | "expiry_days"> | null =
+  null;
 
 export function holdReveal(r: GuestCreated) {
   if (forgetTimer) clearTimeout(forgetTimer);
   forgetTimer = null;
-  pending = { guest_number: r.guest_number, pin: r.pin, expiry_days: r.expiry_days };
+  pending = {
+    guest_number: r.guest_number,
+    pin: r.pin,
+    expiry_days: r.expiry_days,
+  };
 }
 
 /**
- * Forgotten a few seconds after the first read, not at it: KioskRoot's
- * AnimatePresence renders the incoming page inside the OUTGOING route's
- * container during its exit, so /guest/new mounts twice as two separate
- * instances. Forgetting at the first read left the real one with nothing
- * (found 2026-10-03). A reload still finds nothing: module memory never
- * survives a page load.
+ * Forgotten a few seconds after the first read, not at it, so a second mount
+ * of /guest/new still gets it. Found 2026-10-03 when KioskRoot's route exit
+ * mounted the page twice (since removed); React's dev StrictMode does the
+ * same. A reload still finds nothing: module memory never survives a page
+ * load.
  */
 const FORGET_AFTER_MS = 5000;
 let forgetTimer: ReturnType<typeof setTimeout> | null = null;

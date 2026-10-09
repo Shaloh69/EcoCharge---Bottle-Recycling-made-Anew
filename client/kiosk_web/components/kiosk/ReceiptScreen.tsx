@@ -43,12 +43,15 @@ export function ReceiptScreen({
   lines,
   note,
   secondsLeft,
+  aside,
 }: {
   firstName: string | null;
   lines: ReceiptLine[];
   /** One short line under the receipt ("Your phone is charging in slot 2"). */
   note?: string;
   secondsLeft: number;
+  /** A 960 x 116 strip in the column's flow, after the countdown: the guest nudge (prompt 19). */
+  aside?: React.ReactNode;
 }) {
   const mascot = useMascot();
   const spoke = useRef(false);
@@ -136,7 +139,9 @@ export function ReceiptScreen({
         {/* One column, so a longer receipt pushes the rest down, not into it */}
         <main
           className="pointer-events-none absolute inset-x-0 flex flex-col items-center"
-          style={{ top: 1000 }}
+          // With a guest nudge under it the column starts higher and its gaps
+          // close a little, so a four-line receipt still ends on screen.
+          style={{ top: aside ? 944 : 1000 }}
         >
           <motion.h1
             className="m-0 text-center font-welcome text-ec-heading"
@@ -212,7 +217,7 @@ export function ReceiptScreen({
           {note && (
             <motion.p
               className="m-0 text-center font-label text-ec-label"
-              style={{ marginTop: 28, fontSize: 32, fontWeight: 500 }}
+              style={{ marginTop: aside ? 18 : 28, fontSize: 32, fontWeight: 500 }}
               transition={t(0.18)}
               variants={rise}
             >
@@ -223,7 +228,7 @@ export function ReceiptScreen({
           <motion.button
             className="pointer-events-auto flex items-center justify-center rounded-full bg-ec-cta font-label text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed"
             style={{
-              marginTop: 36,
+              marginTop: aside ? 24 : 36,
               width: 500,
               height: 104,
               gap: 16,
@@ -241,7 +246,7 @@ export function ReceiptScreen({
 
           <motion.p
             className="m-0 flex items-center justify-center font-sans text-ec-muted"
-            style={{ marginTop: 28, gap: 14, fontSize: 28 }}
+            style={{ marginTop: aside ? 16 : 28, gap: 14, fontSize: 28 }}
             transition={t(0.18)}
             variants={rise}
           >
@@ -280,6 +285,17 @@ export function ReceiptScreen({
               </span>
             </span>
           </motion.p>
+
+          {aside && (
+            <motion.div
+              className="pointer-events-auto"
+              style={{ marginTop: 16 }}
+              transition={t(0.18)}
+              variants={rise}
+            >
+              {aside}
+            </motion.div>
+          )}
         </main>
       </motion.div>
     </KioskStage>

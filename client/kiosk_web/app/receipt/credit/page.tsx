@@ -5,8 +5,9 @@ import {
   ReceiptScreen,
   type ReceiptLine,
 } from "@/components/kiosk/ReceiptScreen";
+import { GuestNudge } from "@/components/kiosk/GuestNudge";
 import { useVisitEnd } from "@/hooks/useVisitEnd";
-import { kioskApi, user, userStore } from "@/lib/api";
+import { currentGuest, kioskApi, user, userStore } from "@/lib/api";
 
 /**
  * /receipt/credit - after a bottle was accepted (matrix A8, B5). Redone
@@ -23,9 +24,12 @@ export default function CreditReceiptPage() {
   const [balance, setBalance] = useState<number | null>(null);
   const [perCredit, setPerCredit] = useState<number | null>(null);
   const [first, setFirst] = useState<string | null>(null);
+  // Read in the snapshot: the visit (and its storage) ends right after it.
+  const [guestNo, setGuestNo] = useState<string | null>(null);
 
   const left = useVisitEnd(async () => {
     setFirst(userStore.get()?.name?.trim().split(/\s+/)[0] ?? null);
+    setGuestNo(currentGuest()?.guest_number ?? null);
     try {
       const last = JSON.parse(sessionStorage.getItem("lastDeposit") ?? "null");
 
@@ -63,7 +67,12 @@ export default function CreditReceiptPage() {
     <ReceiptScreen
       firstName={first}
       lines={lines}
-      note="Your credits stay on your account — charge any time."
+      note={
+        guestNo
+          ? "Sign in within 30 days to keep these credits."
+          : "Your credits stay on your account — charge any time."
+      }
+      aside={guestNo ? <GuestNudge guestNumber={guestNo} variant="compact" /> : undefined}
       secondsLeft={left}
     />
   );

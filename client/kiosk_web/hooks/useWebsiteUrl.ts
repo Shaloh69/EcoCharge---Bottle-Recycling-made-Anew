@@ -23,7 +23,8 @@ export function useWebsiteUrl(): string | null {
         const cfg = await res.json();
         // An older API has no website_url: the download link's site root.
         const site: string =
-          cfg.website_url || (cfg.download_url ?? "").replace(/\/download\/?$/, "");
+          cfg.website_url ||
+          (cfg.download_url ?? "").replace(/\/download\/?$/, "");
 
         if (!cancelled && site) setUrl(site);
       } catch {

@@ -69,7 +69,10 @@ export default function GuestNewPage() {
     if (!reveal || reveal === "none") return;
     const started = Date.now();
     const id = setInterval(() => {
-      const l = Math.max(0, CLEAR_AFTER_S - Math.floor((Date.now() - started) / 1000));
+      const l = Math.max(
+        0,
+        CLEAR_AFTER_S - Math.floor((Date.now() - started) / 1000),
+      );
 
       setLeft(l);
       if (l === 0) {
@@ -120,9 +123,17 @@ export default function GuestNewPage() {
           between={
             <motion.div
               className="pointer-events-none absolute"
-              style={{ left: lay.left, top: lay.top, width: box.w * SCALE, height: box.h * SCALE }}
+              style={{
+                left: lay.left,
+                top: lay.top,
+                width: box.w * SCALE,
+                height: box.h * SCALE,
+              }}
               transition={t(0.2)}
-              variants={{ hidden: { opacity: 0, y: 30 }, shown: { opacity: 1, y: 0 } }}
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                shown: { opacity: 1, y: 0 },
+              }}
             >
               {mascot && (
                 <img
@@ -151,7 +162,11 @@ export default function GuestNewPage() {
           {/* Yopass's checked heading */}
           <motion.div
             className={`absolute flex flex-col ${right ? "items-end text-right" : ""}`}
-            style={{ ...(right ? { right: 64 } : { left: 64 }), top: 176, width: 500 }}
+            style={{
+              ...(right ? { right: 64 } : { left: 64 }),
+              top: 176,
+              width: 500,
+            }}
             transition={t(0.2)}
             variants={rise}
           >
@@ -159,18 +174,33 @@ export default function GuestNewPage() {
               aria-hidden
               className="flex items-center justify-center rounded-full bg-ec-cta text-ec-on-cta ring-[10px] ring-ec-step"
               style={{ width: 84, height: 84 }}
-              transition={reduce ? { duration: 0 } : { type: "spring", bounce: 0.45, duration: 0.4 }}
-              variants={{ hidden: { scale: 0.5, opacity: 0 }, shown: { scale: 1, opacity: 1 } }}
+              transition={
+                reduce
+                  ? { duration: 0 }
+                  : { type: "spring", bounce: 0.45, duration: 0.4 }
+              }
+              variants={{
+                hidden: { scale: 0.5, opacity: 0 },
+                shown: { scale: 1, opacity: 1 },
+              }}
             >
               <IconCheck size={50} stroke={3} />
             </motion.span>
             <h1
               className="m-0 font-welcome text-ec-heading"
-              style={{ fontSize: 100, fontWeight: 800, lineHeight: 0.95, marginTop: 24 }}
+              style={{
+                fontSize: 100,
+                fontWeight: 800,
+                lineHeight: 0.95,
+                marginTop: 24,
+              }}
             >
               You&apos;re in!
             </h1>
-            <p className="m-0 font-sans text-ec-ink" style={{ fontSize: 30, lineHeight: 1.35, marginTop: 14 }}>
+            <p
+              className="m-0 font-sans text-ec-ink"
+              style={{ fontSize: 30, lineHeight: 1.35, marginTop: 14 }}
+            >
               This guest account is yours alone. Here are its number and PIN.
             </p>
           </motion.div>
@@ -180,7 +210,14 @@ export default function GuestNewPage() {
             aria-label="Remember"
             className="absolute flex items-center rounded-[32px] bg-ec-warn-surface text-ec-warn-ink"
             role="note"
-            style={{ left: 60, width: 960, top: 656, height: 150, padding: "0 36px", gap: 26 }}
+            style={{
+              left: 60,
+              width: 960,
+              top: 656,
+              height: 150,
+              padding: "0 36px",
+              gap: 26,
+            }}
             transition={t(0.2)}
             variants={rise}
           >
@@ -189,10 +226,16 @@ export default function GuestNewPage() {
               <IconCamera size={52} stroke={2.2} />
             </span>
             <span>
-              <span className="block font-label" style={{ fontSize: 36, fontWeight: 600 }}>
+              <span
+                className="block font-label"
+                style={{ fontSize: 36, fontWeight: 600 }}
+              >
                 Write these down or take a photo
               </span>
-              <span className="block font-sans" style={{ fontSize: 26, lineHeight: 1.35, marginTop: 4 }}>
+              <span
+                className="block font-sans"
+                style={{ fontSize: 26, lineHeight: 1.35, marginTop: 4 }}
+              >
                 The PIN is shown only this once, and it can&apos;t be recovered.
               </span>
             </span>
@@ -230,32 +273,60 @@ export default function GuestNewPage() {
           <motion.section
             aria-label="Keep your credits"
             className="absolute flex items-center rounded-[32px] bg-ec-step"
-            style={{ left: 60, width: 960, top: 1352, height: 232, padding: "0 32px", gap: 30 }}
+            style={{
+              left: 60,
+              width: 960,
+              top: 1352,
+              height: 232,
+              padding: "0 32px",
+              gap: 30,
+            }}
             transition={t(0.2)}
             variants={rise}
           >
             <div className="flex-1">
-              <p className="m-0 font-label text-ec-label" style={{ fontSize: 30, fontWeight: 600 }}>
+              <p
+                className="m-0 font-label text-ec-label"
+                style={{ fontSize: 30, fontWeight: 600 }}
+              >
                 Don&apos;t lose your credits
               </p>
-              <p className="m-0 font-sans text-ec-ink" style={{ fontSize: 26, lineHeight: 1.4, marginTop: 8 }}>
-                Unused for {r?.expiry_days ?? 30} days, a guest account closes and its credits
-                are lost. Create an account in the EcoCharge app and save this one into it to
-                keep them.
+              <p
+                className="m-0 font-sans text-ec-ink"
+                style={{ fontSize: 26, lineHeight: 1.4, marginTop: 8 }}
+              >
+                Unused for {r?.expiry_days ?? 30} days, a guest account closes
+                and its credits are lost. Create an account in the EcoCharge app
+                and save this one into it to keep them.
               </p>
             </div>
-            <figure className="m-0 flex shrink-0 flex-col items-center" style={{ gap: 6 }}>
+            <figure
+              className="m-0 flex shrink-0 flex-col items-center"
+              style={{ gap: 6 }}
+            >
               <div
                 className="flex items-center justify-center rounded-2xl bg-ec-panel text-ec-text"
                 style={{ width: 160, height: 160 }}
               >
                 {site ? (
-                  <QRCode bgColor="transparent" fgColor="currentColor" size={134} title="The EcoCharge website" value={site} />
+                  <QRCode
+                    bgColor="transparent"
+                    fgColor="currentColor"
+                    size={134}
+                    title="The EcoCharge website"
+                    value={site}
+                  />
                 ) : (
-                  <div className="skeleton-pulse rounded-xl bg-ec-step" style={{ width: 134, height: 134 }} />
+                  <div
+                    className="skeleton-pulse rounded-xl bg-ec-step"
+                    style={{ width: 134, height: 134 }}
+                  />
                 )}
               </div>
-              <figcaption className="font-sans text-ec-muted" style={{ fontSize: 20 }}>
+              <figcaption
+                className="font-sans text-ec-muted"
+                style={{ fontSize: 20 }}
+              >
                 Get the app
               </figcaption>
             </figure>
@@ -263,7 +334,15 @@ export default function GuestNewPage() {
 
           <motion.button
             className="absolute flex items-center justify-center rounded-full bg-ec-cta font-label text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed"
-            style={{ left: 140, width: 800, top: 1620, height: 112, gap: 16, fontSize: 38, fontWeight: 500 }}
+            style={{
+              left: 140,
+              width: 800,
+              top: 1620,
+              height: 112,
+              gap: 16,
+              fontSize: 38,
+              fontWeight: 500,
+            }}
             transition={t(0.2)}
             type="button"
             variants={rise}
@@ -282,7 +361,14 @@ export default function GuestNewPage() {
             variants={rise}
           >
             <svg aria-hidden height={48} viewBox="0 0 48 48" width={48}>
-              <circle className="stroke-ec-step-ring" cx={24} cy={24} fill="none" r={19} strokeWidth={6} />
+              <circle
+                className="stroke-ec-step-ring"
+                cx={24}
+                cy={24}
+                fill="none"
+                r={19}
+                strokeWidth={6}
+              />
               <circle
                 className={`${left <= 20 ? "stroke-ec-warn" : "stroke-ec-cta"} transition-[stroke-dashoffset] duration-300 ease-linear`}
                 cx={24}
@@ -336,16 +422,27 @@ function ValueBlock({
       variants={rise}
     >
       <div className="min-w-0" style={{ width: 300 }}>
-        <p className="m-0 font-label text-ec-label" style={{ fontSize: 34, fontWeight: 600 }}>
+        <p
+          className="m-0 font-label text-ec-label"
+          style={{ fontSize: 34, fontWeight: 600 }}
+        >
           {label}
         </p>
-        <p className="m-0 font-sans text-ec-muted" style={{ fontSize: 24, lineHeight: 1.35, marginTop: 8 }}>
+        <p
+          className="m-0 font-sans text-ec-muted"
+          style={{ fontSize: 24, lineHeight: 1.35, marginTop: 8 }}
+        >
           {caption}
         </p>
       </div>
       <p
         className="m-0 shrink-0 whitespace-nowrap font-mono text-ec-heading tabular-nums"
-        style={{ fontSize: 104, fontWeight: 600, letterSpacing: "0.06em", lineHeight: 1 }}
+        style={{
+          fontSize: 104,
+          fontWeight: 600,
+          letterSpacing: "0.06em",
+          lineHeight: 1,
+        }}
       >
         {value}
       </p>

@@ -133,13 +133,21 @@ export default function GuestPage() {
         setField("pin");
         setMismatch(true);
         void shake.start(
-          reduce ? {} : { x: [0, -18, 18, -12, 12, -6, 0], transition: { duration: 0.42 } },
+          reduce
+            ? {}
+            : {
+                x: [0, -18, 18, -12, 12, -6, 0],
+                transition: { duration: 0.42 },
+              },
         );
       } else if (err instanceof ApiError && err.status === 429) {
         const secs = Number(err.body.retry_after_seconds) || 900;
 
         setPin("");
-        setFailure({ kind: "locked", minutes: Math.max(1, Math.ceil(secs / 60)) });
+        setFailure({
+          kind: "locked",
+          minutes: Math.max(1, Math.ceil(secs / 60)),
+        });
       } else {
         setFailure({ kind: "server" });
       }
@@ -158,11 +166,17 @@ export default function GuestPage() {
       // kiosk never carries it, so the next page rolls its own mascot.
       const forced = new URLSearchParams(window.location.search).get("mascot");
 
-      router.push(forced ? `/guest/new?mascot=${encodeURIComponent(forced)}` : "/guest/new");
+      router.push(
+        forced
+          ? `/guest/new?mascot=${encodeURIComponent(forced)}`
+          : "/guest/new",
+      );
     } catch (err) {
       setBusy(null);
       setFailure(
-        err instanceof ApiError && err.status === 429 ? { kind: "busy" } : { kind: "server" },
+        err instanceof ApiError && err.status === 429
+          ? { kind: "busy" }
+          : { kind: "server" },
       );
     }
   };
@@ -172,7 +186,10 @@ export default function GuestPage() {
     if (failure?.kind !== "locked") return;
     const started = Date.now();
     const id = setInterval(() => {
-      const left = Math.max(0, LOCK_RETURN_S - Math.floor((Date.now() - started) / 1000));
+      const left = Math.max(
+        0,
+        LOCK_RETURN_S - Math.floor((Date.now() - started) / 1000),
+      );
 
       setLockLeft(left);
       if (left === 0) {
@@ -248,7 +265,10 @@ export default function GuestPage() {
                 height: box.h * SCALE,
               }}
               transition={t(0.2)}
-              variants={{ hidden: { opacity: 0, y: 30 }, shown: { opacity: 1, y: 0 } }}
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                shown: { opacity: 1, y: 0 },
+              }}
             >
               {mascot && (
                 <img
@@ -277,7 +297,16 @@ export default function GuestPage() {
         />
         <motion.button
           className="absolute flex items-center rounded-full border-2 border-ec-line bg-ec-panel font-label text-ec-ink outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97]"
-          style={{ right: 60, top: 54, height: 72, paddingLeft: 18, paddingRight: 30, gap: 6, fontSize: 28, fontWeight: 500 }}
+          style={{
+            right: 60,
+            top: 54,
+            height: 72,
+            paddingLeft: 18,
+            paddingRight: 30,
+            gap: 6,
+            fontSize: 28,
+            fontWeight: 500,
+          }}
           transition={t(0.18)}
           type="button"
           variants={rise}
@@ -290,7 +319,13 @@ export default function GuestPage() {
         <main>
           <motion.h1
             className={`absolute m-0 font-welcome text-ec-heading ${right ? "text-right" : ""}`}
-            style={{ ...(right ? { right: 64 } : { left: 64 }), top: 168, fontSize: 104, fontWeight: 800, lineHeight: 0.95 }}
+            style={{
+              ...(right ? { right: 64 } : { left: 64 }),
+              top: 168,
+              fontSize: 104,
+              fontWeight: 800,
+              lineHeight: 0.95,
+            }}
             transition={t(0.18)}
             variants={rise}
           >
@@ -302,7 +337,14 @@ export default function GuestPage() {
           <motion.button
             className="absolute flex items-center rounded-[36px] bg-ec-cta text-left text-ec-on-cta shadow-[var(--shadow-soft)] outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.98] active:bg-ec-cta-pressed disabled:opacity-70"
             disabled={busy !== null}
-            style={{ ...(right ? { right: 60 } : { left: 60 }), top: 392, width: 500, height: 176, padding: "0 28px", gap: 22 }}
+            style={{
+              ...(right ? { right: 60 } : { left: 60 }),
+              top: 392,
+              width: 500,
+              height: 176,
+              padding: "0 28px",
+              gap: 22,
+            }}
             transition={t(0.18)}
             type="button"
             variants={rise}
@@ -316,12 +358,20 @@ export default function GuestPage() {
               <IconUserPlus size={54} stroke={2.2} />
             </span>
             <span className="flex flex-1 flex-col">
-              <span className="font-label" style={{ fontSize: 38, fontWeight: 600, lineHeight: 1.1 }}>
+              <span
+                className="font-label"
+                style={{ fontSize: 38, fontWeight: 600, lineHeight: 1.1 }}
+              >
                 No PIN code yet?
               </span>
-              <span className="flex items-center font-label" style={{ fontSize: 34, fontWeight: 500, marginTop: 6, gap: 4 }}>
+              <span
+                className="flex items-center font-label"
+                style={{ fontSize: 34, fontWeight: 500, marginTop: 6, gap: 4 }}
+              >
                 {busy === "create" ? "Making yours…" : "Click here"}
-                {busy !== "create" && <IconChevronRight aria-hidden size={34} stroke={2.6} />}
+                {busy !== "create" && (
+                  <IconChevronRight aria-hidden size={34} stroke={2.6} />
+                )}
               </span>
             </span>
           </motion.button>
@@ -351,14 +401,19 @@ export default function GuestPage() {
                 reduce={Boolean(reduce)}
                 value={pin}
                 disabled={number.length < NUMBER_LEN}
-                onSelect={() => !locked && number.length === NUMBER_LEN && setField("pin")}
+                onSelect={() =>
+                  !locked && number.length === NUMBER_LEN && setField("pin")
+                }
               />
             </motion.div>
             {/* Two regions, both always mounted (design review 2026-10-03):
                 a polite hint, and an alert that only ever holds the error -
                 an alert role added together with its text is not reliably
                 announced. Room for two lines before the keypad. */}
-            <div className="relative" style={{ width: 960, height: 80, marginTop: 14 }}>
+            <div
+              className="relative"
+              style={{ width: 960, height: 80, marginTop: 14 }}
+            >
               <p
                 aria-live="polite"
                 className={`absolute inset-x-0 top-0 m-0 text-center font-label text-ec-muted ${mismatch ? "invisible" : ""}`}
@@ -387,43 +442,98 @@ export default function GuestPage() {
           <motion.section
             aria-label={locked ? "Too many tries" : "Number pad"}
             className="absolute rounded-[36px] bg-ec-step"
-            style={{ left: 104, width: 872, top: 1180, height: 492, padding: 20 }}
+            style={{
+              left: 104,
+              width: 872,
+              top: 1180,
+              height: 492,
+              padding: 20,
+            }}
             transition={t(0.2)}
             variants={rise}
           >
             {locked ? (
-              <div className="flex h-full flex-col items-center justify-center text-center" role="alert" style={{ gap: 20, padding: "0 40px" }}>
-                <IconAlertTriangle aria-hidden className="text-ec-warn" size={84} stroke={2.2} />
-                <p className="m-0 font-label text-ec-text" style={{ fontSize: 40, fontWeight: 600, lineHeight: 1.2 }}>
+              <div
+                className="flex h-full flex-col items-center justify-center text-center"
+                role="alert"
+                style={{ gap: 20, padding: "0 40px" }}
+              >
+                <IconAlertTriangle
+                  aria-hidden
+                  className="text-ec-warn"
+                  size={84}
+                  stroke={2.2}
+                />
+                <p
+                  className="m-0 font-label text-ec-text"
+                  style={{ fontSize: 40, fontWeight: 600, lineHeight: 1.2 }}
+                >
                   Too many tries
                 </p>
-                <p className="m-0 font-sans text-ec-ink" style={{ fontSize: 28, lineHeight: 1.4 }}>
-                  For your safety, this number is resting for about {failure.minutes}{" "}
-                  {failure.minutes === 1 ? "minute" : "minutes"}. New here? &ldquo;No PIN code yet?&rdquo; still works.
+                <p
+                  className="m-0 font-sans text-ec-ink"
+                  style={{ fontSize: 28, lineHeight: 1.4 }}
+                >
+                  For your safety, this number is resting for about{" "}
+                  {failure.minutes}{" "}
+                  {failure.minutes === 1 ? "minute" : "minutes"}. New here?
+                  &ldquo;No PIN code yet?&rdquo; still works.
                 </p>
-                <p className="m-0 flex items-center font-sans text-ec-muted" style={{ fontSize: 26, gap: 12 }}>
+                <p
+                  className="m-0 flex items-center font-sans text-ec-muted"
+                  style={{ fontSize: 26, gap: 12 }}
+                >
                   <Ring left={lockLeft} total={LOCK_RETURN_S} />
                   Back to the start in{" "}
-                  <span className="font-label text-ec-heading tabular-nums" style={{ fontWeight: 600 }}>
+                  <span
+                    className="font-label text-ec-heading tabular-nums"
+                    style={{ fontWeight: 600 }}
+                  >
                     {lockLeft} s
                   </span>
                 </p>
               </div>
             ) : (
               <div className="grid h-full grid-cols-3" style={{ gap: 16 }}>
-                {["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "back"].map((k) => (
+                {[
+                  "1",
+                  "2",
+                  "3",
+                  "4",
+                  "5",
+                  "6",
+                  "7",
+                  "8",
+                  "9",
+                  "clear",
+                  "0",
+                  "back",
+                ].map((k) => (
                   <button
                     key={k}
-                    aria-label={k === "back" ? "Delete" : k === "clear" ? "Clear" : k}
+                    aria-label={
+                      k === "back" ? "Delete" : k === "clear" ? "Clear" : k
+                    }
                     className={`flex items-center justify-center rounded-3xl font-label outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ec-heading active:scale-[0.95] active:bg-ec-sheet-band ${
-                      k === "clear" || k === "back" ? "bg-ec-sheet text-ec-label" : "bg-ec-panel text-ec-heading shadow-[var(--shadow-soft)]"
+                      k === "clear" || k === "back"
+                        ? "bg-ec-sheet text-ec-label"
+                        : "bg-ec-panel text-ec-heading shadow-[var(--shadow-soft)]"
                     }`}
                     disabled={busy !== null}
-                    style={{ fontSize: k.length === 1 ? 52 : 30, fontWeight: 600 }}
+                    style={{
+                      fontSize: k.length === 1 ? 52 : 30,
+                      fontWeight: 600,
+                    }}
                     type="button"
                     onClick={() => press(k)}
                   >
-                    {k === "back" ? <IconBackspace aria-hidden size={46} stroke={2.2} /> : k === "clear" ? "Clear" : k}
+                    {k === "back" ? (
+                      <IconBackspace aria-hidden size={46} stroke={2.2} />
+                    ) : k === "clear" ? (
+                      "Clear"
+                    ) : (
+                      k
+                    )}
                   </button>
                 ))}
               </div>
@@ -433,7 +543,15 @@ export default function GuestPage() {
           <motion.button
             className="absolute flex items-center justify-center rounded-full bg-ec-cta font-label text-ec-on-cta outline-none transition-transform duration-100 focus-visible:outline-4 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-ec-heading active:scale-[0.97] active:bg-ec-cta-pressed disabled:bg-ec-sheet-band disabled:text-ec-muted"
             disabled={!ready || busy !== null || locked}
-            style={{ left: 104, width: 872, top: 1704, height: 108, gap: 14, fontSize: 38, fontWeight: 500 }}
+            style={{
+              left: 104,
+              width: 872,
+              top: 1704,
+              height: 108,
+              gap: 14,
+              fontSize: 38,
+              fontWeight: 500,
+            }}
             transition={t(0.18)}
             type="button"
             variants={rise}
@@ -500,18 +618,34 @@ function Slots({
       <span className="flex items-center" style={{ gap: 14 }}>
         {Array.from({ length }, (_, i) => {
           const filled = i < value.length;
-          const current = active && i === Math.min(value.length, length - 1) && value.length < length;
+          const current =
+            active &&
+            i === Math.min(value.length, length - 1) &&
+            value.length < length;
 
           return (
             <span key={i} className="flex items-center" style={{ gap: 14 }}>
               {group && i === half && (
-                <span aria-hidden className="rounded-full bg-ec-muted" style={{ width: 14, height: 14, margin: "0 8px" }} />
+                <span
+                  aria-hidden
+                  className="rounded-full bg-ec-muted"
+                  style={{ width: 14, height: 14, margin: "0 8px" }}
+                />
               )}
               <span
                 className={`relative flex items-center justify-center rounded-3xl bg-ec-panel font-label tabular-nums text-ec-heading transition-shadow duration-150 ${
-                  current ? "ring-[5px] ring-ec-cta" : filled ? "ring-[3px] ring-ec-step-ring" : "ring-2 ring-ec-line"
+                  current
+                    ? "ring-[5px] ring-ec-cta"
+                    : filled
+                      ? "ring-[3px] ring-ec-step-ring"
+                      : "ring-2 ring-ec-line"
                 }`}
-                style={{ width: 104, height: 122, fontSize: masked ? 44 : 60, fontWeight: 600 }}
+                style={{
+                  width: 104,
+                  height: 122,
+                  fontSize: masked ? 44 : 60,
+                  fontWeight: 600,
+                }}
               >
                 {filled ? (masked ? "●" : value[i]) : null}
                 {current && (
@@ -520,7 +654,9 @@ function Slots({
                     aria-hidden
                     className="absolute bg-ec-heading"
                     style={{ width: 4, height: 54 }}
-                    transition={reduce ? undefined : { duration: 1.1, repeat: Infinity }}
+                    transition={
+                      reduce ? undefined : { duration: 1.1, repeat: Infinity }
+                    }
                   />
                 )}
               </span>
@@ -535,7 +671,14 @@ function Slots({
 function Ring({ left, total }: { left: number; total: number }) {
   return (
     <svg aria-hidden height={40} viewBox="0 0 40 40" width={40}>
-      <circle className="stroke-ec-sheet" cx={20} cy={20} fill="none" r={16} strokeWidth={5} />
+      <circle
+        className="stroke-ec-sheet"
+        cx={20}
+        cy={20}
+        fill="none"
+        r={16}
+        strokeWidth={5}
+      />
       <circle
         className="stroke-ec-cta transition-[stroke-dashoffset] duration-300 ease-linear"
         cx={20}

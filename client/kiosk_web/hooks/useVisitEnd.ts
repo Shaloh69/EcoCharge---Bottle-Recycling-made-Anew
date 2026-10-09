@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { endKioskSession, leaveToStart } from "@/lib/api";
 
+/** Outlasts a double mount's first copy; see the effect below. */
+const VISIT_END_DELAY_MS = 350;
+
 /** How long a receipt stays up before the screen goes home by itself. */
 export const RECEIPT_RETURN_S = 15;
 
@@ -25,20 +28,30 @@ export function useVisitEnd(
   useEffect(() => {
     let cancelled = false;
 
-    void (async () => {
-      try {
-        await snapshotRef.current();
-      } catch {
-        /* a receipt with missing figures still has to end the visit */
-      }
-      // Skipped only by React's dev-mode double mount, whose second run ends it.
-      if (!cancelled) await endKioskSession();
-    })();
+    // A short wait before the snapshot. Found 2026-10-03: while KioskRoot
+    // still played route EXITS, the exiting layer rendered this page too, and
+    // against a fast API that invisible copy ended the visit and cleared
+    // storage before the real one read it (the receipt showed "—"). The exits
+    // are gone now (KioskRoot); this stays as a cheap guard against any
+    // double mount, React's dev StrictMode included.
+    const start = setTimeout(() => {
+      void (async () => {
+        try {
+          await snapshotRef.current();
+        } catch {
+          /* a receipt with missing figures still has to end the visit */
+        }
+        // Skipped by an unmounted copy (the exit above, or React's dev-mode
+        // double mount), whose live twin ends it.
+        if (!cancelled) await endKioskSession();
+      })();
+    }, VISIT_END_DELAY_MS);
 
     const tick = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
 
     return () => {
       cancelled = true;
+      clearTimeout(start);
       clearInterval(tick);
     };
   }, []);

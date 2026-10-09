@@ -6,8 +6,9 @@ import {
   ReceiptScreen,
   type ReceiptLine,
 } from "@/components/kiosk/ReceiptScreen";
+import { GuestNudge } from "@/components/kiosk/GuestNudge";
 import { useVisitEnd } from "@/hooks/useVisitEnd";
-import { userStore, type ChargingSession } from "@/lib/api";
+import { currentGuest, userStore, type ChargingSession } from "@/lib/api";
 
 /**
  * /receipt/charge - charging has started on a port. Redone 2026-09-20 on the
@@ -31,9 +32,12 @@ function ChargeReceipt() {
   const params = useSearchParams();
   const [cs, setCs] = useState<Partial<ChargingSession> | null>(null);
   const [first, setFirst] = useState<string | null>(null);
+  // Read in the snapshot: the visit (and its storage) ends right after it.
+  const [guestNo, setGuestNo] = useState<string | null>(null);
 
   const left = useVisitEnd(() => {
     setFirst(userStore.get()?.name?.trim().split(/\s+/)[0] ?? null);
+    setGuestNo(currentGuest()?.guest_number ?? null);
     try {
       setCs(JSON.parse(sessionStorage.getItem("chargingSession") ?? "null"));
     } catch {
@@ -74,6 +78,7 @@ function ChargeReceipt() {
           ? `Plug your phone into slot ${slot} — it's charging now.`
           : "Your phone is charging now."
       }
+      aside={guestNo ? <GuestNudge guestNumber={guestNo} variant="compact" /> : undefined}
       secondsLeft={left}
     />
   );

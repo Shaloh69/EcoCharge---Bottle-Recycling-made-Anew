@@ -51,6 +51,7 @@ export function OutcomeScreen({
   seconds,
   onTimeout,
   timeoutLabel,
+  aside,
 }: {
   tone: OutcomeTone;
   /** Big, short: "Bottle accepted!", "Let's try that again". */
@@ -66,6 +67,8 @@ export function OutcomeScreen({
   onTimeout: () => void;
   /** What happens at zero, in words: "Back to the start in", "Your receipt in". */
   timeoutLabel: string;
+  /** A strip under the countdown (960 x 116): the guest nudge (prompt 19). */
+  aside?: React.ReactNode;
 }) {
   const mascot = useMascot();
   const reduce = useReducedMotion();
@@ -310,6 +313,17 @@ export function OutcomeScreen({
               </span>
             </span>
           </motion.p>
+
+          {aside && (
+            <motion.div
+              className="pointer-events-auto absolute"
+              style={{ left: 60, top: 1744 }}
+              transition={t(0.18)}
+              variants={rise}
+            >
+              {aside}
+            </motion.div>
+          )}
         </main>
       </motion.div>
     </KioskStage>

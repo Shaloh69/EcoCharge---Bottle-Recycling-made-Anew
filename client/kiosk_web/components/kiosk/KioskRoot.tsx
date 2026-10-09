@@ -5,7 +5,13 @@ import { AnimatePresence, motion } from "framer-motion";
 
 import { IdleScreen } from "./IdleScreen";
 
-import { HOME, endKioskSession, leaveToStart, token } from "@/lib/api";
+import {
+  HOME,
+  currentGuest,
+  endKioskSession,
+  leaveToStart,
+  token,
+} from "@/lib/api";
 import { IdleSuspendProvider, useIdleSuspendState } from "@/lib/idle-suspend";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 
@@ -30,6 +36,16 @@ const needsVisit = (p: string) =>
   p === "/guest/new";
 /** Screens a visit must never survive onto (a stray Back, a restored tab). */
 const endsVisit = (p: string) => isHome(p) || p === "/auth" || p === "/guest";
+/**
+ * The one exception: a signed-in GUEST on /auth?save=1 pairing the app to
+ * save their credits (prompt 19, D3). Their visit must survive /auth until the
+ * phone links; the link then ends it on the server (/qr-link closes every
+ * other session on this kiosk). Anyone else on /auth is ended as before.
+ */
+const savingGuest = (p: string) =>
+  p === "/auth" &&
+  new URLSearchParams(window.location.search).get("save") === "1" &&
+  currentGuest() !== null;
 const IDLE_EVENTS = [
   "touchstart",
   "click",
@@ -76,7 +92,7 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
 
     if (needsVisit(pathname) && !held) {
       window.location.replace(HOME);
-    } else if (endsVisit(pathname) && held) {
+    } else if (endsVisit(pathname) && held && !savingGuest(pathname)) {
       void endKioskSession();
     }
   }, [pathname]);
@@ -205,23 +221,33 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
             overflowX: "hidden",
           }}
         >
-          <AnimatePresence initial={false} mode="wait">
-            <motion.div
-              key={pathname}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              initial={{ opacity: 0, y: 20 }}
-              style={{
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                minHeight: "100%",
-              }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          {/*
+           * Entrance only - no AnimatePresence exit (2026-10-03, prompt 19).
+           * App Router `children` follow the URL, so while an exit played, the
+           * EXITING layer re-rendered the NEW page: every client-side
+           * navigation mounted the incoming page twice, once invisibly. In one
+           * session that hidden copy consumed /guest/new's one-time PIN, ended
+           * the visit under the receipts before they read it, and took
+           * /auth/linked's guest offer (and minted a spare pairing code on
+           * every /auth). Freezing the router context fixes it only through a
+           * Next.js internal that broke server rendering on 15.5.9, so the
+           * exit is dropped instead: the old page goes at once, the new one
+           * still rises in.
+           */}
+          <motion.div
+            key={pathname}
+            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, y: 20 }}
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              minHeight: "100%",
+            }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {children}
+          </motion.div>
         </div>
       </div>
 
