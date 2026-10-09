@@ -6,6 +6,31 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-10 — Kiosk temporary accounts (guest number + PIN) built on `feature/kiosk-temp-account`; the host was re-pointed after rotation 28
+
+**Asked (user, 2026-10-03, prompt 19):** a temporary account for a person with a dead phone - NOT the old shared guest. Every "No PIN code yet?" makes a NEW account (own 5-digit number, own 6-digit PIN, own balance), kept 30 days, saved into a real account from the app or at the kiosk, no PIN recovery. Decisions D1-D4 were the user's.
+
+**Built and committed (7 commits on the branch, nothing merged, pushed or deployed from it):**
+- **Backend.** `guest_accounts` table (migration `20261003000000`), `/api/guest/create | sign-in | claim | claim-offer`. Server CSPRNG for number and PIN, PIN bcrypt-hashed and returned once. Unknown, wrong and expired give one answer and cost one bcrypt round. Wrong PINs lock the NUMBER (escalating 15 min to a day, identical for numbers that do not exist), plus per-kiosk and per-IP limiters. The claim is one transaction (conditional close + `FOR UPDATE`, SPEND/EARN `guest_claim`), so two at once award once. An hourly sweep expires 30-day-idle accounts and writes the forfeited balance as a `guest_expired` SPEND. 18 unit and 10 integration tests (on `ecocharge_test`) pass.
+- **Two things the feature forced elsewhere:** `spendCredits` was read-then-decrement, which a claim could race into a negative balance (now one conditional update, and a lost race closes the charging row instead of holding the port); and admin "credits earned" summed every EARN, which would have counted a claim twice (`EARNED_WHERE`).
+- **Kiosk, four pages through the gate** (each against a real template with Playwright, a design review, and a real run against a local API): `/auth` "Continue as Guest" (shadcn login-03), `/guest` (input-otp + react-simple-keyboard), `/guest/new` (Yopass "secret stored"), and the guest nudge on the hub, the accepted result and the receipts, plus the new `/receipt/guest` and the `/auth?save=1` -> `/auth/linked` "move N credits?" offer (Flowbite banner and modal).
+- **App 1.4.2+8:** `/save-guest` (Flutter_Pinput) after sign-up and from Home and Credits. 7 new tests. APK built (SHA-256 `964b95d9...adeddd`, same signer as 1.4.0/1.4.1, rotation-28 host baked).
+
+**The bug worth remembering.** KioskRoot wrapped pages in `AnimatePresence mode="wait"` with an exit animation. In the App Router, `children` follow the URL, so during the exit the OLD layer rendered the NEW page: every client-side navigation mounted the incoming page twice, once invisibly. Within one session that hidden copy (1) consumed the one-time PIN on `/guest/new`, (2) ran the receipts' `useVisitEnd`, which ended the visit before the visible copy read it, so the receipt showed "—" everywhere against a fast API, and (3) took the save offer on `/auth/linked`. It also minted a spare pairing code on every visit to `/auth`. Freezing the router context with Next's internal `LayoutRouterContext` is the usual fix and **broke server rendering on 15.5.9** ("Element type is invalid") - reverted. The exit animation is gone; entrances stay. If you want exits back, do it without `AnimatePresence`. Anything that reads-and-destroys on mount must survive a second mount (`guestReveal.ts` forgets 5 s after the first read).
+
+**Other lessons.** (1) A modal-looking control inside `pointer-events-none` needs `pointer-events-auto` or the tap falls through. (2) Pinput closes the keyboard on completion and `onChanged` also fires when the code is cleared in code, which erased the error before it could be read. (3) Prettier on a whole file rewrites untouched lines; run it on files you created, and check the diff of one you did not.
+
+**Re-host, 2026-10-10.** The host lost power uncleanly seven times between 10-05 and 10-08 and restarted three more; the tunnels rotated eleven times (18-28) and nothing re-pointed them, so the public apps and the phone app were on dead hosts for about a week. Re-pointed from the runbook, rebuilt `web_console` and `kiosk_web` **from `main`** (the branch's migration is not deployed, so the branch's pages must not go live), swapped, API Ready, app-config/CORS/health verified from outside. Logged in `ops/BROWNOUT-LOG.md`. `brownout_recovery.ps1` was not run (the user stopped it; every port was bound). **`swap_next.ps1` fails safely if a backslash path is mangled through bash - use forward slashes.**
+
+**Not done, and why:**
+- **Nothing from this branch is deployed.** Going live needs, in order: merge, deploy the API with the migration (`MIGRATION_DATABASE_URL` must be set - see the 2026-09-18 entry), rebuild and swap `kiosk_web`, then the G9 website deploy built from the LIVE website plus only `ecocharge.apk`, `APK_VERSION` and the changelog, with `LATEST_APP_VERSION=1.4.2` and a live check of the card, the served hash and `/changelog`. **The live API has no `/api/guest/*` yet, so a 1.4.2 app on a phone would show the screen and fail on Save until the API is deployed.**
+- **The kiosk PC is unreachable** (SSH timeout, no telemetry). Needs a person at the machine.
+- **Every phone with 1.4.1 installed points at rotation 17's dead host.** Only a new APK fixes that; 1.4.2 carries rotation 28, which will itself rotate at the next restart. A fixed domain (a named tunnel) is the real fix.
+- **Admin console:** "temporary accounts listed and filterable on the users page" was marked "if the user wants it" in the prompt - not built.
+- The overcurrent trip, calibration and the ESP32-A crash loop are untouched (hardware, out of scope).
+
+---
+
 ## 2026-10-03 — The v3 model now decides bottle size; the kiosk screen keeps itself open
 
 **Asked:** "Check the root, we have a new PT and another file. Use that for the AI. Then the kiosk did not auto run, fix that also."
