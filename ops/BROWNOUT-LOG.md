@@ -29,6 +29,61 @@ Newest first. Keep each field factual and say how each claim was verified.
 
 ---
 
+## 2026-10-05 → 2026-10-09 — seven unclean power losses and three restarts in five days; eleven tunnel rotations, none re-pointed until 2026-10-10; rotation 28
+
+- **Detected by:** the user, 2026-10-10 ("rehost everything for me to the
+  server"). SSH answered; every EcoCharge task was `Running` and ports
+  30010-30014 were bound, but `/api/app-config` still published rotation 17's
+  website and kiosk hosts.
+- **What happened (Windows System log, not inferred):** unclean power losses
+  (`41` + `6008`) at 2026-10-05 13:24Z, 2026-10-07 03:29Z, 03:48Z and 04:32Z,
+  and 2026-10-08 04:51Z, 06:14Z and 10:52Z. Clean restarts (`1074`) at
+  2026-10-07 05:03Z, 2026-10-08 11:09Z and 2026-10-09 14:43Z (the last one
+  during this recovery, before any recovery step ran). Every boot restarted
+  the services and the tunnels by itself; each one rotated every hostname.
+- **Tunnel rotations:** **18-28** - eleven, from the API tunnel's own log
+  (10-03 12:34Z, 10-05 13:25Z, 10-07 ×4, 10-08 ×4, 10-09 14:44Z). Rotation
+  **28**: api `colony-went-examinations-appreciate`, admin
+  `matters-highlights-output-configure`, ai `dui-russia-specify-test`, kiosk
+  `less-yrs-justify-survive`, web `pursuit-studios-beauty-estimates`.
+- **Down for:** the public apps and the phone app since the 10-03 12:34Z
+  rotation at the latest - about a week - because nothing re-points after a
+  rotation. The services themselves were up.
+- **Recovery (2026-10-10, 00:30-00:42 local):** `brownout_recovery.ps1` was
+  NOT run (the user stopped it; every port was already bound). Hostnames read
+  from `D:\EcoCharge\logs\cloudflared\*-err.log`.
+  - From outside: api `/health` 200, admin `/login` 200, ai `/health` 200,
+    kiosk `/` 307, web `/` 200.
+  - `repoint_tunnels.ps1`: BOM bytes `35 32 63` / `78 69 88` / `78 69 88`;
+    only rotation-28 hosts remain.
+  - Rebuilt from `main` (`a8b06fd`) in a D: worktree, NOT from the feature
+    branch (its guest-account migration is not deployed): web_console
+    `KEbDD3R7IgKI-3w_t3Cc8` (new host in 2 chunks) and kiosk_web
+    `kuGhMcwUzQU6ya6H1_EUm` (4 chunks); 0 other tunnel hosts outside
+    `.next/cache`.
+  - `swap_next.ps1` staged and swapped both (30011 back in 10 s, 30013 in
+    8 s; previous builds kept as `.next_prev_20261010_0039*`/`_0040*`). Its
+    first run failed safely ("staging has no BUILD_ID") because a backslash
+    path lost a character through bash quoting; forward slashes worked.
+  - API restarted by port owner: `[Startup] Ready` at 2026-10-09T16:40:38Z.
+  - `/api/app-config` shows the rotation-28 download, website and kiosk URLs.
+  - CORS echoes the new kiosk and admin origins and `http://desktop-gklhcri:30013`.
+  - Kiosk `/api/health-ai` returns `online:true, auth:true`; `/api/health-backend` returns `online:true`.
+- **Still open:**
+  - **The kiosk PC is unreachable:** `ssh ecocharge@100.113.67.13` timed out,
+    and the API log has no `POST /telemetry` in its last 400 lines. It probably
+    shares the site's power. **Needs a person at the machine.**
+  - **The public APK (1.4.1) bakes rotation 17's API host**, so every
+    installed phone app is pointed at a dead address. The fix is a G9 release.
+    The next one is planned as 1.4.2 with the guest-account claim screen on
+    `feature/kiosk-temp-account`; whether to ship a URL-only build first is
+    the user's call.
+  - **Nothing re-points after a rotation.** Ten boots in five days on this
+    host's power make the quick tunnels the weakest link: each rotation breaks
+    every client until a person notices. A named Cloudflare tunnel on a fixed
+    domain (or a watchdog that runs `repoint_tunnels.ps1` and alerts) would
+    end this class of outage; it needs a domain, which is the user's call.
+
 ## 2026-10-01 08:35 — NOT a power event: Task Scheduler's 72 h limit killed all ten EcoCharge tasks; then a manual reboot at 20:14; seventeenth tunnel rotation
 
 - **Detected by:** the user, who asked for "a full server reset" on

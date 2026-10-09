@@ -8,7 +8,7 @@ import 'package:ecocharge/services/credit_format.dart';
 // only if the tunnel process restarts (see esp/ecocharge/include/config.h's
 // RENDER_BASE_URL comment for how to find the current URL if it ever does).
 const _base = String.fromEnvironment('API_BASE_URL',
-    defaultValue: 'https://experienced-hey-beside-principle.trycloudflare.com');
+    defaultValue: 'https://colony-went-examinations-appreciate.trycloudflare.com');
 
 class ApiUser {
   final int id;
