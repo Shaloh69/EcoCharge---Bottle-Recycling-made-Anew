@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Skeleton, TextInput } from "@mantine/core";
+import { Button, SegmentedControl, Skeleton, TextInput } from "@mantine/core";
 import { Search } from "lucide-react";
 
 import s from "./users.module.css";
@@ -31,6 +31,15 @@ function formatJoined(iso: string) {
   });
 }
 
+type Kind = "all" | "registered" | "guest";
+
+/** What a temporary account is doing, in the console's words. */
+const GUEST_LABEL = {
+  active: "Guest",
+  claimed: "Guest · saved",
+  expired: "Guest · expired",
+} as const;
+
 const columns: SortableColumn<User>[] = [
   { key: "balance", sortValue: (u) => u.credit_balance },
   { key: "joined", sortValue: (u) => new Date(u.created_at).getTime() },
@@ -40,6 +49,7 @@ export default function UsersPage() {
   const [users, setUsers] = useState<User[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [text, setText] = useState("");
+  const [kind, setKind] = useState<Kind>("all");
   const [page, setPage] = useState(1);
   const retryRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -77,22 +87,29 @@ export default function UsersPage() {
 
   const filtered = useMemo(() => {
     const q = text.trim().toLowerCase();
-
-    if (!q) return sorted;
-
-    return sorted.filter(
-      (u) =>
-        u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
+    const byKind = sorted.filter(
+      (u) => kind === "all" || (kind === "guest" ? Boolean(u.guest) : !u.guest),
     );
-  }, [sorted, text]);
 
-  useEffect(() => setPage(1), [text]);
+    if (!q) return byKind;
+
+    return byKind.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        // A guest is found by the number on its card.
+        (u.guest?.number ?? "").includes(q),
+    );
+  }, [sorted, text, kind]);
+
+  useEffect(() => setPage(1), [text, kind]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const clear = () => {
     setText("");
+    setKind("all");
     requestAnimationFrame(() => searchRef.current?.focus());
   };
 
@@ -136,13 +153,17 @@ export default function UsersPage() {
     },
     {
       key: "admin",
-      label: "Admin",
-      minWidth: 90,
+      label: "Type",
+      minWidth: 130,
       render: (u) =>
         u.is_admin ? (
           <StatusPill tone="ok">Admin</StatusPill>
+        ) : u.guest ? (
+          <StatusPill tone={u.guest.status === "active" ? "warn" : "muted"}>
+            {GUEST_LABEL[u.guest.status]}
+          </StatusPill>
         ) : (
-          <span className={s.muted}>—</span>
+          <span className={s.muted}>Registered</span>
         ),
     },
     {
@@ -155,7 +176,7 @@ export default function UsersPage() {
   ];
 
   const total = users?.length ?? 0;
-  const isFiltered = text.trim() !== "";
+  const isFiltered = text.trim() !== "" || kind !== "all";
 
   return (
     <>
@@ -185,11 +206,22 @@ export default function UsersPage() {
                 ref={searchRef}
                 aria-label="Filter users"
                 leftSection={<Search size={16} strokeWidth={1.75} />}
-                placeholder="Filter by name or email"
+                placeholder="Filter by name, email or guest number"
                 size="md"
                 styles={{ input: { height: 46, fontSize: 15 } }}
                 value={text}
                 onChange={(e) => setText(e.currentTarget.value)}
+              />
+              <SegmentedControl
+                aria-label="Account type"
+                data={[
+                  { label: "All", value: "all" },
+                  { label: "Registered", value: "registered" },
+                  { label: "Guests", value: "guest" },
+                ]}
+                size="md"
+                value={kind}
+                onChange={(v) => setKind(v as Kind)}
               />
             </div>
 

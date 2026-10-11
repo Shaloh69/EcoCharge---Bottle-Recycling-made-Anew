@@ -305,6 +305,18 @@ router.get(
       const users = await prisma.user.findMany({
         orderBy: { createdAt: "desc" },
         take: 100,
+        // Temporary kiosk accounts (prompt 19). Only what the console shows:
+        // the PIN hash is never selected.
+        include: {
+          guestAccount: {
+            select: {
+              issuedNumber: true,
+              status: true,
+              lastActiveAt: true,
+              closedCredits: true,
+            },
+          },
+        },
       });
       res.json(
         users.map((u) => ({
@@ -316,6 +328,15 @@ router.get(
           credit_balance: u.creditBalance,
           is_admin: u.isAdmin,
           created_at: u.createdAt,
+          guest: u.guestAccount
+            ? {
+                number: u.guestAccount.issuedNumber,
+                status: u.guestAccount.status,
+                last_active_at: u.guestAccount.lastActiveAt,
+                // What a claim moved or an expiry forfeited; null while active.
+                closed_credits: u.guestAccount.closedCredits,
+              }
+            : null,
         })),
       );
     } catch (err) {

@@ -193,6 +193,14 @@ export interface User {
   credit_balance: number;
   is_admin: boolean;
   created_at: string;
+  /** A temporary kiosk account (prompt 19); null for a registered user. */
+  guest?: {
+    number: string;
+    status: "active" | "claimed" | "expired";
+    last_active_at: string;
+    /** What a claim moved or an expiry forfeited; null while active. */
+    closed_credits: number | null;
+  } | null;
 }
 export interface Kiosk {
   id: number;
