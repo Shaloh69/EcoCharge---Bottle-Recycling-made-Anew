@@ -29,6 +29,35 @@ Newest first. Keep each field factual and say how each claim was verified.
 
 ---
 
+## 2026-10-11 15:14 - another reboot, two days after the last re-point; rotation 29
+
+- **Detected by:** reading the cloudflared logs while testing `publish_endpoint.ps1`:
+  the API tunnel was `essence-choose-figures-bailey`, not the rotation-28 host
+  re-pointed on 10-10. The host booted at 2026-10-11 15:14:37; everything came
+  up by itself and nothing re-pointed, so the host config and both builds
+  named dead hosts for about nine hours.
+- **Tunnel rotation #:** **29.** api `essence-choose-figures-bailey`, admin
+  `alot-rico-destination-openings`, ai `them-successfully-urban-authentic`,
+  kiosk `neighbor-pharmaceuticals-costs-ladies`, web
+  `rats-consultation-deliver-plugin`.
+- **Recovery (2026-10-12 00:10-00:16 local):** the same runbook as 10-10, no
+  script needed (every port was up). From outside: api 200, admin 200, ai 200,
+  kiosk 307, web 200. `repoint_tunnels.ps1` (BOM bytes `35 32 63` / `78 69 88`
+  / `78 69 88`). Rebuilt from `main` in a D: worktree: web_console
+  `UHdpD5QQ5oDSzHNp4Isnr` and kiosk_web `BawiaaZq2u0efUcOT3NGg`, new host in 2
+  and 4 chunks, no other tunnel host outside `.next/cache`. Swapped (30011 in
+  16 s, 30013 in 26 s), API restarted by port owner: `[Startup] Ready` at
+  16:15:15Z. `/api/app-config` shows the rotation-29 download, website and
+  kiosk URLs; CORS echoes both new origins; kiosk `/api/health-ai` and
+  `/api/health-backend` are `online:true`.
+- **What would stop this being manual:** the phone app can now find the server
+  by itself (a public gist, `ApiEndpoint`), fed by `ops/publish_endpoint.ps1`
+  after each rotation. That only fixes the PHONE side: the kiosk, admin console
+  and website still bake the API host at build time and still need the full
+  runbook. A fixed domain would fix all four; it needs a domain.
+- **Still open:** the kiosk PC was not re-checked; the 1.4.2 APK in
+  `client/web/public/downloads` predates `ApiEndpoint` and bakes rotation 28.
+
 ## 2026-10-05 → 2026-10-09 — seven unclean power losses and three restarts in five days; eleven tunnel rotations, none re-pointed until 2026-10-10; rotation 28
 
 - **Detected by:** the user, 2026-10-10 ("rehost everything for me to the

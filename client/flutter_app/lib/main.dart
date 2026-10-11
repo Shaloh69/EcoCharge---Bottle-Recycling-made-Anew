@@ -16,6 +16,7 @@ import 'package:ecocharge/screens/kiosks/kiosk_list_screen.dart';
 import 'package:ecocharge/screens/profile/profile_screen.dart';
 import 'package:ecocharge/screens/profile/settings_screen.dart';
 import 'package:ecocharge/screens/charging/charging_screen.dart';
+import 'package:ecocharge/services/api_endpoint.dart';
 import 'package:ecocharge/services/theme_controller.dart';
 
 void main() async {
@@ -23,6 +24,10 @@ void main() async {
   // Loaded before the first frame so a saved Light/Dark override applies
   // immediately instead of flashing System default first.
   await ThemeController.load();
+  // Find the server BEFORE the first screen: the splash's update check and
+  // every request after it use this address. Never throws, and each probe is
+  // capped at 4 s, so a phone with no network is not held on the splash.
+  await ApiEndpoint.resolve();
   runApp(const EcoChargeApp());
 }
 

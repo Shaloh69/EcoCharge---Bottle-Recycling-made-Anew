@@ -2,13 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ecocharge/services/api_endpoint.dart';
 import 'package:ecocharge/services/credit_format.dart';
 
-// Self-hosted on desktop-gklhcri via a free Cloudflare quick tunnel — rotates
-// only if the tunnel process restarts (see esp/ecocharge/include/config.h's
-// RENDER_BASE_URL comment for how to find the current URL if it ever does).
-const _base = String.fromEnvironment('API_BASE_URL',
-    defaultValue: 'https://colony-went-examinations-appreciate.trycloudflare.com');
+// Self-hosted on desktop-gklhcri behind a Cloudflare quick tunnel whose
+// hostname changes on every restart. The address comes from ApiEndpoint, which
+// asks a public gist for the current one at start-up; the address built into
+// the APK is only the last resort (see services/api_endpoint.dart).
+String get _base => ApiEndpoint.current;
 
 class ApiUser {
   final int id;
