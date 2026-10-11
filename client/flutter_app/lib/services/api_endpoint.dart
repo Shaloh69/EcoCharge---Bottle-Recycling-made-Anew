@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,9 +31,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// When the project moves to a fixed domain, replace [allowedHostSuffixes]
 /// with it.
 ///
-/// The gist's raw URL is a compile-time setting (`--dart-define=
-/// ENDPOINT_GIST_URL=...`), empty by default, in which case steps 2 and 3 are
-/// all there is. Its content is JSON: `{"api": "https://....trycloudflare.com"}`.
+/// The gist is https://gist.github.com/Shaloh69/933e972ca36b8ddb6ab475a6448e2a79
+/// (created 2026-10-12, owned by the repo's account). The app reads its
+/// "always latest" raw URL - no commit hash in it - so an edit is seen at the
+/// next start. `--dart-define=ENDPOINT_GIST_URL=...` overrides it (an empty
+/// value turns step 1 off). Content: `{"api": "https://....trycloudflare.com"}`.
+/// Update it after every server restart with `ops/publish_endpoint.ps1`.
 class ApiEndpoint {
   ApiEndpoint._();
 
@@ -43,7 +47,11 @@ class ApiEndpoint {
     defaultValue: 'https://essence-choose-figures-bailey.trycloudflare.com',
   );
 
-  static const gistUrl = String.fromEnvironment('ENDPOINT_GIST_URL');
+  static const gistUrl = String.fromEnvironment(
+    'ENDPOINT_GIST_URL',
+    defaultValue:
+        'https://gist.githubusercontent.com/Shaloh69/933e972ca36b8ddb6ab475a6448e2a79/raw/endpoint.json',
+  );
 
   static const allowedHostSuffixes = ['.trycloudflare.com'];
 
@@ -95,6 +103,10 @@ class ApiEndpoint {
         _current = url;
         source = why;
         await p.setString(_prefsKey, url);
+        // One line in logcat (`flutter` tag) says which step won and where
+        // the app is talking - the first thing to read on a phone that
+        // cannot reach the server.
+        debugPrint('[ApiEndpoint] using $url (from $why)');
 
         return;
       }
@@ -103,6 +115,7 @@ class ApiEndpoint {
     // The remembered address beats the built-in one, which may be older still.
     _current = candidates.isNotEmpty ? candidates.first.$1 : builtIn;
     source = 'unverified';
+    debugPrint('[ApiEndpoint] nothing answered; trying $_current anyway');
   }
 
   /// `https` and an allowed host, without a path or trailing slash; null if it
@@ -144,7 +157,11 @@ class ApiEndpoint {
           't': DateTime.now().millisecondsSinceEpoch.toString(),
         },
       );
-      final res = await c.get(u, headers: {'Cache-Control': 'no-cache'}).timeout(_timeout);
+      // No request headers on purpose: a custom one (Cache-Control was tried)
+      // makes a browser send a CORS preflight, which GitHub's raw server
+      // refuses - the web build then never saw the gist. The `t` query above
+      // is what defeats the cache.
+      final res = await c.get(u).timeout(_timeout);
 
       return res.statusCode == 200 ? parseGist(res.body) : null;
     } catch (_) {

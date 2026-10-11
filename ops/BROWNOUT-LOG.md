@@ -55,8 +55,16 @@ Newest first. Keep each field factual and say how each claim was verified.
   after each rotation. That only fixes the PHONE side: the kiosk, admin console
   and website still bake the API host at build time and still need the full
   runbook. A fixed domain would fix all four; it needs a domain.
-- **Still open:** the kiosk PC was not re-checked; the 1.4.2 APK in
-  `client/web/public/downloads` predates `ApiEndpoint` and bakes rotation 28.
+- **Follow-up 2026-10-12 00:27:** the kiosk PC is up (telemetry every 1-2 s,
+  all three ultrasonics `ok`, link up), and it is SERVED the new build (its
+  JavaScript names only rotation 29). But the touchscreen's Edge had been open
+  since 10-11 13:08, before the reboot and the swap, so the screen ran the OLD
+  build calling the dead rotation-28 API: anyone touching it would have got
+  nothing. Closed Edge; the supervisor had it back in 8 s on a fresh load.
+  **Runbook step 6b added: reload the touchscreen after a kiosk swap.**
+- **The app's gist** (`gist.github.com/Shaloh69/933e972ca36b8ddb6ab475a6448e2a79`)
+  was created with rotation 29 and read back from its raw URL; the 1.4.2 APK
+  was rebuilt to read it (SHA-256 `1bd9b12a…`).
 
 ## 2026-10-05 → 2026-10-09 — seven unclean power losses and three restarts in five days; eleven tunnel rotations, none re-pointed until 2026-10-10; rotation 28
 

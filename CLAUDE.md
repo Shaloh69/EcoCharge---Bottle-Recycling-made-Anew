@@ -533,7 +533,17 @@ one** (set 2026-09-13):
   AI server, which made the kiosk report a healthy AI server as offline.
 - Only the browser-facing values still follow the tunnels:
   `NEXT_PUBLIC_API_URL`, `ALLOWED_ORIGINS`, `APP_DOWNLOAD_URL`, and the Flutter
-  default in `api_service.dart`.
+  built-in fallback in `lib/services/api_endpoint.dart`.
+- **The phone app finds the API by itself from app 1.4.2** (2026-10-12):
+  `ApiEndpoint` reads the public gist
+  `gist.github.com/Shaloh69/933e972ca36b8ddb6ab475a6448e2a79` (`endpoint.json`,
+  `{"api": "https://…trycloudflare.com"}`) at start-up, uses it only if its
+  `/health` answers, else the last address that worked, else the built-in one.
+  **After every rotation, update the gist** (runbook step 3b) - otherwise
+  every phone falls back to an address that is dead. Only https
+  `*.trycloudflare.com` is accepted. Whoever controls that GitHub account can
+  redirect every phone's login token, so guard it. Kiosk, admin and website
+  still bake the host at build time.
 
 ## Brownout / power-loss recovery — STANDING RULE
 
@@ -557,6 +567,10 @@ the kiosk PC is unreachable too, it is a site-wide power event, not a host bug.
 2. Verify all five new URLs from outside (`/health`, `/login`, `/`).
 3. Host: `ops/repoint_tunnels.ps1 -ApiUrl … -AdminUrl … -AiUrl … -KioskUrl … -WebUrl …`
    — BOM-free, key-scoped, and it keeps the localhost values above.
+   **3b.** Publish the new API address to the app's gist:
+   `ops/publish_endpoint.ps1` on the host (needs its token file), or from the
+   dev machine `gh gist edit 933e972ca36b8ddb6ab475a6448e2a79 -f endpoint.json
+   <file>`. Read it back from the raw URL before calling it done.
 4. Dev machine: update both apps' `.env.local` and `api_service.dart`, rebuild
    `web_console` and `kiosk_web`, confirm the new hostname is in
    `.next/static/chunks` and no old hostname exists outside `.next/cache`.
@@ -566,6 +580,10 @@ the kiosk PC is unreachable too, it is a site-wide power event, not a host bug.
 6. Restart `EcoChargeAPI`. Verify `/api/app-config` shows the new download URL,
    CORS preflight returns the new kiosk and admin origins, and kiosk
    `/api/health-ai` and `/api/health-backend` both say `online:true`.
+   **6b. Reload the kiosk touchscreen**: a page loaded before the swap keeps
+   the OLD build, and its JavaScript calls the dead API host (found
+   2026-10-12: Edge had been open since before the reboot). Close the Edge
+   process on the kiosk profile; the supervisor relaunches it in seconds.
 7. Confirm a fresh `POST /telemetry 200` in
    `D:\EcoCharge\logs\server_main\stdout.log`. If none: is the kiosk PC on?
    Read `C:\EcoCharge\logs\bridge.log` there.

@@ -6,6 +6,17 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-12 — The phone app finds the server by itself; rotation 29; the kiosk screen was running a dead build
+
+**Asked:** build the app's self-finding server address, check the server, the kiosk and the docs, and give the new URLs.
+
+- **`ApiEndpoint`** (`client/flutter_app/lib/services/api_endpoint.dart`): at start-up, the address in the public gist `Shaloh69/933e972ca36b8ddb6ab475a6448e2a79`, else the last address that worked on that phone, else the one built in - each used only if its `/health` answers. Only https `*.trycloudflare.com` is accepted. **Proven on the Android emulator**: logcat `[ApiEndpoint] using https://essence-choose-figures-bailey.trycloudflare.com (from gist)`, and the app got past its update check. 11 tests with a fake network. The gist must be updated after every rotation (CLAUDE.md runbook step 3b): `ops/publish_endpoint.ps1` on the host once a token is placed there, or `gh gist edit` from the dev machine.
+- **A bug the web build caught:** the first version sent a `Cache-Control` request header with the gist fetch. In a browser that forces a CORS preflight, which GitHub's raw server refuses, so the web build never saw the gist. The `?t=` query already defeats the cache; the header is gone. Phones were never affected (no CORS), which is why a unit test with a fake network could not find it.
+- **Rotation 29** (host reboot 10-11 15:14) was re-pointed with the runbook and logged. The kiosk PC is up and its bridge is healthy. **But its Edge had been open since before the reboot**, so the touchscreen ran the old build against a dead API - a person touching it would have got nothing, while telemetry (which does not go through the browser) looked fine. Reloading fixed it; it is now runbook step 6b.
+- The 1.4.2 APK was rebuilt (SHA-256 `1bd9b12a…`, same signer) and is still NOT released: the website deploy, and deploying the branch's API before anyone can use the guest screen, wait for the user.
+
+---
+
 ## 2026-10-10 — Kiosk temporary accounts (guest number + PIN) built on `feature/kiosk-temp-account`; the host was re-pointed after rotation 28
 
 **Asked (user, 2026-10-03, prompt 19):** a temporary account for a person with a dead phone - NOT the old shared guest. Every "No PIN code yet?" makes a NEW account (own 5-digit number, own 6-digit PIN, own balance), kept 30 days, saved into a real account from the app or at the kiosk, no PIN recovery. Decisions D1-D4 were the user's.

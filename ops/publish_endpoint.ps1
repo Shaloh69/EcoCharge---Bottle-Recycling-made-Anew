@@ -7,8 +7,13 @@
 # hostname from the cloudflared log, proves it answers /health from the host,
 # and only then writes it. A dead address is never published.
 #
-#   ops\publish_endpoint.ps1 -GistId <id> -DryRun     # show what it WOULD send
-#   ops\publish_endpoint.ps1 -GistId <id>
+#   ops\publish_endpoint.ps1 -DryRun     # show what it WOULD send
+#   ops\publish_endpoint.ps1
+#
+# The gist is https://gist.github.com/Shaloh69/933e972ca36b8ddb6ab475a6448e2a79
+# (created 2026-10-12). Until a token is placed on the host, update it from the
+# dev machine instead, with the GitHub CLI signed in as Shaloh69:
+#   gh gist edit 933e972ca36b8ddb6ab475a6448e2a79 -f endpoint.json <local file>
 #
 # The GitHub token (a classic token with only the "gist" scope, or a
 # fine-grained one with Gists read+write) is read from -TokenFile, a file only
@@ -17,7 +22,7 @@
 #
 # Pure ASCII on purpose: a previous host script failed to parse on em-dashes.
 param(
-  [Parameter(Mandatory = $true)] [string] $GistId,
+  [string] $GistId = "933e972ca36b8ddb6ab475a6448e2a79",
   [string] $FileName = "endpoint.json",
   [string] $TokenFile = "C:\EcoCharge\secrets\gist_token.txt",
   [string] $LogFile = "D:\EcoCharge\logs\cloudflared\api-err.log",

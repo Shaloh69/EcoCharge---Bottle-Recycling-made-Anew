@@ -22,7 +22,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Already signed in as a guest at the kiosk? Tap \"Save to it\", scan the code with the app, and the kiosk asks before it moves your credits.",
       "A guest account you don't use for 30 days closes, and its credits are lost. There is no way to recover a forgotten PIN, so save it to the app when you can.",
       "Your credit history now says what each line was for, such as \"Bottle recycled\", \"Charging\" or \"Saved from a guest account\".",
-      "The app connects to EcoCharge's new server address.",
+      "The app now finds the EcoCharge server by itself when it starts, so a server restart no longer means downloading a new app.",
     ],
   },
   {
