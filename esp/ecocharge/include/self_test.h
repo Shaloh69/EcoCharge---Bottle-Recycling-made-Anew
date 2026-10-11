@@ -13,6 +13,7 @@
 //   2. Voltage & current sensors — all 4 ports (SW1/SW3 via ADC, SW2/SW4 via Pico)
 //   3. Ultrasonic sensors — all 3 (entrance, bin-top, bin-bottom)
 //   4. Conveyor motor driver — forward 1 s → stop → reverse 1 s → stop
+//      (skipped after a crash reset since A 5.11.0, see main.c)
 // ============================================================================
 
 #include <stdbool.h>
@@ -34,6 +35,7 @@ typedef struct {
 
     // Conveyor motor driver
     bool   motor_ok;          // true if all motor commands returned ESP_OK
+    bool   motor_skipped;     // not run: this boot followed a crash (A 5.11.0)
 
     // Summary
     bool   all_critical_ok;   // true if all non-Pico tests passed
@@ -45,11 +47,14 @@ typedef struct {
  *        Blocks for approximately 5–6 seconds (motor test included).
  *        Call from app_main BEFORE starting sensor_task or bottle_fsm.
  *
- * @param results  Pointer to struct to fill with results.
+ * @param results    Pointer to struct to fill with results.
+ * @param run_motor  false skips the conveyor test (reported as skipped, not
+ *                   failed). main.c passes false after a crash reset, so a
+ *                   crash cannot run the motor and feed the next crash.
  * @return ESP_OK  if all critical tests passed.
  *         ESP_FAIL if one or more critical tests failed (boot continues anyway).
  */
-esp_err_t self_test_run(selftest_results_t *results);
+esp_err_t self_test_run(selftest_results_t *results, bool run_motor);
 
 /**
  * @brief Get the last test results.

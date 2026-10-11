@@ -137,6 +137,41 @@ export function describeAlert(
     };
   }
 
+  // The controller board (ESP32-A), from services/boardHealthService.ts on the
+  // API. "Missing" is the specific reason a kiosk is not reporting, so it
+  // files under the same filter and the server drops the generic alert.
+  if (a.type === "board_missing") {
+    return {
+      key,
+      kind: "offline",
+      tone: severityTone(a.severity),
+      severity: a.severity,
+      title: "Controller board not answering",
+      detail:
+        "The kiosk PC cannot find it on any USB port. Unplug its USB cable and plug it back in; a restart from here will not bring it back.",
+      since: span ? `Missing for ${span}` : "Missing",
+      at,
+      stale: false,
+    };
+  }
+
+  if (a.type === "board_restarting") {
+    // The server's sentence carries the count and the reset reason.
+    const body = a.message.replace(/^Kiosk ".*?"'s controller board /, "It ");
+
+    return {
+      key,
+      kind: "other",
+      tone: severityTone(a.severity),
+      severity: a.severity,
+      title: "Controller board keeps restarting",
+      detail: body,
+      since: span ? `Since ${span} ago` : "",
+      at,
+      stale: false,
+    };
+  }
+
   // A kind the server may add later: show its own words, never a guess.
   return {
     key,

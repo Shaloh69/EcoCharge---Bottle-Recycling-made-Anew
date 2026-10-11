@@ -179,7 +179,7 @@ static bool _test_motor(void)
 // Public API
 // ===========================================================================
 
-esp_err_t self_test_run(selftest_results_t *results)
+esp_err_t self_test_run(selftest_results_t *results, bool run_motor)
 {
     memset(results, 0, sizeof(*results));
 
@@ -202,7 +202,19 @@ esp_err_t self_test_run(selftest_results_t *results)
 
     // ── [4/4] Conveyor Motor ─────────────────────────────────────────────────
     ESP_LOGI(TAG, "── [4/4] Conveyor Motor Driver ──");
-    results->motor_ok = _test_motor();
+    if (run_motor) {
+        results->motor_ok = _test_motor();
+    } else {
+        // Skipped after a crash reset (A 5.11.0). The belt's start, stop and
+        // direction change are the noisiest thing this board does, and the
+        // crash loops of 2026-09-19, 10-01 and 10-11 were electrical (flash
+        // fetches reading ffffffff). Running the motor on every crash boot
+        // turns one glitch into a loop: crash, boot, motor noise, crash.
+        // Not a failure - the driver was not tested, so nothing is known.
+        ESP_LOGW(TAG, "  Motor test SKIPPED: this boot followed a crash");
+        results->motor_ok      = true;
+        results->motor_skipped = true;
+    }
 
     // ── Summary ───────────────────────────────────────────────────────────────
     results->fail_count = 0;
@@ -252,11 +264,13 @@ int self_test_to_json(char *buf, size_t buf_len)
         "\"all_critical_ok\":%s,"
         "\"pico_ok\":%s,"
         "\"motor_ok\":%s,"
+        "\"motor_skipped\":%s,"
         "\"fail_count\":%d,"
         "\"sensors\":[",
         r->all_critical_ok ? "true" : "false",
         r->pico_ok         ? "true" : "false",
         r->motor_ok        ? "true" : "false",
+        r->motor_skipped   ? "true" : "false",
         r->fail_count);
 
     for (int i = 0; i < 4; i++) {

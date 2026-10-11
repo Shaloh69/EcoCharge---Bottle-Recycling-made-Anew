@@ -16,6 +16,7 @@ import {
   SETTING_DEFAULTS,
 } from "../services/settingsService";
 import { binThresholds } from "../services/binLevelService";
+import { boardAlerts, boardMissing } from "../services/boardHealthService";
 import { EARNED_WHERE, creditTiers, tierForVolume } from "../services/creditService";
 import { queueCommand, cancelKioskCommands } from "../services/commandService";
 import { log } from "../logger";
@@ -363,8 +364,17 @@ router.get(
       }> = [];
 
       for (const kiosk of kiosks) {
+        // The controller board's own health (crash loop, or gone from USB).
+        // When the bridge says the board is missing, that IS why the kiosk
+        // is silent, and it replaces the generic "check power and network".
+        const missing = boardMissing(kiosk.id);
+
+        for (const b of boardAlerts(kiosk.id, kiosk.name)) {
+          alerts.push({ ...b, kiosk_id: kiosk.id, kiosk_name: kiosk.name });
+        }
+
         // Check offline (last seen > 2 minutes ago or never)
-        if (!kiosk.lastSeenAt || kiosk.lastSeenAt < twoMinutesAgo) {
+        if (!missing && (!kiosk.lastSeenAt || kiosk.lastSeenAt < twoMinutesAgo)) {
           alerts.push({
             type: "offline",
             kiosk_id: kiosk.id,

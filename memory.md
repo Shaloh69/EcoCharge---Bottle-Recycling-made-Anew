@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-12 (night) — ESP32-A's third crash loop: what the logs rule out, and a guard so it cannot feed itself
+
+**The user asked what could be causing it.** From the kiosk PC's `bridge.log`: from ~12:00 on 10-11 A rebooted 62–66 times an hour, then at 00:40 on 10-12 it went silent on every port (COM9 reads zero bytes; B on COM5 is fine). The same rebooting-then-silent shape appears on 09-17..19, 09-30..10-01, 10-03 and 10-10, so this is a recurring fault, not a one-off.
+
+**Ruled out, each from evidence rather than reasoning:** the firmware restarting itself (no `esp_restart` anywhere; `CONFIG_ESP_TASK_WDT_PANIC` is off); the 60 s `BOTTLE_SCAN_TIMEOUT_MS` (every SENSORS line in a full cycle says `fsm_state=idle`, so the belt never ran between boots); the bridge (it holds DTR/RTS low on every open, and the stats loop that logs once a minute touches no hardware; its :48 lined up with the boots for one stretch but the boot gaps ran 49–69 s, so not locked). The one reset reason the bridge happened to sample was `TG1WDT_SYS_RESET`; the 10-01 capture had shown flash fetches reading `ffffffff` from a verified image. Electrical again, as on 09-19, when A's own GND wire was the cause.
+
+**What makes it a LOOP rather than one crash:** the self-test drives the conveyor forward, stops it, and reverses it on every boot. So a crash reboots the board, the reboot runs the motor, and the motor's noise can produce the next crash. A 5.11.0 breaks that chain without guessing at the root cause: after any reset that is not a deliberate start (power-on, EN, esptool, software), the motor test is skipped and reported as skipped, not failed. Unknown reasons count as crashes on purpose: the cost of being wrong is one untested motor, against a loop.
+
+**Why it went unnoticed for 12 hours, a third time:** every boot was logged at INFO, telemetry kept arriving between crashes, and the kiosk looked online. Now the `boot` event carries `rst` and `crashes` (a streak in RTC memory, which survives every reset but power loss), the bridge logs `[ALARM]` (a level nothing else uses) at 4 boots in 10 minutes and tells the API when A has been gone for 60 s, and the admin Alerts page shows "Controller board keeps restarting" or "Controller board not answering — unplug and replug it". The missing-board alert replaces the generic "not reporting", because the bridge being able to say so proves the PC and network are fine. Both live in memory on the API (`services/boardHealthService.ts`): they are about the last few minutes, and the bridge repeats its report every minute.
+
+**State at close:** built, unit-tested (11 API tests; the bridge's three methods driven with a fake clock), committed on `fix/esp32-a-crash-loop-guard`. Not deployed, not flashed: A cannot be flashed until a person replugs it. B needs no reflash — the A↔B link carries no version, so the "flash both together" rule (which was about the rev 5 protocol change) does not apply to a change that leaves the link alone.
+
 ## 2026-10-12 (later) — Guest mode is LIVE, and app 1.4.2 is released
 
 **Asked:** "where is guest mode" (it was only on the branch), then "make it live".

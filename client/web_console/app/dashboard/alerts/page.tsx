@@ -412,6 +412,14 @@ function Alerts() {
                 </dd>
               </div>
               <div>
+                <dt>Controller board</dt>
+                <dd>
+                  The board that runs the belt and sensors restarting again and
+                  again (4 times in 10 minutes), or gone from the kiosk PC
+                  altogether. Both usually mean a wiring or power fault.
+                </dd>
+              </div>
+              <div>
                 <dt>No dismiss button</dt>
                 <dd>
                   An alert is worked out fresh each time, so it leaves on its

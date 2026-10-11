@@ -206,7 +206,12 @@ files, then whatever specific phase or doc the current task actually touches.
   and motor-driver ground on its own wire to an ATX black wire; the ECHO
   dividers' bottom resistors to ESP32-A's GND pin (the only thing on it).
   Conditions: never also feed ESP32-A from the ATX 5 V while USB is plugged in,
-  and never unplug its USB while the peripherals are powered. **ESP32-B is
+  and never unplug its USB while the peripherals are powered. **It looped
+  again 2026-10-11..12 (~60 boots/h, then silent).** Since A 5.11.0 the
+  self-test skips its motor run after any crash reset, so a crash cannot drive
+  the belt and feed the next one; keep that property. Boot events carry `rst`
+  and `crashes`, the bridge logs `[ALARM]`, and the admin Alerts page shows a
+  crash loop or a missing board (`services/boardHealthService.ts`). **ESP32-B is
   stable — leave its wiring alone**: its eight analog sensors read relative to
   its own GND, and a changed ground path would shift every reading.
 - **TRIG is 3.3 V from the ESP32 with no level shifter** (2026-09-19). Many

@@ -3,7 +3,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "nvs_flash.h"
 
 #include "config.h"
@@ -217,10 +219,66 @@ static void telemetry_task(void *arg)
 }
 
 // ---------------------------------------------------------------------------
+// Why this boot happened (A 5.11.0)
+//
+// This board has crash-looped three times (2026-09-17..19, 09-30..10-01 and
+// 10-11..12), each time for hours before anyone noticed, and each time the
+// only trace in the bridge log was a bare {"t":"boot"}. The boot event now
+// says what reset the chip and how many crashes came in a row, so the bridge
+// and the admin Alerts page can tell a crash loop from someone replugging it.
+//
+// The streak lives in RTC memory, which keeps its contents through every
+// reset except a loss of power, so it counts crashes even when the bridge
+// missed some of the boot lines. The magic word tells real data from the
+// random contents RTC memory holds after power-on.
+// ---------------------------------------------------------------------------
+#define CRASH_STREAK_MAGIC 0xEC0C4A5Eu
+RTC_NOINIT_ATTR static uint32_t s_crash_magic;
+RTC_NOINIT_ATTR static uint32_t s_crash_streak;
+
+static const char *reset_name(esp_reset_reason_t r)
+{
+    switch (r) {
+    case ESP_RST_POWERON:   return "power_on";
+    case ESP_RST_EXT:       return "external";
+    case ESP_RST_SW:        return "software";
+    case ESP_RST_PANIC:     return "panic";
+    case ESP_RST_INT_WDT:   return "int_wdt";
+    case ESP_RST_TASK_WDT:  return "task_wdt";
+    case ESP_RST_WDT:       return "wdt";
+    case ESP_RST_DEEPSLEEP: return "deep_sleep";
+    case ESP_RST_BROWNOUT:  return "brownout";
+    case ESP_RST_SDIO:      return "sdio";
+    default:                return "other";
+    }
+}
+
+/**
+ * Everything that is not a deliberate start counts as a crash, including a
+ * reason this code does not know: the cost of wrongly calling a reset a crash
+ * is one skipped motor test, and the cost of the opposite is the loop itself.
+ * Power-on also covers the EN button and esptool's reset after flashing.
+ */
+static bool reset_was_crash(esp_reset_reason_t r)
+{
+    return !(r == ESP_RST_POWERON || r == ESP_RST_EXT ||
+             r == ESP_RST_SW || r == ESP_RST_DEEPSLEEP);
+}
+
+// ---------------------------------------------------------------------------
 // app_main
 // ---------------------------------------------------------------------------
 void app_main(void)
 {
+    const esp_reset_reason_t rst = esp_reset_reason();
+    const bool crashed = reset_was_crash(rst);
+
+    if (s_crash_magic != CRASH_STREAK_MAGIC || !crashed) {
+        s_crash_magic  = CRASH_STREAK_MAGIC;
+        s_crash_streak = 0;
+    }
+    if (crashed) s_crash_streak++;
+
     printf("\n\n");
     printf("=================================================\n");
     printf("  EcoCharge Kiosk Controller v%s\n", FIRMWARE_VERSION);
@@ -229,6 +287,8 @@ void app_main(void)
     // server's address. Printing one would be a lie, and a stale URL in a
     // boot banner is exactly the sort of thing someone later trusts.
     printf("  Uplink: USB serial -> kiosk PC bridge\n");
+    printf("  Reset: %s (crashes in a row: %lu)\n",
+           reset_name(rst), (unsigned long)s_crash_streak);
     printf("=================================================\n\n");
 
     // ── NVS flash init ───────────────────────────────────────────────────────
@@ -286,8 +346,10 @@ void app_main(void)
     // deployed configuration was the one that never got checked.
     s_led_mode = LED_MODE_SOLID;  // solid on = self-test in progress
 
+    // The motor part is skipped after a crash: see reset_was_crash() and
+    // self_test.c. A deliberate start (power-on, flashing, EN) still runs it.
     selftest_results_t st;
-    esp_err_t st_ret = self_test_run(&st);
+    esp_err_t st_ret = self_test_run(&st, !crashed);
 
     if (st_ret != ESP_OK) {
         ESP_LOGE(LOG_TAG, "%d critical failure(s) — continuing boot in 5 s", st.fail_count);
@@ -302,7 +364,13 @@ void app_main(void)
                 SENSOR_TASK_PRIORITY, NULL);
 
     ESP_ERROR_CHECK(host_link_init());
-    host_link_send_event("boot", "\"fw\":\"" FIRMWARE_VERSION "\"");
+    char boot_fields[112];
+    snprintf(boot_fields, sizeof(boot_fields),
+             "\"fw\":\"" FIRMWARE_VERSION "\",\"rst\":\"%s\","
+             "\"crashes\":%lu,\"motor_test\":%s",
+             reset_name(rst), (unsigned long)s_crash_streak,
+             crashed ? "false" : "true");
+    host_link_send_event("boot", boot_fields);
 
     xTaskCreate(command_poll_task, "cmd_poll",  COMMAND_TASK_STACK,
                 NULL, COMMAND_TASK_PRIORITY,   NULL);

@@ -17,6 +17,7 @@ import { awardCredits } from "../services/creditService";
 import { getSettings } from "../services/settingsService";
 import { applyCalibration } from "../services/calibrationService";
 import { binLevelFrom } from "../services/binLevelService";
+import { recordBoardEvent } from "../services/boardHealthService";
 import {
   DEVICE_CLASS_LABEL,
   meterTick,
@@ -221,6 +222,9 @@ router.post(
         // that rejects a deposit - see resolveBin.
         await resolveBin(kioskId, body.confirmed === true, "event");
       } else {
+        // `boot` and the bridge's controller_missing/back feed the admin
+        // Alerts page's crash-loop and missing-board alerts.
+        recordBoardEvent(kioskId, body);
         log.device(`kiosk #${kioskId} event — ${JSON.stringify(body).slice(0, 160)}`);
       }
 

@@ -76,6 +76,22 @@ SILENCE_SECONDS = 60.0
 # Seconds the API may hold a command poll open before answering "nothing".
 COMMAND_WAIT_S = 20
 
+# Crash-loop alarm. ESP32-A crash-looped three times (2026-09-17..19,
+# 09-30..10-01, 10-11..12) for hours each, and every boot was logged at INFO
+# while telemetry kept arriving between crashes - so the log looked healthy and
+# nobody looked. One boot is a replug, two or three a reflash; the loops ran at
+# about 6, 30 and 55 per ten minutes. Same numbers as the API's
+# services/boardHealthService.ts, which raises the admin alert from the same
+# boot events.
+BOOT_LOOP_WINDOW_S = 600
+BOOT_LOOP_COUNT = 4
+# The board gone from every port (the end of the 10-12 loop) is reported to the
+# API after this long, then repeated, so the admin Alerts page can say "unplug
+# and replug it" instead of the generic "not reporting". The API treats a
+# report older than 3 minutes as stale, so the repeat must stay well under it.
+MISSING_REPORT_AFTER_S = 60
+MISSING_REPEAT_S = 60
+
 # An ultrasonic distance moving by at least this much gets logged the moment it
 # happens, instead of waiting for the next once-a-minute SENSORS line. This is
 # what makes "is the sensor echoing?" answerable by a person: tail the log, put
@@ -169,6 +185,11 @@ class Bridge:
         self.secondary = {}
         self._sec_lock = threading.Lock()
         self.secondary_bytes = 0
+        # Board health: recent boot times, and since when A has been missing.
+        self.boot_times = []
+        self._boot_alarm_at = 0.0
+        self.missing_since = None
+        self._missing_reported_at = 0.0
         # Last ultrasonic triple logged, for change detection.
         self._last_us = None
         self._last_us_at = 0.0
@@ -260,8 +281,10 @@ class Bridge:
                 found = self.detect_port()
                 if not found:
                     log("WARN", "ESP32-A not found on any port -- retrying in 5s")
+                    self._note_missing()
                     self.stop.wait(5)
                     continue
+                self._note_found()
                 self.port_name = found
             try:
                 # DTR/RTS must be de-asserted BEFORE the port is opened. On
@@ -647,6 +670,8 @@ class Bridge:
                 else:
                     self.counts["events"] += 1
                     log("INFO", f"<- board event {obj}")
+                    if kind == "boot":
+                        self._note_boot(obj)
                     # Forward it. These used to be logged and dropped, which
                     # was harmless while they were only `boot` and `pong` and
                     # stopped being harmless with `nudge_done`: the kiosk needs
@@ -793,7 +818,70 @@ class Bridge:
                          f"superseded={self._tele_dropped} "
                          f"serial={'up' if self.ser else 'down'} "
                          f"drained={','.join(self.secondary) or 'none'} "
-                         f"drain_bytes={self.secondary_bytes}")
+                         f"drain_bytes={self.secondary_bytes} "
+                         f"boots_10min={self._recent_boots()}")
+
+    # -- board health --------------------------------------------------------
+    def _recent_boots(self, now=None):
+        now = time.time() if now is None else now
+        self.boot_times = [t for t in self.boot_times
+                           if now - t < BOOT_LOOP_WINDOW_S]
+        return len(self.boot_times)
+
+    def _note_boot(self, obj, now=None):
+        """Count a boot, and say so loudly when they come in a loop.
+
+        Logged at ALARM, a level nothing else uses, so `Select-String ALARM`
+        on the log answers "has the board been crash-looping?" in one line.
+        Once per window, so a loop does not bury the log in its own alarms.
+        The API raises the admin alert from the same forwarded boot events;
+        this is the record on the kiosk PC itself.
+        """
+        now = time.time() if now is None else now
+        self.boot_times.append(now)
+        n = self._recent_boots(now)
+        crashes = obj.get("crashes")
+        looping = n >= BOOT_LOOP_COUNT or (
+            isinstance(crashes, int) and crashes >= 3)
+        if looping and now - self._boot_alarm_at >= BOOT_LOOP_WINDOW_S:
+            self._boot_alarm_at = now
+            log("ALARM", f"ESP32-A crash loop: {n} boots in "
+                         f"{BOOT_LOOP_WINDOW_S // 60} min, "
+                         f"crashes in a row={crashes if crashes is not None else '?'}, "
+                         f"last reset={obj.get('rst', '?')} -- check its "
+                         f"wiring; it should be grounded only through USB")
+        return looping
+
+    def _note_missing(self, now=None):
+        """A full detection round found no ESP32-A. Past a minute, tell the
+        API (and repeat), because a board that is gone cannot say so itself."""
+        now = time.time() if now is None else now
+        if self.missing_since is None:
+            self.missing_since = now
+        gone = now - self.missing_since
+        if gone < MISSING_REPORT_AFTER_S:
+            return False
+        if now - self._missing_reported_at < MISSING_REPEAT_S:
+            return False
+        if self._missing_reported_at == 0.0:
+            log("ALARM", f"ESP32-A missing from every port for {gone:.0f}s -- "
+                         f"it needs a physical unplug/replug, not a software "
+                         f"reset")
+        self._missing_reported_at = now
+        self.post_event({"t": "controller_missing",
+                         "missing_s": int(gone)})
+        return True
+
+    def _note_found(self, now=None):
+        """A is back. Clear the API's missing alert at once, rather than
+        leaving it up until the report goes stale."""
+        now = time.time() if now is None else now
+        if self._missing_reported_at:
+            gone = now - (self.missing_since or now)
+            log("INFO", f"ESP32-A is back after {gone:.0f}s missing")
+            self.post_event({"t": "controller_back"})
+        self.missing_since = None
+        self._missing_reported_at = 0.0
 
     def run(self):
         log("START", f"bridge starting -- port={self.port_name} api={self.api} "
