@@ -11,12 +11,6 @@ over Tailscale for flashing/serial work on the physical hardware.
 
 ## Read these, in order, at the start of every session
 
-> **NEXT SESSION (user, 2026-10-03): kiosk temporary accounts with a PIN, on
-> branch `feature/kiosk-temp-account`.** Start from
-> `docs/planning/19-kiosk-temp-account-session-prompt.md`, which overrides the
-> UI-only note below for that one feature. Prompt 17 (the website redo)
-> resumes on `main` afterwards. Delete this note once the feature is merged.
-
 > **A UI session — and the session after 2026-09-19 is one — skips this list.**
 > Start from `docs/planning/17-ui-session-start-prompt.md`: the UI brief first,
 > then only the 2026-09-19 entries of `memory.md` and only Phase E of the

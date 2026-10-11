@@ -6,6 +6,18 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-12 (later) — Guest mode is LIVE, and app 1.4.2 is released
+
+**Asked:** "where is guest mode" (it was only on the branch), then "make it live".
+
+- **Order used, and why:** fast-forward `main` to `5dbec88` -> database backup (`EcoChargeBackup`, read back: 43.9 MB, 10 tables, "Dump completed") -> API -> kiosk + admin -> touchscreen reload -> website/APK. The API had to go first: the kiosk's guest pages call `/api/guest/*`.
+- **The API deploy needed one thing nobody had hit before:** a schema change means `prisma generate` on the host, and **the running API holds Prisma's engine DLL open, so it fails with EPERM** (it had already swapped `dist/` and `prisma/` in - harmless only because the running process still had the old build in memory). Fixed by ending the `EcoChargeAPI` task first so its `.bat` loop cannot relaunch, generating, then starting it. `ops/deploy_api.ps1` now does that; the migration then applied itself at start-up ("Applying migration `20261003000000_guest_accounts`").
+- **Verified live, not inferred:** a made-up guest sign-in answers `no_match` 401; a bad-password login still answers a clean 401 (that path now joins the new table); the whole kiosk flow walked on the public kiosk with a real account (guest 86744, 0 credits, expires by itself). The screenshot that showed its PIN was deleted, not committed.
+- **App 1.4.2 released under G9**, from the LIVE website plus the two release files, the way 1.4.0/1.4.1 shipped. Live checks: card `Android · v1.4.2`, served hash = build `1bd9b12a…`, `/changelog` entry, `LATEST_APP_VERSION=1.4.2`.
+- **Unrelated, needs a person:** ESP32-A, already crash-looping (~1 boot a minute), went silent at 00:40:26 local, before any of this deploy (the API restart was 00:50). The bridge cannot find it (COM9 silent, only ESP32-B answers). Per the standing rule, a wedged ESP32 needs a physical unplug/replug. Until then no telemetry reaches the API, so deposits (which need the board to move and confirm a bottle) cannot work; guest sign-in, sign-out and saving to the app do not need it. (Not verified: what the hub shows after its 15 s telemetry-staleness window - the live walk at 00:57 still showed the guest nudge, not a machine notice.)
+
+---
+
 ## 2026-10-12 — The phone app finds the server by itself; rotation 29; the kiosk screen was running a dead build
 
 **Asked:** build the app's self-finding server address, check the server, the kiosk and the docs, and give the new URLs.
