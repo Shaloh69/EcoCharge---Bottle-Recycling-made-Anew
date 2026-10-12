@@ -489,7 +489,12 @@ carries signed CDN links and is gitignored.
 
 ## Testing reality
 
-Vitest unit + integration suites on the Node API; the integration suite
+Vitest unit + integration suites on the Node API. **Run integration tests ONLY
+with `npm run test:integration`.** The developer `.env` points at the LIVE
+database with root credentials; only that command attaches the guard. A bare
+`npx vitest run src/__tests__` skipped it on 2026-10-12 and wrote test kiosks,
+users, deposits and credits into production (`vitest.config.mts` now makes that
+command run nothing). The integration suite
 refuses to run unless `DATABASE_URL` contains `ecocharge_test` — a guard
 that has already done its job once, skipping 6 tests rather than running
 them against production when a tunnel died mid-session. ESP firmware has a
