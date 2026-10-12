@@ -6,6 +6,20 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-12 (night, later) — Dataset gathering and conveyor configuration built (branch `feature/dataset-gathering`, not deployed)
+
+**Asked for:** a dataset-gathering mode (kiosk unavailable, belt runs, uncut video, frames, zip download), a history table, and editable conveyor timings ("how many seconds when success, rejection, everything"). The user also said the kiosk PC is back; the power cycle had cleared ESP32-A (telemetry flowing again at 16:26).
+
+**Design calls worth knowing:**
+- **The camera is in the kiosk's BROWSER**, so the browser records and the API receives. The kiosk has no credentials, so a per-session recorder token is handed to the first page that claims the session; a second page is refused while the first is alive (20 s). Residual risk: during a session, someone who finds the kiosk URL in a gap between recorders could claim it. Accepted; the session exists only while the admin has it running.
+- **The belt runs on a lease the BOARD enforces** (120 s, renewed every 45 s), and the server renews it only while a recorder is connected. A lost server, bridge or camera therefore stops the belt by itself. Same principle as the relay boot-off and B's link-loss cut: a message that stops arriving must never leave a motor running.
+- **Uploads carry byte offsets**, so a retry whose ack was lost is recognised and not appended twice. The recorder starts a new file every 10 minutes so one bad file never costs the run.
+- **Conveyor timings are server settings pushed to the board** (on change, and on every boot because the board keeps them in RAM). The board clamps and echoes what it applied; the admin page shows that confirmation. The kiosk deposit screen's 18 s bin wait was a hard-coded copy of firmware timings; it now follows the settings.
+- **"Center bottle rejection"** from the request: the firmware has no centering step, so I covered the rejection step (how long the belt runs backwards to give a bottle back). If centering is a thing the user wants, it needs new firmware.
+- The zip is made with Windows' own `tar -a` (no new dependency on the host); frames with ffmpeg, which the host already has (WinGet, under the `transfer` account), to be copied to `D:\EcoCharge	oolsfmpeg.exe`.
+
+**Verification gap, stated plainly:** frame cutting, the zip, real camera recording and the belt have not run. They need the host (ffmpeg) and the kiosk.
+
 ## 2026-10-12 (night) — ESP32-A's third crash loop: what the logs rule out, and a guard so it cannot feed itself
 
 **The user asked what could be causing it.** From the kiosk PC's `bridge.log`: from ~12:00 on 10-11 A rebooted 62–66 times an hour, then at 00:40 on 10-12 it went silent on every port (COM9 reads zero bytes; B on COM5 is fine). The same rebooting-then-silent shape appears on 09-17..19, 09-30..10-01, 10-03 and 10-10, so this is a recurring fault, not a one-off.
