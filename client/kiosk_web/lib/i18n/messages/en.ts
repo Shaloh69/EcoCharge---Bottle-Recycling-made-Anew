@@ -137,6 +137,13 @@ const en = {
     chargeWithCredits: "Charge with my credits",
     backToMenu: "Back to menu",
   },
+
+  // Dataset gathering (2026-10-12): the admin has taken the kiosk out of service.
+  dataset: {
+    title: "Back in a little while",
+    sentence:
+      "We're teaching the scanner to recognise more bottles, so the kiosk is paused for now. Your credits are safe.",
+  },
 };
 
 /** Every leaf becomes `string`, so translations need not match English text. */

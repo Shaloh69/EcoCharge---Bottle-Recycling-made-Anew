@@ -1,0 +1,210 @@
+/*
+  Conveyor configuration: grouped cards of one setting per row (label and what
+  it does on the left, the number on the right), over a sticky save bar.
+  Reference for the shape: shadcn-admin's settings pages. Tokens only.
+*/
+
+.board {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+}
+
+.board[data-tone="ok"] {
+  background: color-mix(in srgb, var(--ec-primary) 7%, var(--ec-panel));
+  border-color: color-mix(in srgb, var(--ec-primary) 35%, var(--ec-border));
+}
+
+.board[data-tone="warn"] {
+  background: color-mix(in srgb, var(--ec-warn) 9%, var(--ec-panel));
+  border-color: color-mix(in srgb, var(--ec-warn) 40%, var(--ec-border));
+}
+
+.boardName {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: calc(1.25rem * var(--ec-heading-scale));
+  font-weight: 700;
+  color: var(--ec-heading);
+}
+
+.boardLine {
+  margin: 4px 0 0;
+  max-width: 62ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ec-text);
+  text-wrap: pretty;
+}
+
+.card {
+  padding: 22px 24px 8px;
+  margin-bottom: 20px;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: calc(1.5rem * var(--ec-heading-scale));
+  letter-spacing: 0.01em;
+  font-weight: 700;
+  color: var(--ec-heading);
+}
+
+.cardBlurb {
+  margin: 4px 0 12px;
+  font-size: 14px;
+  color: var(--ec-text-2);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: 8px 32px;
+  align-items: start;
+  padding: 18px 0;
+  border-top: 1px solid var(--ec-border);
+}
+
+.rowLabel {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ec-heading);
+}
+
+.rowHelp {
+  margin: 4px 0 0;
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ec-text-2);
+  text-wrap: pretty;
+}
+
+.rowError {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ec-bad-text);
+}
+
+.rowInput {
+  min-width: 0;
+}
+
+.unit {
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.range {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ec-text-2);
+}
+
+/* The scan cycle, drawn to scale: the part the belt moves, then the still part. */
+.cycle {
+  padding: 4px 0 18px;
+}
+
+.cycleBar {
+  height: 14px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ec-primary-soft);
+}
+
+.cycleMove {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ec-primary);
+  transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cycleText {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--ec-text-2);
+}
+
+.cycleText b {
+  color: var(--ec-heading);
+}
+
+.derived {
+  padding: 14px 0 18px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ec-text-2);
+  border-top: 1px solid var(--ec-border);
+}
+
+.derived b {
+  color: var(--ec-heading);
+}
+
+.formError {
+  padding: 12px 16px;
+  margin: 0 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ec-bad-text);
+  background: var(--ec-bad-soft);
+  border-radius: 12px;
+}
+
+.bar {
+  position: sticky;
+  bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 8px;
+  background: var(--ec-panel);
+  border: 1px solid var(--ec-border);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ec-heading) 12%, transparent);
+}
+
+.barText {
+  flex: 1 1 220px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ec-text);
+}
+
+@media (max-width: 720px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .card {
+    padding-inline: 16px;
+  }
+
+  .board {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cycleMove {
+    transition: none;
+  }
+}

@@ -12,6 +12,8 @@ import devicesRouter from "./routes/devices";
 import adminRouter from "./routes/admin";
 import appConfigRouter from "./routes/appConfig";
 import guestRouter from "./routes/guest";
+import datasetRouter from "./routes/dataset";
+import { datasetAdminRouter, conveyorAdminRouter } from "./routes/adminDataset";
 
 // Express app construction, separated from index.ts's process-startup
 // concerns (listen(), migrations, the stale-session sweep) so integration
@@ -110,9 +112,13 @@ export function createApp() {
   app.use("/api/kiosk", kioskRouter);
   app.use("/api/charging", chargingRouter);
   app.use("/api/devices", devicesRouter);
+  // Before the general admin router, which would otherwise answer first.
+  app.use("/api/admin/dataset", datasetAdminRouter);
+  app.use("/api/admin/conveyor", conveyorAdminRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api/app-config", appConfigRouter);
   app.use("/api/guest", guestRouter);
+  app.use("/api/dataset", datasetRouter);
 
   app.use(errorHandler);
 

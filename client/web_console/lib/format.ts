@@ -83,3 +83,31 @@ export function shownStatus(
     ? "offline"
     : status;
 }
+
+/** 1536 -> "1.5 KB"; 3.2e9 -> "3.0 GB". */
+export function formatBytes(n: number | null | undefined) {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "-";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let v = n;
+  let i = 0;
+
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i++;
+  }
+
+  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+}
+
+/** 754 -> "12 min 34 s"; 45 -> "45 s"; 7300 -> "2 h 2 min". */
+export function formatDuration(totalSeconds: number) {
+  const t = Math.max(0, Math.round(totalSeconds));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
+
+  if (h > 0) return `${h} h ${m} min`;
+  if (m > 0) return `${m} min ${s} s`;
+
+  return `${s} s`;
+}

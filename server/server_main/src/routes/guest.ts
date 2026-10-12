@@ -19,6 +19,7 @@ import {
   touchGuest,
   verifyGuest,
 } from "../services/guestAccountService";
+import { isDatasetActive } from "../services/datasetService";
 import { log } from "../logger";
 import { AuthRequest } from "../types";
 
@@ -61,6 +62,12 @@ const userFails = new FailureTracker({ maxFails: 10, lockMs: () => 15 * 60 * 100
 export function _resetGuestLockouts() {
   for (const t of [numberFails, kioskFails, ipFails, userFails]) t._clear();
 }
+
+/** The kiosk is out of service for dataset gathering (admin console). */
+const DATASET_MODE = {
+  error: "dataset_mode",
+  message: "This kiosk is collecting training data right now. Please come back soon.",
+};
 
 /** The single answer for unknown, wrong and expired (prompt 19). */
 const NO_MATCH = { error: "no_match", message: "That number and PIN don't match." };
@@ -120,6 +127,11 @@ router.post(
     try {
       const { kiosk_id } = kioskBody.parse(req.body);
 
+      if (isDatasetActive(kiosk_id)) {
+        res.status(503).json(DATASET_MODE);
+        return;
+      }
+
       if (!(await kioskExists(kiosk_id))) {
         res.status(404).json({ error: "kiosk not found" });
         return;
@@ -156,6 +168,11 @@ router.post(
     try {
       const body = signInBody.parse(req.body);
       const ip = req.ip ?? "?";
+      if (isDatasetActive(body.kiosk_id)) {
+        res.status(503).json(DATASET_MODE);
+        return;
+      }
+
       const kiosk = String(body.kiosk_id);
       const lockedMs = Math.max(
         numberFails.locked(body.guest_number),

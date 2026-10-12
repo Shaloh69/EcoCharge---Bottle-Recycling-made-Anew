@@ -76,6 +76,7 @@ model Kiosk {
   deviceCommands   DeviceCommand[]
   deviceTelemetry  DeviceTelemetry[]
   chargingSessions ChargingSession[]
+  datasetSessions  DatasetSession[]
 
   @@map("kiosks")
 }
@@ -230,4 +231,57 @@ model SystemSetting {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("system_settings")
+}
+
+// Dataset gathering (2026-10-12): the kiosk is taken out of service, the belt
+// runs, the kiosk's camera records one uncut video, and the API turns it into
+// frames and a zip. A session is one such run, from Start to Stop.
+enum DatasetStatus {
+  recording
+  processing
+  ready
+  failed
+}
+
+model DatasetSession {
+  id          Int           @id @default(autoincrement())
+  kioskId     Int           @map("kiosk_id")
+  label       String        @db.VarChar(120)
+  notes       String?       @db.Text
+  fps         Float         @default(2)
+  conveyor    Boolean       @default(true)
+  status      DatasetStatus @default(recording)
+  startedBy   Int?          @map("started_by")
+  startedAt   DateTime      @default(now()) @map("started_at")
+  endedAt     DateTime?     @map("ended_at")
+  processedAt DateTime?     @map("processed_at")
+  videoCount  Int           @default(0) @map("video_count")
+  frameCount  Int           @default(0) @map("frame_count")
+  videoBytes  Float         @default(0) @map("video_bytes")
+  zipBytes    Float?        @map("zip_bytes")
+  error       String?       @db.Text
+
+  kiosk  Kiosk          @relation(fields: [kioskId], references: [id], onDelete: Cascade)
+  videos DatasetVideo[]
+
+  @@index([status])
+  @@index([startedAt])
+  @@map("dataset_sessions")
+}
+
+model DatasetVideo {
+  id         Int      @id @default(autoincrement())
+  sessionId  Int      @map("session_id")
+  index      Int
+  bytes      Float    @default(0)
+  durationS  Float?   @map("duration_s")
+  frameCount Int      @default(0) @map("frame_count")
+  complete   Boolean  @default(false)
+  error      String?  @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  session DatasetSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, index])
+  @@map("dataset_videos")
 }

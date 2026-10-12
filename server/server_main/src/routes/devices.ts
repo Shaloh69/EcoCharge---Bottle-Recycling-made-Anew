@@ -18,6 +18,7 @@ import { getSettings } from "../services/settingsService";
 import { applyCalibration } from "../services/calibrationService";
 import { binLevelFrom } from "../services/binLevelService";
 import { recordBoardEvent } from "../services/boardHealthService";
+import { pushConveyorConfig, recordConveyorApplied } from "../services/conveyorConfigService";
 import {
   DEVICE_CLASS_LABEL,
   meterTick,
@@ -225,6 +226,14 @@ router.post(
         // `boot` and the bridge's controller_missing/back feed the admin
         // Alerts page's crash-loop and missing-board alerts.
         recordBoardEvent(kioskId, body);
+        if (body.t === "boot") {
+          // The board keeps the conveyor timings in RAM, so a boot loses them.
+          pushConveyorConfig(kioskId).catch((e) =>
+            log.deviceWarn(`kiosk #${kioskId} could not queue conveyor config: ${e}`),
+          );
+        } else if (body.t === "conveyor_cfg") {
+          recordConveyorApplied(kioskId, body);
+        }
         log.device(`kiosk #${kioskId} event — ${JSON.stringify(body).slice(0, 160)}`);
       }
 

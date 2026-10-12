@@ -4,11 +4,13 @@ import {
   Bell,
   Bot,
   Coins,
+  Database,
   LayoutDashboard,
   type LucideIcon,
   Recycle,
   Server,
   Settings,
+  SlidersHorizontal,
   Users,
   Zap,
 } from "lucide-react";
@@ -59,6 +61,17 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/dashboard/users", label: "Users", icon: Users },
       { href: "/dashboard/ml-review", label: "ML review", icon: Bot },
+    ],
+  },
+  {
+    label: "Machine",
+    items: [
+      {
+        href: "/dashboard/conveyor",
+        label: "Conveyor",
+        icon: SlidersHorizontal,
+      },
+      { href: "/dashboard/dataset", label: "Dataset gathering", icon: Database },
     ],
   },
   {

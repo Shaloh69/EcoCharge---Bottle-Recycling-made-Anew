@@ -15,6 +15,7 @@ import { SheetBackdrop } from "@/components/kiosk/SheetBackdrop";
 import { VisitHeader } from "@/components/kiosk/VisitHeader";
 import { useAiHealth } from "@/hooks/useAiHealth";
 import { useMachineState } from "@/hooks/useMachineState";
+import { getBinWaitMs } from "@/lib/dataset";
 import {
   detectBottle,
   kioskApi,
@@ -522,9 +523,11 @@ function DepositContent() {
       }
     // Must outlast the board's own worst case, so its verdict ("not detected")
     // wins over this fallback: approve_bottle delivery (bridge polls ~2 s) +
-    // BOTTLE_BIN_TIMEOUT_MS 8 s + BOTTLE_BIN_RECHECK_MS 4 s + one telemetry
-    // cycle 2 s = ~16 s. It said "10s firmware timeout" and waited 12.
-    }, 18000);
+    // the bin wait + the second look + the settle pause + one telemetry
+    // cycle. 18 s at the factory settings; since 2026-10-12 the server works
+    // it out from the admin's conveyor settings (services/conveyorFields.ts
+    // binWaitMs) and the root screen polls it in.
+    }, getBinWaitMs());
 
     return () => clearTimeout(timer);
   }, [binPending, mode, router]);

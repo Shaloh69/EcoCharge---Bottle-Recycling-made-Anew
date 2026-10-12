@@ -144,6 +144,12 @@ const tl: Messages = {
     chargeWithCredits: "Mag-charge gamit ang aking credits",
     backToMenu: "Bumalik sa menu",
   },
+
+  dataset: {
+    title: "Babalik kami sandali",
+    sentence:
+      "Tinuturuan namin ang scanner na makilala ang mas maraming bote, kaya naka-pause muna ang kiosk. Ligtas ang iyong mga credits.",
+  },
 };
 
 export default tl;

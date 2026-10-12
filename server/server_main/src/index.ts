@@ -4,6 +4,7 @@ import { printBanner, log } from "./logger";
 import { runMigrations } from "./startup";
 import { startStaleSessionSweep } from "./services/chargingService";
 import { startGuestExpirySweep } from "./services/guestAccountService";
+import { recoverDatasetSessions, startDatasetLoop } from "./services/datasetService";
 
 const app = createApp();
 
@@ -16,6 +17,8 @@ runMigrations()
   .then(() => {
     startStaleSessionSweep();
     startGuestExpirySweep();
+    startDatasetLoop();
+    void recoverDatasetSessions().catch((e) => log.error("Startup", `dataset recovery: ${e}`));
     log.startup("Ready ✔");
   })
   .catch((err) => {

@@ -38,6 +38,7 @@ import {
   kioskEvents,
   sseHeaders,
 } from "../services/sseService";
+import { isDatasetActive } from "../services/datasetService";
 import { log } from "../logger";
 import { AuthRequest } from "../types";
 
@@ -551,6 +552,14 @@ router.post(
     try {
       const body = qrLinkSchema.parse(req.body);
       log.kiosk(`QR-LINK — user #${req.userId} → kiosk #${body.kiosk_id}`);
+      // Out of service for dataset gathering: nobody may start a visit.
+      if (isDatasetActive(body.kiosk_id)) {
+        res.status(503).json({
+          error: "dataset_mode",
+          message: "This kiosk is collecting training data right now. Please come back soon.",
+        });
+        return;
+      }
 
       // The code must ALREADY exist, issued by POST /:id/pair. Until
       // 2026-09-18 this endpoint accepted any string the caller invented and

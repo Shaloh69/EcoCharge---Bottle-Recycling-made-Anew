@@ -145,6 +145,12 @@ const ceb: Messages = {
     chargeWithCredits: "Pag-charge gamit ang akong credits",
     backToMenu: "Balik sa menu",
   },
+
+  dataset: {
+    title: "Balik mi karon dayon",
+    sentence:
+      "Gitudloan namo ang scanner nga makaila og mas daghang botelya, mao nga naka-pause una ang kiosk. Luwas ang imong mga credits.",
+  },
 };
 
 export default ceb;

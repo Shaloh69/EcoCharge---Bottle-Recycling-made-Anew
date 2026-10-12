@@ -28,7 +28,7 @@
 #define HOSTLINK_UART      UART_NUM_0
 #define HOSTLINK_RX_BUF    1024
 #define HOSTLINK_TX_BUF    2048
-#define HOSTLINK_LINE_MAX  256
+#define HOSTLINK_LINE_MAX  320
 // A full telemetry line measures ~775 bytes: 42 of header, four ports at ~110,
 // ~95 of ultrasonics and link state, ~100 of bottle-FSM fields (restored
 // 5.3.0) and ~95 of ultrasonic fault reasons (5.4.0). 1024 keeps a real
@@ -158,6 +158,45 @@ static void _execute(const char *json)
     } else if (_json_str_is(json, "cmd", "reject_bottle")) {
         ESP_LOGI(HL_TAG, "cmd reject_bottle");
         bottle_fsm_reject();
+
+    // Conveyor timings from the admin console (A 5.12.0). Keys are optional:
+    // anything absent keeps its current value. The board clamps what it gets
+    // and echoes what it APPLIED, so the server can tell a value that landed
+    // from one that was ignored.
+    } else if (_json_str_is(json, "cmd", "set_conveyor_config")) {
+        conveyor_cfg_t c;
+        int v;
+        bottle_fsm_get_config(&c);
+        if (_json_int(json, "scan_ms", &v))         c.scan_interval_ms  = (uint16_t)v;
+        if (_json_int(json, "nudge_ms", &v))        c.nudge_ms          = (uint16_t)v;
+        if (_json_int(json, "scan_timeout_s", &v))  c.scan_timeout_s    = (uint16_t)v;
+        if (_json_int(json, "bin_ms", &v))          c.bin_timeout_ms    = (uint16_t)v;
+        if (_json_int(json, "recheck_ms", &v))      c.bin_recheck_ms    = (uint16_t)v;
+        if (_json_int(json, "reject_ms", &v))       c.reject_timeout_ms = (uint16_t)v;
+        if (_json_int(json, "settle_ms", &v))       c.settle_ms         = (uint16_t)v;
+        if (_json_int(json, "spd_scan", &v))        c.speed_scan        = (uint8_t)v;
+        if (_json_int(json, "spd_fast", &v))        c.speed_fast        = (uint8_t)v;
+        if (_json_int(json, "spd_rev", &v))         c.speed_reverse     = (uint8_t)v;
+        if (_json_int(json, "spd_ds", &v))          c.speed_dataset     = (uint8_t)v;
+        bool clamped = bottle_fsm_set_config(&c);
+        char f[220];
+        snprintf(f, sizeof(f),
+                 "\"scan_ms\":%u,\"nudge_ms\":%u,\"scan_timeout_s\":%u,\"bin_ms\":%u,"
+                 "\"recheck_ms\":%u,\"reject_ms\":%u,\"settle_ms\":%u,\"spd_scan\":%u,"
+                 "\"spd_fast\":%u,\"spd_rev\":%u,\"spd_ds\":%u,\"clamped\":%s",
+                 c.scan_interval_ms, c.nudge_ms, c.scan_timeout_s, c.bin_timeout_ms,
+                 c.bin_recheck_ms, c.reject_timeout_ms, c.settle_ms, c.speed_scan,
+                 c.speed_fast, c.speed_reverse, c.speed_dataset, clamped ? "true" : "false");
+        ESP_LOGI(HL_TAG, "cmd set_conveyor_config (clamped=%d)", clamped);
+        host_link_send_event("conveyor_cfg", f);
+
+    // Dataset gathering belt, on a lease the server keeps renewing.
+    } else if (_json_str_is(json, "cmd", "dataset_mode")) {
+        int on = 0, lease = 120;
+        _json_int(json, "on", &on);
+        _json_int(json, "lease_s", &lease);
+        ESP_LOGI(HL_TAG, "cmd dataset_mode on=%d lease=%ds", on, lease);
+        bottle_fsm_dataset(on != 0, (uint32_t)lease);
 
     } else if (_json_str_is(json, "cmd", "ping")) {
         host_link_send_event("pong", "");

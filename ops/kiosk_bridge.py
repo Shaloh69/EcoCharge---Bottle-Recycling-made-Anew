@@ -73,6 +73,17 @@ PROBE_SECONDS = 5.0
 # Silence this long on an open port means we are listening to the wrong board
 # (or the right one has stopped), so re-detect rather than sit there quietly.
 SILENCE_SECONDS = 60.0
+# The fields of a queued command that are passed on to the board. Everything
+# else is dropped on purpose: the board's parser is a few strstr() calls on a
+# 320-byte line, and an unlisted key should never reach it. Integers only (a
+# bool is sent as 0/1). `set_conveyor_config` and `dataset_mode` arrived with
+# A 5.12.0; their key names are the board's (host_link.c), not the API's.
+COMMAND_FIELDS = frozenset((
+    "port", "duration",
+    "on", "lease_s",
+    "scan_ms", "nudge_ms", "scan_timeout_s", "bin_ms", "recheck_ms",
+    "reject_ms", "settle_ms", "spd_scan", "spd_fast", "spd_rev", "spd_ds",
+))
 # Seconds the API may hold a command poll open before answering "nothing".
 COMMAND_WAIT_S = 20
 
@@ -725,8 +736,9 @@ class Bridge:
                 if "duration_seconds" in payload and "duration" not in payload:
                     payload = {**payload,
                                "duration": payload["duration_seconds"]}
-                obj.update({k: v for k, v in payload.items()
-                            if k in ("port", "duration")})
+                obj.update({k: (int(v) if isinstance(v, bool) else v)
+                            for k, v in payload.items()
+                            if k in COMMAND_FIELDS and isinstance(v, (int, bool))})
                 if obj["cmd"]:
                     # Ack only after the line is actually on the wire. Acking
                     # first would lose the command if the serial write failed.

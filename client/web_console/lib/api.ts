@@ -70,10 +70,101 @@ async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
 
-    throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+    // Keep the body and status on the error: a 422 carries one sentence per
+    // field, and a 409/503 carries a `message` worth showing as it is.
+    throw Object.assign(
+      new Error((body as { error?: string }).error ?? `HTTP ${res.status}`),
+      { status: res.status, body: body as ApiErrorBody },
+    );
   }
 
   return res.json() as Promise<T>;
+}
+
+export interface ApiErrorBody {
+  error?: string;
+  message?: string;
+  errors?: Record<string, string>;
+}
+
+/** What a failed admin call tells the person, in the server's own words when it has them. */
+export function errorText(e: unknown, fallback: string): string {
+  const b = (e as { body?: ApiErrorBody } | null)?.body;
+
+  if (b?.errors) return Object.values(b.errors).join(" ");
+
+  return b?.message ?? fallback;
+}
+
+/** A path on the API as a full URL (for a download link the browser opens itself). */
+export const apiUrl = (path: string) => `${API}${path}`;
+
+// ── conveyor configuration and dataset gathering ─────────────────────────────
+export interface ConveyorField {
+  id: string;
+  group: "scanning" | "accepted" | "rejected" | "speeds";
+  label: string;
+  help: string;
+  unit: "ms" | "s" | "%";
+  min: number;
+  max: number;
+  default: number;
+  value: number;
+}
+
+export interface ConveyorView {
+  fields: ConveyorField[];
+  /** How long the kiosk screen waits for the board's bin verdict. */
+  bin_wait_ms: number;
+  boards: Array<{
+    kiosk_id: number;
+    kiosk_name: string;
+    applied: {
+      at: number;
+      clamped: boolean;
+      matches: boolean | null;
+      values: Record<string, number>;
+    } | null;
+  }>;
+}
+
+export type DatasetStatus = "recording" | "processing" | "ready" | "failed";
+
+export interface DatasetSession {
+  id: number;
+  kiosk_id: number;
+  label: string;
+  notes: string | null;
+  fps: number;
+  conveyor: boolean;
+  status: DatasetStatus;
+  started_at: string;
+  ended_at: string | null;
+  processed_at: string | null;
+  duration_s: number;
+  video_count: number;
+  frame_count: number;
+  video_bytes: number;
+  zip_bytes: number | null;
+  error: string | null;
+}
+
+export interface DatasetOverview {
+  kiosks: Array<{ id: number; name: string }>;
+  active:
+    | (DatasetSession & {
+        live: {
+          session_id: number;
+          closing: boolean;
+          recorder_connected: boolean;
+          recorder_last_seen_s: number | null;
+        } | null;
+      })
+    | null;
+  sessions: DatasetSession[];
+  ffmpeg: { ok: boolean; path: string };
+  free_gb: number | null;
+  defaults: { fps: number; segment_s: number; max_minutes: number };
 }
 
 // ── public probes ────────────────────────────────────────────────────────────
@@ -159,6 +250,46 @@ export const admin = {
       body: JSON.stringify({ settings }),
     }).then((r) => r.settings),
   analytics: () => req<Analytics>("/api/admin/analytics"),
+
+  // ── conveyor configuration ──────────────────────────────────────────────────
+  conveyor: () => req<ConveyorView>("/api/admin/conveyor"),
+  saveConveyor: (values: Record<string, number>, reset = false) =>
+    req<ConveyorView>("/api/admin/conveyor", {
+      method: "PUT",
+      body: JSON.stringify({ values, reset }),
+    }),
+
+  // ── dataset gathering ───────────────────────────────────────────────────────
+  dataset: () => req<DatasetOverview>("/api/admin/dataset"),
+  startDataset: (b: {
+    kiosk_id: number;
+    label: string;
+    notes?: string;
+    fps?: number;
+    conveyor?: boolean;
+  }) =>
+    req<DatasetSession>("/api/admin/dataset/start", {
+      method: "POST",
+      body: JSON.stringify(b),
+    }),
+  stopDataset: (kiosk_id: number) =>
+    req<{ session_id: number }>("/api/admin/dataset/stop", {
+      method: "POST",
+      body: JSON.stringify({ kiosk_id }),
+    }),
+  datasetLink: (id: number) =>
+    req<{ path: string }>(`/api/admin/dataset/${id}/download-link`, {
+      method: "POST",
+    }),
+  reprocessDataset: (id: number, fps?: number) =>
+    req<{ session_id: number }>(`/api/admin/dataset/${id}/reprocess`, {
+      method: "POST",
+      body: JSON.stringify(fps === undefined ? {} : { fps }),
+    }),
+  deleteDataset: (id: number) =>
+    req<{ deleted: boolean }>(`/api/admin/dataset/${id}`, {
+      method: "DELETE",
+    }),
 
   // ── kiosk CRUD ──────────────────────────────────────────────────────────────
   createKiosk: (name: string, location: string) =>

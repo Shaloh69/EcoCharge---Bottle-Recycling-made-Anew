@@ -1,4 +1,5 @@
 import prisma from "../prisma";
+import { CONVEYOR_DEFAULTS } from "./conveyorFields";
 
 export const SETTING_DEFAULTS: Record<string, string> = {
   // ── Bottle -> points (thesis Table 2.3, user 2026-10-01) ──────────────────
@@ -127,6 +128,20 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   // The kiosk warns from here, and refuses deposits from the second one.
   bin_almost_full_pct: "80",
   bin_full_pct: "95",
+
+  // ── Conveyor timings and speeds (services/conveyorFields.ts) ───────────────
+  // Pushed to ESP32-A on every change and on every boot of the board.
+  ...CONVEYOR_DEFAULTS,
+
+  // ── Dataset gathering (services/datasetService.ts) ─────────────────────────
+  // Frames per second pulled out of the recorded video.
+  dataset_fps: "2",
+  // The kiosk starts a new video file this often. Each file is complete and
+  // playable by itself, so one lost file never costs the whole run.
+  dataset_segment_s: "600",
+  // A session stops by itself after this long: the belt and the disk are finite
+  // and a forgotten session would run all night.
+  dataset_max_minutes: "180",
 };
 
 let _cache: Record<string, string> | null = null;

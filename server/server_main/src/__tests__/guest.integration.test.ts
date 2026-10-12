@@ -13,6 +13,7 @@ import { createApp } from "../app";
 import prisma from "../prisma";
 import { _resetGuestLockouts } from "../routes/guest";
 import { GUEST_EXPIRY_MS, expireGuestAccounts } from "../services/guestAccountService";
+import { _resetDataset, _setLive } from "../services/datasetService";
 
 const app = createApp();
 const runId = Date.now();
@@ -362,5 +363,39 @@ describe("saving a guest account at the kiosk (D3)", () => {
       .send({ guest_number: b.guest_number, pin: b.pin });
 
     expect(res.status).toBe(403);
+  });
+});
+
+describe("a kiosk in dataset-gathering mode (2026-10-12)", () => {
+  it("opens no new visit: no guest account, no sign-in", async () => {
+    const before = await prisma.guestAccount.count();
+
+    _setLive(kioskId, {
+      sessionId: 1,
+      kioskId,
+      startedAt: Date.now(),
+      conveyor: false,
+      closing: false,
+      closingSince: 0,
+      lastActivity: Date.now(),
+      finishedVideos: new Set(),
+      recorderDone: false,
+      lastLease: Date.now(),
+    });
+    try {
+      const made = await request(app).post("/api/guest/create").send({ kiosk_id: kioskId });
+      const signed = await request(app)
+        .post("/api/guest/sign-in")
+        .send({ kiosk_id: kioskId, guest_number: "12345", pin: "123456" });
+
+      expect(made.status).toBe(503);
+      expect(made.body.error).toBe("dataset_mode");
+      expect(signed.status).toBe(503);
+      expect(await prisma.guestAccount.count()).toBe(before);
+    } finally {
+      _resetDataset();
+    }
+    // And it is only that kiosk, only while the session lasts.
+    expect((await request(app).post("/api/guest/create").send({ kiosk_id: kioskId })).status).toBe(201);
   });
 });

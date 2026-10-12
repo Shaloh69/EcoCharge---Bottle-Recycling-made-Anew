@@ -12,9 +12,13 @@ import {
   leaveToStart,
   token,
 } from "@/lib/api";
+import { pollDatasetState, useDatasetState } from "@/lib/dataset";
 import { IdleSuspendProvider, useIdleSuspendState } from "@/lib/idle-suspend";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 
+const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1", 10);
+/** How often the screen asks whether the admin has taken it out of service. */
+const DATASET_POLL_MS = 3_000;
 const HOME_IDLE_MS = 30_000;
 const AWAY_IDLE_MS = 120_000;
 /**
@@ -71,6 +75,34 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
   const resetLanguageRef = useRef(resetLanguage);
 
   const [showIdle, setShowIdle] = useState(false);
+  const dataset = useDatasetState();
+
+  // Dataset gathering (2026-10-12): while the admin has this kiosk out of
+  // service, every screen gives way to /dataset - which records the camera -
+  // and when the session is over, /dataset gives way to home. Nothing moves
+  // until the FIRST answer has arrived, or a reload of /dataset would be sent
+  // home before the server was asked.
+  useEffect(() => {
+    void pollDatasetState(KIOSK_ID);
+    const id = setInterval(() => void pollDatasetState(KIOSK_ID), DATASET_POLL_MS);
+
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!dataset.known) return;
+    const out = dataset.active || dataset.closing;
+
+    if (out && pathname !== "/dataset") {
+      // Whoever was here is signed out first, so their token dies with it.
+      void (async () => {
+        if (token.get() !== null) await endKioskSession();
+        window.location.replace("/dataset");
+      })();
+    } else if (!out && pathname === "/dataset") {
+      window.location.replace(HOME);
+    }
+  }, [dataset.known, dataset.active, dataset.closing, pathname]);
 
   // Refs so timer callbacks always see current values without stale closures
   const isHomeRef = useRef(isHome(pathname));
@@ -105,6 +137,9 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
   // else it ends the visit: the person has walked away, and the next person
   // must not inherit their session (brief §11b K2).
   const goIdle = useCallback(() => {
+    // The dataset screen has nobody to walk away from, and sending it "home"
+    // would only bounce it straight back.
+    if (window.location.pathname === "/dataset") return;
     idleRef.current = true;
     // A shared public machine: the next person must not inherit the last
     // person's language. Back to English every time the kiosk goes idle.

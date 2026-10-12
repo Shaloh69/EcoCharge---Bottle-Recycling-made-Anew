@@ -47,6 +47,81 @@ static uint32_t                    s_nudge_seq       = 0;
 static SemaphoreHandle_t s_mutex = NULL;
 
 // ---------------------------------------------------------------------------
+// Runtime configuration (A 5.12.0) - defaults are the old compile-time values.
+// ---------------------------------------------------------------------------
+static conveyor_cfg_t s_cfg = {
+    .scan_interval_ms  = BOTTLE_SCAN_INTERVAL_MS,
+    .nudge_ms          = BOTTLE_NUDGE_FORWARD_MS,
+    .scan_timeout_s    = BOTTLE_SCAN_TIMEOUT_MS / 1000,
+    .bin_timeout_ms    = BOTTLE_BIN_TIMEOUT_MS,
+    .bin_recheck_ms    = BOTTLE_BIN_RECHECK_MS,
+    .reject_timeout_ms = 10000,
+    .settle_ms         = TELEMETRY_POST_MS + 500,
+    .speed_scan        = CONVEYOR_SPEED_SCAN,
+    .speed_fast        = CONVEYOR_SPEED_FAST,
+    .speed_reverse     = CONVEYOR_SPEED_REVERSE,
+    .speed_dataset     = 60,
+};
+
+// Dataset gathering: requests are posted by other tasks and acted on only by
+// the FSM task, so two tasks never drive the motor at once.
+typedef enum { DS_NONE = 0, DS_START, DS_STOP } ds_req_t;
+static volatile ds_req_t   s_ds_req        = DS_NONE;
+static volatile bool       s_ds_active     = false;
+static volatile uint32_t   s_ds_lease_ms   = 0;
+static volatile TickType_t s_ds_lease_tick = 0;
+
+static uint16_t _clamp16(uint16_t v, uint16_t lo, uint16_t hi, bool *changed)
+{
+    if (v < lo) { *changed = true; return lo; }
+    if (v > hi) { *changed = true; return hi; }
+    return v;
+}
+
+void bottle_fsm_get_config(conveyor_cfg_t *out) { *out = s_cfg; }
+
+bool bottle_fsm_set_config(conveyor_cfg_t *c)
+{
+    bool ch = false;
+
+    c->scan_interval_ms  = _clamp16(c->scan_interval_ms, 1000, 10000, &ch);
+    c->nudge_ms          = _clamp16(c->nudge_ms, 100, 2000, &ch);
+    // The camera needs a still window after each nudge.
+    if (c->nudge_ms > c->scan_interval_ms - 500) {
+        c->nudge_ms = c->scan_interval_ms - 500;
+        ch = true;
+    }
+    c->scan_timeout_s    = _clamp16(c->scan_timeout_s, 10, 300, &ch);
+    c->bin_timeout_ms    = _clamp16(c->bin_timeout_ms, 2000, 30000, &ch);
+    c->bin_recheck_ms    = _clamp16(c->bin_recheck_ms, 0, 10000, &ch);
+    c->reject_timeout_ms = _clamp16(c->reject_timeout_ms, 2000, 60000, &ch);
+    c->settle_ms         = _clamp16(c->settle_ms, 200, 5000, &ch);
+    // Below ~20 % the motor stalls instead of turning.
+    uint8_t *sp[4] = { &c->speed_scan, &c->speed_fast, &c->speed_reverse, &c->speed_dataset };
+    for (int i = 0; i < 4; i++) {
+        if (*sp[i] < 20)  { *sp[i] = 20;  ch = true; }
+        if (*sp[i] > 100) { *sp[i] = 100; ch = true; }
+    }
+    s_cfg = *c;
+    return ch;
+}
+
+void bottle_fsm_dataset(bool on, uint32_t lease_s)
+{
+    if (on) {
+        if (lease_s < 10)  lease_s = 10;
+        if (lease_s > 600) lease_s = 600;
+        s_ds_lease_ms   = lease_s * 1000;
+        s_ds_lease_tick = xTaskGetTickCount();
+        if (!s_ds_active) s_ds_req = DS_START;
+    } else {
+        s_ds_req = DS_STOP;
+    }
+}
+
+bool bottle_fsm_dataset_active(void) { return s_ds_active; }
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 static void _set_state(bottle_fsm_state_t next)
@@ -76,6 +151,36 @@ static void _bottle_fsm_task(void *arg)
     TickType_t reject_start_tick = 0;
 
     while (1) {
+        // ---- Dataset gathering (A 5.12.0) --------------------------------
+        if (s_ds_req == DS_START) {
+            s_ds_req = DS_NONE;
+            s_approve_req = false;
+            s_reject_req  = false;
+            s_ds_active   = true;
+            _set_state(BOTTLE_FSM_DATASET);
+            conveyor_set_speed(s_cfg.speed_dataset);
+            conveyor_forward();
+            host_link_send_event("dataset", "\"on\":true");
+        } else if (s_ds_req == DS_STOP) {
+            s_ds_req = DS_NONE;
+            if (s_ds_active) {
+                s_ds_active = false;
+                _enter_idle();
+                host_link_send_event("dataset", "\"on\":false,\"why\":\"stopped\"");
+            }
+        }
+        if (s_ds_active) {
+            // The lease: no renewal means stop. See bottle_fsm_dataset().
+            if (pdTICKS_TO_MS(xTaskGetTickCount() - s_ds_lease_tick) >= s_ds_lease_ms) {
+                s_ds_active = false;
+                _enter_idle();
+                ESP_LOGW(LOG_TAG, "Dataset lease ran out - belt stopped");
+                host_link_send_event("dataset", "\"on\":false,\"why\":\"lease\"");
+            }
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+
         switch (s_state) {
 
         // ----------------------------------------------------------------
@@ -84,7 +189,7 @@ static void _bottle_fsm_task(void *arg)
                 ESP_LOGI(LOG_TAG, "Bottle detected at entrance — starting scan");
                 s_bin_confirmed  = false;
                 s_scan_timed_out = false;
-                conveyor_set_speed(CONVEYOR_SPEED_SCAN);
+                conveyor_set_speed(s_cfg.speed_scan);
                 conveyor_forward();
                 scan_last_nudge = xTaskGetTickCount();
                 scan_start_tick = scan_last_nudge;
@@ -104,10 +209,10 @@ static void _bottle_fsm_task(void *arg)
             // No approve/reject ever arrived — browser crash, AI down, or
             // a bottle triggering the entrance sensor with no active
             // session. Bound conveyor wear instead of nudging forever.
-            if (pdTICKS_TO_MS(xTaskGetTickCount() - scan_start_tick) >= BOTTLE_SCAN_TIMEOUT_MS) {
+            if (pdTICKS_TO_MS(xTaskGetTickCount() - scan_start_tick) >= (uint32_t)s_cfg.scan_timeout_s * 1000) {
                 ESP_LOGW(LOG_TAG, "Scan timeout — no approve/reject received, ejecting");
                 s_scan_timed_out = true;
-                conveyor_set_speed(CONVEYOR_SPEED_REVERSE);
+                conveyor_set_speed(s_cfg.speed_reverse);
                 conveyor_reverse();
                 reject_start_tick = xTaskGetTickCount();
                 _set_state(BOTTLE_FSM_REJECTING);
@@ -120,7 +225,7 @@ static void _bottle_fsm_task(void *arg)
                 ESP_LOGI(LOG_TAG, "Bottle approved — dropping into bin");
                 s_bin_confirmed   = false;
                 s_bin_result_sent = false;
-                conveyor_set_speed(CONVEYOR_SPEED_FAST);
+                conveyor_set_speed(s_cfg.speed_fast);
                 conveyor_forward();
                 drop_start_tick = xTaskGetTickCount();
                 _set_state(BOTTLE_FSM_DROPPING);
@@ -129,7 +234,7 @@ static void _bottle_fsm_task(void *arg)
             if (s_reject_req) {
                 s_reject_req = false;
                 ESP_LOGI(LOG_TAG, "Bottle rejected — reversing out");
-                conveyor_set_speed(CONVEYOR_SPEED_REVERSE);
+                conveyor_set_speed(s_cfg.speed_reverse);
                 conveyor_reverse();
                 reject_start_tick = xTaskGetTickCount();
                 _set_state(BOTTLE_FSM_REJECTING);
@@ -143,11 +248,11 @@ static void _bottle_fsm_task(void *arg)
                 TickType_t now = xTaskGetTickCount();
                 uint32_t elapsed_ms = pdTICKS_TO_MS(now - scan_last_nudge);
 
-                if (elapsed_ms >= BOTTLE_SCAN_INTERVAL_MS) {
+                if (elapsed_ms >= s_cfg.scan_interval_ms) {
                     // Nudge forward
-                    conveyor_set_speed(CONVEYOR_SPEED_SCAN);
+                    conveyor_set_speed(s_cfg.speed_scan);
                     conveyor_forward();
-                    vTaskDelay(pdMS_TO_TICKS(BOTTLE_NUDGE_FORWARD_MS));
+                    vTaskDelay(pdMS_TO_TICKS(s_cfg.nudge_ms));
                     conveyor_stop();
                     scan_last_nudge = xTaskGetTickCount();
 
@@ -171,7 +276,7 @@ static void _bottle_fsm_task(void *arg)
                     char f[64];
                     snprintf(f, sizeof(f), "\"seq\":%lu,\"still_ms\":%d",
                              (unsigned long)s_nudge_seq,
-                             BOTTLE_SCAN_INTERVAL_MS - BOTTLE_NUDGE_FORWARD_MS);
+                             s_cfg.scan_interval_ms - s_cfg.nudge_ms);
                     host_link_send_event("nudge_done", f);
                 }
             }
@@ -196,7 +301,7 @@ static void _bottle_fsm_task(void *arg)
             // Timeout — bottle didn't reach bin within expected time
             {
                 TickType_t now = xTaskGetTickCount();
-                if (pdTICKS_TO_MS(now - drop_start_tick) >= BOTTLE_BIN_TIMEOUT_MS) {
+                if (pdTICKS_TO_MS(now - drop_start_tick) >= s_cfg.bin_timeout_ms) {
                     ESP_LOGW(LOG_TAG, "Bin confirmation timeout — no bottle detected");
                     s_bin_confirmed = false;
                     conveyor_stop();
@@ -218,7 +323,7 @@ static void _bottle_fsm_task(void *arg)
                 // flipping confirmed.
                 TickType_t recheck_start = xTaskGetTickCount();
                 int consecutive = 0;
-                while (pdTICKS_TO_MS(xTaskGetTickCount() - recheck_start) < BOTTLE_BIN_RECHECK_MS) {
+                while (pdTICKS_TO_MS(xTaskGetTickCount() - recheck_start) < s_cfg.bin_recheck_ms) {
                     if (ultrasonic_read_bin_fast()) {
                         consecutive++;
                         if (consecutive >= BOTTLE_BIN_CONFIRM_SAMPLES) {
@@ -249,7 +354,7 @@ static void _bottle_fsm_task(void *arg)
             // Telemetry task will report bottle_in_bin=s_bin_confirmed.
             // After one telemetry cycle, return to idle.
             // Give telemetry task ~TELEMETRY_POST_MS + margin to pick it up.
-            vTaskDelay(pdMS_TO_TICKS(TELEMETRY_POST_MS + 500));
+            vTaskDelay(pdMS_TO_TICKS(s_cfg.settle_ms));
             _enter_idle();
             break;
 
@@ -259,12 +364,14 @@ static void _bottle_fsm_task(void *arg)
             if (!ultrasonic_bottle_at_entrance()) {
                 ESP_LOGI(LOG_TAG, "Bottle ejected — returning to idle");
                 _enter_idle();
-            } else if (pdTICKS_TO_MS(xTaskGetTickCount() - reject_start_tick) >= 10000) {
+            } else if (pdTICKS_TO_MS(xTaskGetTickCount() - reject_start_tick) >= s_cfg.reject_timeout_ms) {
                 ESP_LOGW(LOG_TAG, "Reject timeout — forcing idle (sensor stuck?)");
                 _enter_idle();
             }
             break;
 
+        case BOTTLE_FSM_DATASET:
+            break; // handled above; never reached
         } // switch
 
         // 10 Hz normally; while a bottle is dropping, as fast as the bin watch
@@ -309,6 +416,7 @@ const char *bottle_fsm_state_str(void)
     case BOTTLE_FSM_DROPPING:    return "dropping";
     case BOTTLE_FSM_CONFIRMING:  return "confirming";
     case BOTTLE_FSM_REJECTING:   return "rejecting";
+    case BOTTLE_FSM_DATASET:     return "dataset";
     default:                     return "unknown";
     }
 }
