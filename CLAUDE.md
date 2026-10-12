@@ -207,7 +207,7 @@ files, then whatever specific phase or doc the current task actually touches.
   dividers' bottom resistors to ESP32-A's GND pin (the only thing on it).
   Conditions: never also feed ESP32-A from the ATX 5 V while USB is plugged in,
   and never unplug its USB while the peripherals are powered. **It looped
-  again 2026-10-11..12 (~60 boots/h, then silent).** Since A 5.11.0 the
+  again 2026-10-11..12 (~60 boots/h, then silent), and a raw capture on 10-12 showed why: the BOOTLOADER fails its image checksum with a different value every boot, and the bytes executed differ from the ELF - the board's flash reads are unreliable (power/ground on the flash bus, or a failing module), not a firmware fault.** Since A 5.11.0 the
   self-test skips its motor run after any crash reset, so a crash cannot drive
   the belt and feed the next one; keep that property. Boot events carry `rst`
   and `crashes`, the bridge logs `[ALARM]`, and the admin Alerts page shows a
