@@ -10,8 +10,8 @@ import { log } from "../logger";
  * Asked for by the user on 2026-10-03 (docs/planning/19-kiosk-temp-account-
  * session-prompt.md) so a person whose phone is dead can still recycle and
  * charge. Decisions D1-D4 were answered the same day: a guest number plus a
- * 6-digit PIN; 30 days without a sign-in closes the account and its credits
- * are lost; it can be claimed from the app or at the kiosk; there is no PIN
+ * 6-digit PIN; 3 days without a sign-in closes the account and its credits
+ * are lost (30 until 2026-10-12, when the user shortened it); it can be claimed from the app or at the kiosk; there is no PIN
  * recovery.
  *
  * THIS IS NOT THE OLD GUEST MODE. That one gave every guest the same user row
@@ -39,7 +39,7 @@ export const GUEST_NUMBER_MAX = 99_999;
 export const PIN_LENGTH = 6;
 
 /** Unused for this long, the account closes and its credits are lost (D2). */
-export const GUEST_EXPIRY_DAYS = 30;
+export const GUEST_EXPIRY_DAYS = 3;
 export const GUEST_EXPIRY_MS = GUEST_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
 
 /** Lower than passwords' 12: the person is standing at the screen waiting. */
@@ -96,8 +96,8 @@ export function activeCutoff(now: Date = new Date()): Date {
 // Sized from what the screen does: a person who mistypes tries again two or
 // three times. Five wrong PINs on one number lock that number for 15 minutes,
 // and each further lockout doubles, up to a day. Against a targeted number
-// that is ~30 guesses a day at most: ~0.1% of the PIN space in the 30 days the
-// account can live. Separate from every other limiter in the API on purpose
+// that is ~30 guesses a day at most: under 0.01% of the PIN space in the 3 days
+// the account can live. Separate from every other limiter in the API on purpose
 // (copying the pairing or login limiter would copy their threat model too).
 
 export const PIN_MAX_FAILS = 5;
@@ -297,7 +297,7 @@ export async function verifyGuest(
   return { ok: true, userId: g.userId, guestAccountId: g.id, lastActiveAt: g.lastActiveAt };
 }
 
-/** A sign-in counts as activity: the 30 days start again. */
+/** A sign-in counts as activity: the 3 days start again. */
 export async function touchGuest(guestAccountId: number, now: Date = new Date()) {
   await prisma.guestAccount.update({
     where: { id: guestAccountId },
@@ -409,7 +409,7 @@ export async function claimGuest(
 }
 
 /**
- * Close every account unused for 30 days (D2): the balance is forfeited and
+ * Close every account unused for GUEST_EXPIRY_DAYS (3) days (D2): the balance is forfeited and
  * written to the ledger as a SPEND, so the books still add up, and the number
  * is freed. Each account is closed by its own conditional update, so a sign-in
  * racing the sweep either wins (and the account lives) or loses (and is told

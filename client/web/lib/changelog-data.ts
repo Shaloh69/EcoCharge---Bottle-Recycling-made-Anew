@@ -13,6 +13,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-10-12",
+    title: "Guest accounts now last 3 days",
+    items: [
+      "A guest account you don't use for 3 days now closes, and its credits are lost. It used to be 30 days. Every time you sign in to it, the 3 days start again.",
+      "Want to keep your credits? Save the guest account to the app (number + PIN) before the 3 days are up. The kiosk and the app both say \"3 days\" now.",
+    ],
+  },
+  {
     date: "2026-10-10",
     title: "No phone? Recycle as a guest, then save it to the app",
     items: [

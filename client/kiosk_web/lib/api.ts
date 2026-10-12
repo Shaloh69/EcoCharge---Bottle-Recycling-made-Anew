@@ -154,7 +154,7 @@ export interface GuestUser {
   credit_balance: number;
   is_guest: true;
   guest_number: string;
-  /** 30 days after the last sign-in; credits are lost after it (D2). */
+  /** 3 days after the last sign-in; credits are lost after it (D2). */
   guest_expires_at: string;
 }
 

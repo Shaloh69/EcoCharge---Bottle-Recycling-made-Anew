@@ -335,7 +335,7 @@ files, then whatever specific phase or doc the current task actually touches.
   shown once), its own balance in the normal ledger. Sign-in issues a KIOSK
   token like pairing; unknown, wrong and expired give ONE answer; wrong PINs
   lock the number (escalating), the kiosk and the IP, each its own limiter.
-  30 days without a sign-in closes it and forfeits the credits (a
+  3 days without a sign-in closes it and forfeits the credits (a
   `guest_expired` SPEND); there is no PIN recovery. It is saved into a real
   account from the app (number + PIN) or at the kiosk after pairing, in one
   transaction that awards once. **History, still binding:** the OLD guest

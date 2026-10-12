@@ -1,7 +1,7 @@
 name: ecocharge
 description: "EcoCharge - Recycle bottles. Earn charging credits."
 publish_to: 'none'
-version: 1.4.2+8
+version: 1.4.3+9
 
 environment:
   sdk: ^3.9.2

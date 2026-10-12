@@ -202,11 +202,11 @@ describe("lockout counting", () => {
   });
 });
 
-describe("expiry after 30 days unused (D2)", () => {
+describe("expiry after 3 days unused (D2)", () => {
   const last = new Date("2026-10-03T08:00:00Z");
 
-  it("is open until exactly 30 days after the last sign-in", () => {
-    expect(expiresAt(last).toISOString()).toBe("2026-11-02T08:00:00.000Z");
+  it("is open until exactly 3 days after the last sign-in", () => {
+    expect(expiresAt(last).toISOString()).toBe("2026-10-06T08:00:00.000Z");
     expect(isExpired(last, new Date(last.getTime() + GUEST_EXPIRY_MS - 1))).toBe(false);
     expect(isExpired(last, new Date(last.getTime() + GUEST_EXPIRY_MS))).toBe(true);
   });

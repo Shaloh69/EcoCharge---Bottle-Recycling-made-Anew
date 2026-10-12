@@ -64,7 +64,7 @@ export default function GuestReceiptPage() {
       }
       firstName={null}
       lines={lines}
-      note="Each guest sign-in keeps it for another 30 days."
+      note="Each guest sign-in keeps it for another 3 days."
       secondsLeft={left}
     />
   );

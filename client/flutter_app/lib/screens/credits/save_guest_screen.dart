@@ -298,7 +298,7 @@ class _SaveGuestScreenState extends State<SaveGuestScreen> {
           child: Semantics(
             liveRegion: true,
             child: Text(
-              _error ?? 'Guest accounts close after 30 days unused.',
+              _error ?? 'Guest accounts close after 3 days unused.',
               textAlign: TextAlign.center,
               style: textTheme.bodyMedium?.copyWith(
                 color: _error != null

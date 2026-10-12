@@ -567,7 +567,7 @@ export default function GuestPage() {
             transition={t(0.18)}
             variants={rise}
           >
-            A guest account unused for 30 days closes, and its credits are lost.
+            A guest account unused for 3 days closes, and its credits are lost.
           </motion.p>
         </main>
       </motion.div>

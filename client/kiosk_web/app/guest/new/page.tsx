@@ -269,7 +269,7 @@ export default function GuestNewPage() {
             </>
           )}
 
-          {/* The 30-day rule and the app nudge, with the website's QR */}
+          {/* The expiry rule and the app nudge, with the website's QR */}
           <motion.section
             aria-label="Keep your credits"
             className="absolute flex items-center rounded-[32px] bg-ec-step"
@@ -295,7 +295,7 @@ export default function GuestNewPage() {
                 className="m-0 font-sans text-ec-ink"
                 style={{ fontSize: 26, lineHeight: 1.4, marginTop: 8 }}
               >
-                Unused for {r?.expiry_days ?? 30} days, a guest account closes
+                Unused for {r?.expiry_days ?? 3} days, a guest account closes
                 and its credits are lost. Create an account in the EcoCharge app
                 and save this one into it to keep them.
               </p>

@@ -79,6 +79,7 @@ conflict is.
   - *Alternative:* one longer code (8+ digits), easier to remember as a
     single thing but harder to keep secure.
 - **D2 — DECIDED: 30 days with no activity, then the credits are lost.**
+  **CHANGED 2026-10-12 (user): now 3 days.** (`GUEST_EXPIRY_DAYS` in `guestAccountService.ts`; the text below is the original decision.)
   When an unused temporary account expires, and what happens to its credits. *Recommended:* 30 days with no activity, after which the credits
   are lost. Every guest screen and receipt says so in plain words.
 - **D3 — DECIDED: both the app and the kiosk.** Where claiming happens. *Recommended:* in the app — "Move kiosk

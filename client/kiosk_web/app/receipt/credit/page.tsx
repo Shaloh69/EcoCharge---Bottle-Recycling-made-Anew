@@ -69,7 +69,7 @@ export default function CreditReceiptPage() {
       lines={lines}
       note={
         guestNo
-          ? "Sign in within 30 days to keep these credits."
+          ? "Sign in within 3 days to keep these credits."
           : "Your credits stay on your account — charge any time."
       }
       aside={guestNo ? <GuestNudge guestNumber={guestNo} variant="compact" /> : undefined}
