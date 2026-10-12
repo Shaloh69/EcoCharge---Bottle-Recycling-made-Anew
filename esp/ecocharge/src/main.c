@@ -258,11 +258,18 @@ static const char *reset_name(esp_reset_reason_t r)
  * reason this code does not know: the cost of wrongly calling a reset a crash
  * is one skipped motor test, and the cost of the opposite is the loop itself.
  * Power-on also covers the EN button and esptool's reset after flashing.
+ *
+ * ESP_RST_SW is a CRASH here (A 5.12.1). This firmware never calls
+ * esp_restart(), so a "software" reset is not a restart anyone asked for. It
+ * is what the chip reports after the BOOTLOADER fails (bad image checksum,
+ * "No bootable app partitions") and the ROM reboots itself, then a later boot
+ * succeeds: 2026-10-12 showed four such boots running the motor test in the
+ * middle of the loop, because 5.11.0 listed SW as deliberate.
  */
 static bool reset_was_crash(esp_reset_reason_t r)
 {
     return !(r == ESP_RST_POWERON || r == ESP_RST_EXT ||
-             r == ESP_RST_SW || r == ESP_RST_DEEPSLEEP);
+             r == ESP_RST_DEEPSLEEP);
 }
 
 // ---------------------------------------------------------------------------
