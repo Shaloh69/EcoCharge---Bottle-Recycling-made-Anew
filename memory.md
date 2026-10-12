@@ -6,6 +6,12 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-12 (evening) — Guest accounts now expire after 3 days (was 30), app 1.4.3 released
+
+**User asked: "change guest mode to expire in 3 days".** `GUEST_EXPIRY_DAYS` 30 -> 3 and every sentence that quoted the number (kiosk `/guest`, `/guest/new`, both receipts, the app's save screen, the changelog, CLAUDE.md, the kiosk event matrix; the D2 decision in prompt 19 is annotated, not rewritten). **Checked before changing it:** the rule is retroactive (expiry is last sign-in + N days, and the hourly sweep closes anything older), so shortening it could have forfeited credits promised under 30 days. Read-only query: the 5 real-kiosk guest accounts were all under a day old with 0 credits, so none expired early. The lockout comment's guess arithmetic changed with it (~90 guesses over 3 days, under 0.01% of the PIN space).
+
+**Released as app 1.4.3+9, all of it verified LIVE:** API deployed (`Ready`, no migration); kiosk screen swapped and the touchscreen reloaded; a real guest creation answers `expiry_days: 3`; APK 1.4.3 (versionCode 9, signer `cf0ff170...` as before) = served hash `07a6e3b1...`; the card reads `Android · v1.4.3`; `/changelog` has the new entry above the old one; `LATEST_APP_VERSION=1.4.3`, `MIN` stays 1.1.0. The website was built from the live base `290ddd4^` plus exactly the two release files (diff checked; 0 `data-theme` in the built chunks; 0 live). The 1.4.2 APK is kept as `ecocharge-1.4.2.apk.bak`; the host `.env` was backed up before the one-line edit. My live check created guest 19757, which closes itself in 3 days.
+
 ## 2026-10-12 (night, later) — Dataset gathering and conveyor configuration built (branch `feature/dataset-gathering`, not deployed)
 
 **Asked for:** a dataset-gathering mode (kiosk unavailable, belt runs, uncut video, frames, zip download), a history table, and editable conveyor timings ("how many seconds when success, rejection, everything"). The user also said the kiosk PC is back; the power cycle had cleared ESP32-A (telemetry flowing again at 16:26).
