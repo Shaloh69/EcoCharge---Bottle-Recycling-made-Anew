@@ -86,6 +86,8 @@ firmware version bumped only if behaviour changed.
 **The symptom (user, 2026-10-14):** the top-bin ultrasonic sensor "doesn't have a
 complete connection to the ESP, sometimes losing it and regaining it."
 
+**Measured 2026-10-14 (kiosk PC back online): over the last ~4,900 readings `bin_top` was `no_echo_start` 44% of the time versus 0.3% for the entrance and 0.7% for bin-bottom; and A still restarted ~10 times per 10 min with the 100 uF capacitor fitted (mostly `int_wdt`).** A single bad wire on the top sensor could plausibly cause both (a flaky VCC/GND disturbing A's supply), so do the **unplug test first**: remove the top sensor's four wires, count `[boot]` events for 10 min; if the restarts stop, that sensor's harness was the cause of the crash loop as well.
+
 **What the record already says (do not re-derive):**
 - 2026-09-24 20:37: bin-top started returning `no_echo_start` while the other two
   sensors stayed `ok` (memory.md, 09-24 entry).
