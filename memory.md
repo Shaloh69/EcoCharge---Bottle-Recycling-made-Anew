@@ -6,6 +6,10 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-15 (just after midnight) — Step 2: ESP32-A with ONLY the top-bin sensor connected
+
+User reconnected only the top-bin sensor at ~23:35:30. **One restart at 23:35:55 as it was plugged in (normal when wiring a live board), then 10 quiet minutes, then two restarts at 23:46 (`task_wdt`, `int_wdt`)** - against 0 in 10 min fully bare and ~9 per 10 min fully wired. The sensor itself returned `no_echo_start` on 55 of 56 readings (one `0.0 cm` at connect): connected but not working. **Leans toward that sensor's harness being involved, NOT proven:** two restarts is a thin sample and it is not known whether anything was touched at 23:46. Discriminating next steps (cheapest first): (a) leave it untouched 10 more minutes for a clean rate; (b) a meter on the sensor's own VCC/GND while it runs (a module returning no echo 98% of the time is probably not getting a full 5 V or a solid ground); (c) wiggle each of its four wires with the bridge log tailing; (d) swap the module with the working bin-bottom one on the same wires.
+
 ## 2026-10-14 (late night, later) — THE BARE-BOARD TEST: the crash loop is something wired to ESP32-A
 
 **BARE-BOARD TEST 2026-10-14 23:10-23:20 (user removed ALL wiring from ESP32-A, USB only): ZERO restarts in 10 minutes** (the same board restarted ~9 times per 10 min up to 23:09:25, 276 crashes in a row), with telemetry still flowing at ~108 frames/min and no serial trouble. **So the board, its USB cable and the PC port are fine; something wired to it is what crashes it.** All three ultrasonics read `no_echo_start` and `sensor_link=False` as expected with nothing connected. Next: reconnect in groups, 10 min each, and count `[boot]` events - first everything EXCEPT the top-bin sensor (if stable, that sensor's four wires are the culprit; if not, bisect the rest: motor driver, link to B, entrance, bin-bottom).
