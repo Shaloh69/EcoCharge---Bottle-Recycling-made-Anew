@@ -419,6 +419,18 @@ files, then whatever specific phase or doc the current task actually touches.
   kiosk, 146 in the app, no dark mode on the website). Both images are flattened
   composites and both mascots are **cut at the waist in the source** — there is
   no lower body to recover.
+- **ALWAYS UPDATE THE WEBSITE** (user, 2026-10-14). The website is how people
+  learn what changed, so **every change a person can see or feel, and every
+  significant system-wide change, gets a dated entry in
+  `client/web/lib/changelog-data.ts`, the website deployed, and the live
+  `/changelog` checked, in the SAME pass as the change** - whether or not the
+  app changed. That covers kiosk screens, rules (guest expiry, points,
+  limits), machine behaviour and anything that changes what the kiosk or the
+  app does. A change with no app build skips the APK and version steps below
+  but not this one. Purely internal work nobody can observe (tests, refactors,
+  logs) needs no entry; say so in the report rather than leaving it unsaid.
+  Build the release from the LIVE website plus the release files (see the
+  worktree rule below), never from half-done pages.
 - **A shipped app change is not shipped until the APK, the version, and the
   changelog all move together** (user, 2026-09-18). Whenever the mobile app
   changes, or anything significant changes system-wide, do all four, in the
