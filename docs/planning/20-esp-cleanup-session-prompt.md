@@ -35,6 +35,9 @@ negotiable (see "Do not break" below).
 
 ## Part 1 - the cleanup (a concrete list, found by reading, not guessing)
 
+> **Progress 2026-10-14 (branch `fix/esp-cleanup`, built on the kiosk PC, not flashed):** items 1-6 and 8 done, item 7 partly (see `memory.md`, "ESP firmware cleanup, part 1"). Left: item 9 (B read-through), the `sdkconfig` trim in item 4, and all of Part 2 (the top-bin sensor, which needs the user at the machine). Toolchain finding: laptop and kiosk PC built with different ESP-IDF versions; now pinned to the kiosk's.
+
+
 Dead code and settings left from before rev 5.0.0 (WiFi was removed 2026-09-11):
 
 1. `esp/ecocharge/include/config.h`: `WIFI_SSID_DEFAULT`, `WIFI_PASS_DEFAULT`,

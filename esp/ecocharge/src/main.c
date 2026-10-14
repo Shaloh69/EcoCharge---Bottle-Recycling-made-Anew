@@ -58,23 +58,18 @@
 typedef enum {
     LED_MODE_OFF    = 0,  // always off
     LED_MODE_SOLID  = 1,  // always on (self-test in progress)
-    LED_MODE_FAST   = 2,  // · ·        200 ms cycle: booting / WiFi connecting
-    LED_MODE_SLOW   = 3,  // █████····  1000 ms cycle: WiFi failed / server unreachable
-    LED_MODE_DOUBLE = 4,  // · ────────  1000 ms cycle: WiFi connected, no server yet
-    LED_MODE_TRIPLE = 5,  // ··· ─────  1200 ms cycle: provisioning AP mode
+    LED_MODE_FAST   = 2,  // · ·        200 ms cycle: booting
+    LED_MODE_SLOW   = 3,  // █████····  1000 ms cycle: the kiosk PC bridge has not been heard
     LED_MODE_FIVE   = 6,  // ····· ────  2000 ms cycle: self-test critical failure
-    LED_MODE_SERVER = 7,  // ··· ─────   1000 ms cycle: WiFi + server connected ✓
+    LED_MODE_SERVER = 7,  // ··· ─────   1000 ms cycle: kiosk PC bridge connected ✓
 } led_mode_t;
 
 // Frame pattern arrays — each element = 100 ms, 1=ON, 0=OFF
 static const uint8_t PAT_FAST[]   = {1, 0};
 static const uint8_t PAT_SLOW[]   = {1, 1, 1, 1, 1, 0, 0, 0, 0, 0};
-// WiFi connected, server not yet reachable — 1 blink per second
-static const uint8_t PAT_DOUBLE[] = {1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-static const uint8_t PAT_TRIPLE[] = {1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0};
 static const uint8_t PAT_FIVE[]   = {1, 0, 1, 0, 1, 0, 1, 0, 1, 0,
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-// WiFi + server connected — 3 quick blinks per second
+// Kiosk PC bridge connected — 3 quick blinks per second
 static const uint8_t PAT_SERVER[] = {1, 0, 1, 0, 1, 0, 0, 0, 0, 0};
 
 typedef struct { const uint8_t *frames; int len; } led_pat_t;
@@ -82,8 +77,6 @@ typedef struct { const uint8_t *frames; int len; } led_pat_t;
 static const led_pat_t s_patterns[] = {
     [LED_MODE_FAST]   = { PAT_FAST,   2  },
     [LED_MODE_SLOW]   = { PAT_SLOW,   10 },
-    [LED_MODE_DOUBLE] = { PAT_DOUBLE, 10 },
-    [LED_MODE_TRIPLE] = { PAT_TRIPLE, 12 },
     [LED_MODE_FIVE]   = { PAT_FIVE,   20 },
     [LED_MODE_SERVER] = { PAT_SERVER, 10 },
 };
@@ -170,40 +163,28 @@ static void sensor_task(void *arg)
     }
 }
 
-// Shared flag: 1 = server reachable, 0 = server down. Written by poll task,
-// read by telemetry task so it skips requests while server is unreachable
-// (avoids two tasks both hammering failed connections → socket exhaustion).
-static volatile int s_server_ok = 0;
-
 // ---------------------------------------------------------------------------
-// Command polling task — also acts as server heartbeat.
-// On 200 OK  → LED_MODE_SERVER (3 blinks/s) = server alive
-// On failure → LED_MODE_SLOW   (slow blink)  = server unreachable
-// WiFi lost  → LED_MODE_FAST   (fast blink)  = reconnecting
-//
-// Uses exponential backoff on consecutive failures (2 s → 4 → 8 → … → 30 s)
-// to prevent socket exhaustion. Resets to normal poll rate on success.
-// Also pings /health every HEALTH_PING_MS to keep Render's free tier awake.
+// Command task: drains commands from the kiosk PC (USB serial) every
+// COMMAND_POLL_MS, and drives the status LED from whether the bridge has ever
+// been heard since boot:
+//   heard     -> LED_MODE_SERVER (3 quick blinks a second)
+//   not heard -> LED_MODE_SLOW   (slow blink)
+// A serial line is either there or it is not: the kiosk PC owns every network
+// concern (tunnel, retries, backoff), so none of that lives here.
 // ---------------------------------------------------------------------------
 static void command_poll_task(void *arg)
 {
     ESP_LOGI(LOG_TAG, "Command poll task started (host link)");
 
-    // No backoff and no reachability state any more. The old version had to
-    // cope with a server that might be asleep, unreachable, or behind a
-    // rotated tunnel; a serial line is either there or it is not, and the
-    // kiosk PC owns every one of those concerns now.
     while (1) {
         host_link_poll_commands();
-        s_server_ok = host_link_host_seen() ? 1 : 0;
-        s_led_mode  = s_server_ok ? LED_MODE_SERVER : LED_MODE_SLOW;
+        s_led_mode = host_link_host_seen() ? LED_MODE_SERVER : LED_MODE_SLOW;
         vTaskDelay(pdMS_TO_TICKS(COMMAND_POLL_MS));
     }
 }
 
 // ---------------------------------------------------------------------------
-// Telemetry post task — skips when server is known unreachable to avoid
-// parallel socket exhaustion alongside command_poll_task failures.
+// Telemetry task: one frame to the kiosk PC every TELEMETRY_POST_MS.
 // ---------------------------------------------------------------------------
 static void telemetry_task(void *arg)
 {

@@ -3,8 +3,12 @@
 
 // ============================================================================
 // EcoCharge Kiosk Controller - Configuration
-// ESP32-A "Controller" - WiFi, HTTP, bottle FSM, conveyor, ultrasonics,
-//                        WiFi reset button, status LED
+// ESP32-A "Controller" - bottle FSM, conveyor, ultrasonics, the USB host link
+//                        to the kiosk PC, status LED
+//
+// Cleaned 2026-10-14: the WiFi, access-point, web-server and reset-button
+// settings left over from before rev 5.0.0 (WiFi was removed 2026-09-11) were
+// deleted after a search showed nothing uses them.
 //
 // HARDWARE REVISION 4.0.0 (2026-08-25) - board constraint + load rebalance
 //
@@ -89,11 +93,10 @@
 // CURRENT_SENSOR_VOFFSET is no longer used: RMS subtracts each window's own
 // measured bias, so a fixed offset constant (and its drift) drops out.
 #define CURRENT_SENSOR_SENSITIVITY  0.100f
-#define CURRENT_OVERCURRENT_AMPS    15.0f   // B trips at this Irms, locally
-#define CURRENT_OVERCURRENT_HOLD_MS 2000
+// The overcurrent trip constants live ONLY on ESP32-B (OVERCURRENT_IRMS_MV =
+// 1500 mV at the pin = 15 A, held 2 s): a second copy here was unused and could
+// only drift out of date.
 #define VOLTAGE_SCALE        75.76f
-#define ADC_VREF_MV          3300
-#define ADC_MAX_VALUE        4095
 
 // ----------------------------------------------------------------------------
 // Link to ESP32-B "Charging Node" — UART2, BIDIRECTIONAL as of rev 4.0.0
@@ -220,43 +223,6 @@
 #define BOTTLE_BIN_CONFIRM_SAMPLES    3
 
 // ----------------------------------------------------------------------------
-// WiFi — Station (credentials saved in NVS; these are compile-time fallbacks)
-// ----------------------------------------------------------------------------
-#define WIFI_SSID_DEFAULT    "YourWiFi_SSID"
-#define WIFI_PASS_DEFAULT    "YourWiFi_Password"
-#define WIFI_RECONNECT_MS    5000
-#define WIFI_MAX_RETRIES     5
-
-// ----------------------------------------------------------------------------
-// WiFi Reset Button — momentary push-button to GND on GPIO22
-// ----------------------------------------------------------------------------
-// Wiring (2 wires, no external parts needed):
-//     ESP32-A GPIO22 ---- [ push button ] ---- GND
-// The internal pull-up holds the pin HIGH; pressing pulls it LOW.
-// Optional but recommended for a panel-mounted button on a long cable:
-// a 100 nF capacitor across the button terminals to suppress contact bounce
-// and pick-up noise. The firmware already debounces in software.
-//
-// GPIO22 chosen deliberately: it is the only free pin on this board that is
-// NOT a strapping pin. GPIO0/2/12/15 all influence boot mode or flash voltage,
-// so a button that happens to be held during power-on could stop the kiosk
-// from booting at all. GPIO22 has no such role.
-//
-// Behaviour: hold for WIFI_RESET_HOLD_MS, and the saved WiFi credentials are
-// erased from NVS and the board reboots straight into the provisioning AP.
-// A deliberate hold (not a tap) is required so a knock or a bounce can never
-// take a working kiosk off the network.
-#define WIFI_RESET_BTN_GPIO      22
-#define WIFI_RESET_ACTIVE_LEVEL   0      // pressed = LOW (internal pull-up)
-#define WIFI_RESET_HOLD_MS     3000      // hold this long to trigger
-#define WIFI_RESET_POLL_MS       50      // debounce/poll interval
-#define WIFI_RESET_TASK_STACK  3072
-#define WIFI_RESET_TASK_PRIO      3
-
-// ----------------------------------------------------------------------------
-// Server identity — set per kiosk unit before flashing
-// ----------------------------------------------------------------------------
-// ----------------------------------------------------------------------------
 // Kiosk identity
 // ----------------------------------------------------------------------------
 // Rev 5.0.0 removed the backend URL and both API keys from this board. It has
@@ -285,34 +251,11 @@
 // anti-cross-talk gaps plus the pings), so this is ~6 sweeps a second - and
 // the entrance debounce (3 sweeps) confirms a bottle in ~0.5 s, not ~1.7 s.
 #define SENSOR_SAMPLE_MS      100
-#define HEALTH_PING_MS       240000  // ping /health every 4 min to keep Render awake
-
-// ----------------------------------------------------------------------------
-// WiFi AP — provisioning captive portal
-// ----------------------------------------------------------------------------
-#define WIFI_AP_SSID              "EcoCharge_Config"
-#define WIFI_AP_PASSWORD          "ecocharge123"
-#define WIFI_AP_CHANNEL           1
-#define WIFI_AP_MAX_CONNECTIONS   4
-#define WIFI_AP_BEACON_INTERVAL   100
-#define AP_IP_ADDR                "192.168.4.1"
-
-#define WEB_SERVER_PORT           80
 
 // ----------------------------------------------------------------------------
 // Status LED
 // ----------------------------------------------------------------------------
 #define STATUS_LED_PIN        27
-#define LED_BLINK_INIT        100
-#define LED_BLINK_ERROR       500
-#define LED_SOLID_ON          0
-#define LED_OFF              -1
-
-// ----------------------------------------------------------------------------
-// Debug UART
-// ----------------------------------------------------------------------------
-#define UART_PORT_NUM        UART_NUM_0
-#define UART_BAUD_RATE       115200
 
 // ----------------------------------------------------------------------------
 // Hardware Self-Test
@@ -326,13 +269,12 @@
 // ----------------------------------------------------------------------------
 // FreeRTOS task parameters
 //
-// Priority ladder (httpd default = 5):
+// Priority ladder (there is no web server or HTTP client any more):
 //   10  safety      — relay watchdog + LED, must never starve
-//    7  command     — admin command poll, fast response
+//    7  command     — commands from the kiosk PC over USB, fast response
 //    6  bottle_fsm  — mechanical FSM
-//    5  httpd       — web server (set by ESP-IDF default, not here)
-//    4  sensor      — ADC + ultrasonic + ESP32-B UART (below web server!)
-//    3  telemetry   — background HTTP posts
+//    4  sensor      — ultrasonic sweep + ESP32-B UART
+//    3  telemetry   — one telemetry frame to the kiosk PC every TELEMETRY_POST_MS
 // ----------------------------------------------------------------------------
 #define SAFETY_TASK_STACK       4096
 #define SAFETY_TASK_PRIORITY      10

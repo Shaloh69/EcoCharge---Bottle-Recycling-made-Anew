@@ -1,4 +1,5 @@
 #include "host_link.h"
+#include "json_lite.h"   // the field readers (jl_int, jl_str_is); tested on a PC, see test/host
 #include "config.h"
 #include "sensor_monitor.h"
 #include "ultrasonic.h"
@@ -84,38 +85,6 @@ esp_err_t host_link_init(void)
 }
 
 // ---------------------------------------------------------------------------
-// Minimal JSON field readers.
-//
-// Deliberately not a JSON parser. The command set is five verbs with at most
-// two integer arguments, produced by one known sender. Pulling in cJSON to
-// read `"port":3` would cost more than it explains.
-// ---------------------------------------------------------------------------
-static bool _json_int(const char *json, const char *key, int *out)
-{
-    char pat[32];
-    snprintf(pat, sizeof(pat), "\"%s\"", key);
-    const char *p = strstr(json, pat);
-    if (!p) return false;
-    p = strchr(p + strlen(pat), ':');
-    if (!p) return false;
-    *out = atoi(p + 1);
-    return true;
-}
-
-static bool _json_str_is(const char *json, const char *key, const char *want)
-{
-    char pat[32];
-    snprintf(pat, sizeof(pat), "\"%s\"", key);
-    const char *p = strstr(json, pat);
-    if (!p) return false;
-    p = strchr(p + strlen(pat), ':');
-    if (!p) return false;
-    p = strchr(p, '"');
-    if (!p) return false;
-    return strncmp(p + 1, want, strlen(want)) == 0;
-}
-
-// ---------------------------------------------------------------------------
 // Execute one command line. Mirrors the verbs the old HTTP poller accepted, so
 // the server-side contract is unchanged — only the transport moved.
 // ---------------------------------------------------------------------------
@@ -123,25 +92,25 @@ static void _execute(const char *json)
 {
     int port = 0, duration = 0;
 
-    if (_json_str_is(json, "cmd", "activate_port")) {
-        if (!_json_int(json, "port", &port)) {
+    if (jl_str_is(json, "cmd", "activate_port")) {
+        if (!jl_int(json, "port", &port)) {
             ESP_LOGW(HL_TAG, "activate_port without a port field — ignored");
             return;
         }
-        if (!_json_int(json, "duration", &duration)) duration = 0;
+        if (!jl_int(json, "duration", &duration)) duration = 0;
         ESP_LOGI(HL_TAG, "cmd activate_port %d for %ds", port, duration);
         relay_enable_port((uint8_t)port, (uint32_t)duration);
 
-    } else if (_json_str_is(json, "cmd", "deactivate_port")) {
-        if (!_json_int(json, "port", &port)) return;
+    } else if (jl_str_is(json, "cmd", "deactivate_port")) {
+        if (!jl_int(json, "port", &port)) return;
         ESP_LOGI(HL_TAG, "cmd deactivate_port %d", port);
         relay_disable_port((uint8_t)port);
 
-    } else if (_json_str_is(json, "cmd", "open_conveyor")) {
+    } else if (jl_str_is(json, "cmd", "open_conveyor")) {
         conveyor_forward();
-    } else if (_json_str_is(json, "cmd", "close_conveyor")) {
+    } else if (jl_str_is(json, "cmd", "close_conveyor")) {
         conveyor_stop();
-    } else if (_json_str_is(json, "cmd", "reverse_conveyor")) {
+    } else if (jl_str_is(json, "cmd", "reverse_conveyor")) {
         conveyor_reverse();
 
     // The two bottle verbs were in the old HTTP poller (api_client.c) and were
@@ -152,10 +121,10 @@ static void _execute(const char *json)
     // the FSM only reads in DROPPING), and no rejected bottle was ever
     // reversed out. Found 2026-09-24 from the bridge log: approve_bottle sent
     // twice, fsm_state=scanning throughout.
-    } else if (_json_str_is(json, "cmd", "approve_bottle")) {
+    } else if (jl_str_is(json, "cmd", "approve_bottle")) {
         ESP_LOGI(HL_TAG, "cmd approve_bottle");
         bottle_fsm_approve();
-    } else if (_json_str_is(json, "cmd", "reject_bottle")) {
+    } else if (jl_str_is(json, "cmd", "reject_bottle")) {
         ESP_LOGI(HL_TAG, "cmd reject_bottle");
         bottle_fsm_reject();
 
@@ -163,21 +132,21 @@ static void _execute(const char *json)
     // anything absent keeps its current value. The board clamps what it gets
     // and echoes what it APPLIED, so the server can tell a value that landed
     // from one that was ignored.
-    } else if (_json_str_is(json, "cmd", "set_conveyor_config")) {
+    } else if (jl_str_is(json, "cmd", "set_conveyor_config")) {
         conveyor_cfg_t c;
         int v;
         bottle_fsm_get_config(&c);
-        if (_json_int(json, "scan_ms", &v))         c.scan_interval_ms  = (uint16_t)v;
-        if (_json_int(json, "nudge_ms", &v))        c.nudge_ms          = (uint16_t)v;
-        if (_json_int(json, "scan_timeout_s", &v))  c.scan_timeout_s    = (uint16_t)v;
-        if (_json_int(json, "bin_ms", &v))          c.bin_timeout_ms    = (uint16_t)v;
-        if (_json_int(json, "recheck_ms", &v))      c.bin_recheck_ms    = (uint16_t)v;
-        if (_json_int(json, "reject_ms", &v))       c.reject_timeout_ms = (uint16_t)v;
-        if (_json_int(json, "settle_ms", &v))       c.settle_ms         = (uint16_t)v;
-        if (_json_int(json, "spd_scan", &v))        c.speed_scan        = (uint8_t)v;
-        if (_json_int(json, "spd_fast", &v))        c.speed_fast        = (uint8_t)v;
-        if (_json_int(json, "spd_rev", &v))         c.speed_reverse     = (uint8_t)v;
-        if (_json_int(json, "spd_ds", &v))          c.speed_dataset     = (uint8_t)v;
+        if (jl_int(json, "scan_ms", &v))         c.scan_interval_ms  = (uint16_t)v;
+        if (jl_int(json, "nudge_ms", &v))        c.nudge_ms          = (uint16_t)v;
+        if (jl_int(json, "scan_timeout_s", &v))  c.scan_timeout_s    = (uint16_t)v;
+        if (jl_int(json, "bin_ms", &v))          c.bin_timeout_ms    = (uint16_t)v;
+        if (jl_int(json, "recheck_ms", &v))      c.bin_recheck_ms    = (uint16_t)v;
+        if (jl_int(json, "reject_ms", &v))       c.reject_timeout_ms = (uint16_t)v;
+        if (jl_int(json, "settle_ms", &v))       c.settle_ms         = (uint16_t)v;
+        if (jl_int(json, "spd_scan", &v))        c.speed_scan        = (uint8_t)v;
+        if (jl_int(json, "spd_fast", &v))        c.speed_fast        = (uint8_t)v;
+        if (jl_int(json, "spd_rev", &v))         c.speed_reverse     = (uint8_t)v;
+        if (jl_int(json, "spd_ds", &v))          c.speed_dataset     = (uint8_t)v;
         bool clamped = bottle_fsm_set_config(&c);
         char f[220];
         snprintf(f, sizeof(f),
@@ -191,14 +160,14 @@ static void _execute(const char *json)
         host_link_send_event("conveyor_cfg", f);
 
     // Dataset gathering belt, on a lease the server keeps renewing.
-    } else if (_json_str_is(json, "cmd", "dataset_mode")) {
+    } else if (jl_str_is(json, "cmd", "dataset_mode")) {
         int on = 0, lease = 120;
-        _json_int(json, "on", &on);
-        _json_int(json, "lease_s", &lease);
+        jl_int(json, "on", &on);
+        jl_int(json, "lease_s", &lease);
         ESP_LOGI(HL_TAG, "cmd dataset_mode on=%d lease=%ds", on, lease);
         bottle_fsm_dataset(on != 0, (uint32_t)lease);
 
-    } else if (_json_str_is(json, "cmd", "ping")) {
+    } else if (jl_str_is(json, "cmd", "ping")) {
         host_link_send_event("pong", "");
     } else {
         // Also sent as an EVENT: a bare ESP_LOG line has no EC> prefix, so the
