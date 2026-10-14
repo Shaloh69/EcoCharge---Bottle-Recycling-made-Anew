@@ -424,9 +424,10 @@ files, then whatever specific phase or doc the current task actually touches.
   significant system-wide change, gets a dated entry in
   `client/web/lib/changelog-data.ts`, the website deployed, and the live
   `/changelog` checked, in the SAME pass as the change** - whether or not the
-  app changed. That covers kiosk screens, rules (guest expiry, points,
-  limits), machine behaviour and anything that changes what the kiosk or the
-  app does. A change with no app build skips the APK and version steps below
+  app changed. That covers kiosk screens, **API behaviour** (rules like guest expiry,
+  points and limits, new or changed endpoints, error and refusal messages),
+  machine behaviour, firmware and anything that changes what the kiosk, the
+  app or the admin console does (user, 2026-10-14: "the API also"). A change with no app build skips the APK and version steps below
   but not this one. Purely internal work nobody can observe (tests, refactors,
   logs) needs no entry; say so in the report rather than leaving it unsaid.
   Build the release from the LIVE website plus the release files (see the
