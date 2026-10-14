@@ -6,6 +6,14 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-14 — Server down 12 h: Docker's engine could not start after a reboot (rotation 30)
+
+**The user said the server was down.** Host up since a 05:33 reboot, services and tunnels running, but every URL dead and the API stuck retrying a database that was not there: Docker Desktop's engine never started (`MountDisk/HCS/E_ACCESSDENIED` on its data disk). **Fixed by launching Docker Desktop through a one-off scheduled task with RunLevel Highest** (a limited-token launch is refused; an elevated one came up in 5 s). Full account, including the two dead ends, is in `ops/BROWNOUT-LOG.md`. All data intact (74 users, 104 deposits; MySQL's data is a bind mount on D:, not inside Docker's disk).
+
+**Lessons worth keeping:** (1) `brownout_recovery.ps1` says "all five services listening" without checking Docker/MySQL, so it declared a dead system recovered; it should check `docker version` and the database. (2) My cleanup pattern `com\.docker\..*` killed `com.docker.service`, silently turning my second attempt into a repeat of the first - kill by exact name. (3) Docker will fail again after the next reboot unless it is launched elevated at startup; that change to how the host boots is awaiting the user.
+
+**Still open:** the kiosk PC has been offline since ~22:00 on 10-13, so the bridge, the touchscreen reload and ESP32-A are unverified; the 100 uF capacitor test on A is also waiting on it.
+
 ## 2026-10-12 (evening) — Guest accounts now expire after 3 days (was 30), app 1.4.3 released
 
 **User asked: "change guest mode to expire in 3 days".** `GUEST_EXPIRY_DAYS` 30 -> 3 and every sentence that quoted the number (kiosk `/guest`, `/guest/new`, both receipts, the app's save screen, the changelog, CLAUDE.md, the kiosk event matrix; the D2 decision in prompt 19 is annotated, not rewritten). **Checked before changing it:** the rule is retroactive (expiry is last sign-in + N days, and the hourly sweep closes anything older), so shortening it could have forfeited credits promised under 30 days. Read-only query: the 5 real-kiosk guest accounts were all under a day old with 0 credits, so none expired early. The lockout comment's guess arithmetic changed with it (~90 guesses over 3 days, under 0.01% of the PIN space).

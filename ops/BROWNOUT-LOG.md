@@ -29,6 +29,18 @@ Newest first. Keep each field factual and say how each claim was verified.
 
 ---
 
+## 2026-10-14 17:20 - host rebooted 05:33; Docker could not start its engine, so MySQL and the API were down ~12 h (rotation 30)
+- Detected by: the user ("the server is down"); every tunnel returned no answer, host SSH worked.
+- Down for: from the 05:33 reboot to ~18:00 (the API log shows it retrying the database from boot).
+- Came back on its own?: services, tunnels and the API task all did. **Docker Desktop did not**: its engine sat 2 h 31 min+ at "waiting for the engine to respond to _ping", so `ecocharge-mysql` never started and the API exhausted its 12 database retries. A site-wide cause was ruled out first: the host answered SSH and Tailscale showed it direct; the kiosk PC had been offline since ~22:00 on 10-13 (before the reboot).
+- Tunnel rotation #: 30 (API airport-navigate-else-training, admin twins-gained-puts-scuba, AI featured-watson-paths-findarticles, kiosk rare-communist-gmbh-cartridge, website knowing-automation-galaxy-finds).
+- What broke that recovery didn't catch: `brownout_recovery.ps1` reports "all five services listening" and stops there; it does not check Docker or MySQL, and `EcoChargeMySQLUp` only runs `docker compose up` (useless while the engine is hung). **Root cause, from Docker's backend log:** `Wsl/Service/CreateInstance/MountDisk/HCS/E_ACCESSDENIED` when mounting `D:\DockerDesktopWSL\disk\docker_data.vhdx`. Docker Desktop launched in the user's session with a LIMITED token was refused; the same disk mounted fine for an administrator (`wsl --mount` succeeded), and launching Docker Desktop through a one-off task with RunLevel Highest brought the engine up in 5 s. Two things I tried first did nothing: restarting Docker (twice; the second time my own cleanup killed `com.docker.service`, so it repeated the first attempt), and resetting the data disk's ACL (it had 22 stale per-VM entries; saved to `D:\DockerDesktopWSL\docker_data.vhdx.acl.bak`, now 4 entries, harmless but not the cause).
+- Verified by: `docker version` -> server 29.6.2; `ecocharge-mysql` health `healthy`; **74 users and 104 deposits** counted in it (data intact - MySQL's data is the bind mount `D:\EcoCharge\mysql\data`, not the Docker disk); API log `[Startup] Ready` after 8 migrations with none pending (twice: at recovery, and after the re-point restart); all five new URLs 200 from outside (AI 404 at its root, as always); `/api/app-config` shows the new download and website URLs; CORS preflight returns the new admin and kiosk origins; kiosk `/api/health-ai` and `/api/health-backend` both `online:true`; the app's gist reads back the new API address; both Next builds checked for the new host in `.next/static/chunks` and 0 old.
+- Still open: **the kiosk PC is offline** (Tailscale: last seen ~22:00 on 10-13), so the bridge, the touchscreen reload (runbook 6b), a fresh `POST /telemetry` and ESP32-A are all unverified. **Docker will fail the same way after the next reboot**, because Docker Desktop autostarts with a limited token; the fix is a startup task that launches it elevated (not done: a change to how the host starts, awaiting the user). The app's built-in fallback address (`api_endpoint.dart`) is still rotation 29; phones use the gist, so it only matters if GitHub is unreachable.
+
+---
+
+
 ## 2026-10-11 15:14 - another reboot, two days after the last re-point; rotation 29
 
 - **Detected by:** reading the cloudflared logs while testing `publish_endpoint.ps1`:
