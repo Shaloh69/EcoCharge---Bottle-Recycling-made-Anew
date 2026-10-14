@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
@@ -366,12 +367,56 @@ class ApiService {
     return h;
   }
 
+  /// Cloudflare's answers for a tunnel that is gone or not answering. They come
+  /// back as an HTML page, not as JSON from our API.
+  static bool _tunnelDead(http.Response r) =>
+      const {502, 503, 504, 521, 522, 523, 524, 530}.contains(r.statusCode);
+
+  /// Send a request, and if its address turns out to be dead (a connection
+  /// error, a timeout, or Cloudflare's own error page), look the address up
+  /// again and send it once more on the new one. See [ApiEndpoint.recover].
+  /// [call] receives the base address so a retry uses the new one.
+  static Future<http.Response> _send(
+    Future<http.Response> Function(String base) call,
+  ) async {
+    const limit = Duration(seconds: 20);
+    final base = _base;
+
+    try {
+      final res = await call(base).timeout(limit);
+
+      if (!_tunnelDead(res)) return res;
+      if (await ApiEndpoint.recover(failed: base)) {
+        return await call(_base).timeout(limit);
+      }
+
+      return res;
+    } on SocketException {
+      if (await ApiEndpoint.recover(failed: base)) {
+        return await call(_base).timeout(limit);
+      }
+      rethrow;
+    } on TimeoutException {
+      if (await ApiEndpoint.recover(failed: base)) {
+        return await call(_base).timeout(limit);
+      }
+      rethrow;
+    } on http.ClientException {
+      if (await ApiEndpoint.recover(failed: base)) {
+        return await call(_base).timeout(limit);
+      }
+      rethrow;
+    }
+  }
+
   static Future<Map<String, dynamic>> _post(String path, Map body) async {
     await _loadToken();
-    final res = await http.post(
-      Uri.parse('$_base$path'),
-      headers: _headers,
-      body: jsonEncode(body),
+    final res = await _send(
+      (base) => http.post(
+        Uri.parse('$base$path'),
+        headers: _headers,
+        body: jsonEncode(body),
+      ),
     );
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode >= 400) {
@@ -382,7 +427,9 @@ class ApiService {
 
   static Future<dynamic> _get(String path) async {
     await _loadToken();
-    final res = await http.get(Uri.parse('$_base$path'), headers: _headers);
+    final res = await _send(
+      (base) => http.get(Uri.parse('$base$path'), headers: _headers),
+    );
     if (res.statusCode >= 400) {
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       throw Exception(data['error'] ?? 'HTTP ${res.statusCode}');
@@ -472,10 +519,12 @@ class ApiService {
   /// [GuestClaimError] whose [GuestClaimError.kind] the screen designs for.
   static Future<GuestClaim> claimGuest(String guestNumber, String pin) async {
     await _loadToken();
-    final res = await http.post(
-      Uri.parse('$_base/api/guest/claim'),
-      headers: _headers,
-      body: jsonEncode({'guest_number': guestNumber, 'pin': pin}),
+    final res = await _send(
+      (base) => http.post(
+        Uri.parse('$base/api/guest/claim'),
+        headers: _headers,
+        body: jsonEncode({'guest_number': guestNumber, 'pin': pin}),
+      ),
     );
     Map<String, dynamic> data;
     try {

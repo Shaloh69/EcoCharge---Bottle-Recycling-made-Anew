@@ -66,6 +66,102 @@ void main() {
     });
   });
 
+  group('recover - an open app whose address died', () {
+    test('moves to the new address and says so', () async {
+      final prefs = await _prefs({});
+
+      // The app launched on the old address; the gist now names a fresh one.
+      await ApiEndpoint.resolve(client: _net(gistBody: '{"api":"$_old"}', alive: {_old}), prefs: prefs, gist: _gist);
+      expect(ApiEndpoint.current, _old);
+
+      final moved = await ApiEndpoint.recover(
+        failed: _old,
+        client: _net(gistBody: '{"api":"$_fresh"}', alive: {_fresh}),
+        prefs: prefs,
+        gist: _gist,
+      );
+
+      expect(moved, isTrue);
+      expect(ApiEndpoint.current, _fresh);
+    });
+
+    test('says false when the address did not move (the server is just down)', () async {
+      final prefs = await _prefs({});
+
+      await ApiEndpoint.resolve(client: _net(gistBody: '{"api":"$_old"}', alive: {_old}), prefs: prefs, gist: _gist);
+      final moved = await ApiEndpoint.recover(
+        failed: _old,
+        client: _net(gistBody: '{"api":"$_old"}'),
+        prefs: prefs,
+        gist: _gist,
+      );
+
+      expect(moved, isFalse);
+    });
+
+    test('does not look up again within 10 seconds', () async {
+      final prefs = await _prefs({});
+      final t0 = DateTime(2026, 10, 14, 12);
+
+      await ApiEndpoint.resolve(client: _net(gistBody: '{"api":"$_old"}', alive: {_old}), prefs: prefs, gist: _gist);
+      await ApiEndpoint.recover(failed: _old, client: _net(gistBody: '{"api":"$_old"}'), prefs: prefs, gist: _gist, now: t0);
+      // 5 s later the gist has changed, but the throttle holds.
+      final early = await ApiEndpoint.recover(
+        failed: _old,
+        client: _net(gistBody: '{"api":"$_fresh"}', alive: {_fresh}),
+        prefs: prefs,
+        gist: _gist,
+        now: t0.add(const Duration(seconds: 5)),
+      );
+
+      expect(early, isFalse);
+      expect(ApiEndpoint.current, _old);
+      // After the window it does.
+      final later = await ApiEndpoint.recover(
+        failed: _old,
+        client: _net(gistBody: '{"api":"$_fresh"}', alive: {_fresh}),
+        prefs: prefs,
+        gist: _gist,
+        now: t0.add(const Duration(seconds: 11)),
+      );
+
+      expect(later, isTrue);
+    });
+
+    test('a request that fails after another already moved us on just retries', () async {
+      final prefs = await _prefs({});
+
+      await ApiEndpoint.resolve(client: _net(gistBody: '{"api":"$_fresh"}', alive: {_fresh}), prefs: prefs, gist: _gist);
+      expect(ApiEndpoint.current, _fresh);
+      // `_old` is what the slow request used; the app is already on `_fresh`.
+      expect(await ApiEndpoint.recover(failed: _old), isTrue);
+    });
+
+    test('concurrent failures share one lookup', () async {
+      final prefs = await _prefs({});
+      var gistReads = 0;
+      final net = MockClient((req) async {
+        if (req.url.host == 'gist.githubusercontent.com') {
+          gistReads++;
+
+          return http.Response('{"api":"$_fresh"}', 200);
+        }
+
+        return req.url.host == Uri.parse(_fresh).host
+            ? http.Response('{"status":"ok"}', 200)
+            : http.Response('', 530);
+      });
+
+      await ApiEndpoint.resolve(client: _net(gistBody: '{"api":"$_old"}', alive: {_old}), prefs: prefs, gist: _gist);
+      final results = await Future.wait([
+        for (var i = 0; i < 4; i++) ApiEndpoint.recover(failed: _old, client: net, prefs: prefs, gist: _gist),
+      ]);
+
+      expect(results, everyElement(isTrue));
+      expect(gistReads, 1);
+    });
+  });
+
   group('resolve', () {
     test('uses the gist when its address answers, and remembers it', () async {
       final prefs = await _prefs();

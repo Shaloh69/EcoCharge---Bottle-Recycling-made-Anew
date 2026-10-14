@@ -13,6 +13,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-10-14",
+    title: "The app no longer gets stuck on \"can't reach EcoCharge\"",
+    items: [
+      "Fixed: if the EcoCharge server restarted while the app was open, the app kept trying the old address and showed \"We can't reach EcoCharge right now\" until you closed it completely and opened it again.",
+      "Now the app looks up the new address by itself and tries again, so a server restart no longer needs you to do anything.",
+    ],
+  },
+  {
     date: "2026-10-12",
     title: "Guest accounts now last 3 days",
     items: [

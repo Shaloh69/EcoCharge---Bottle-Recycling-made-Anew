@@ -179,9 +179,64 @@ class ApiEndpoint {
     }
   }
 
+  // ── Looking again when the address stops working ─────────────────────────
+  //
+  // [resolve] runs once, at launch. After a tunnel change (every server restart)
+  // a phone that already had the app open kept calling the dead address until
+  // the app was fully closed: found 2026-10-14, when the user saw "no connection
+  // to the server" while the server was healthy and the gist was current.
+
+  /// Not more often than this, so a server that is simply down is not hammered
+  /// with a gist read and a health check on every failed request.
+  static const recoverEvery = Duration(seconds: 10);
+
+  static DateTime? _lastRecover;
+  static Future<bool>? _recovering;
+
+  /// A request to [failed] could not get through. Look the address up again and
+  /// say whether it moved, i.e. whether the same request is worth sending once
+  /// more. True only when the address is now different: the failed one was a
+  /// dead host, so the request cannot have reached the real server, which makes
+  /// the retry safe even for a POST. Never throws.
+  static Future<bool> recover({
+    required String failed,
+    http.Client? client,
+    SharedPreferences? prefs,
+    String? gist,
+    DateTime? now,
+  }) {
+    // Another request already moved us on while this one was in flight.
+    if (_current != failed) return Future.value(true);
+    // Many requests fail at once when the address dies; they share one lookup.
+    if (_recovering != null) return _recovering!;
+    final t = now ?? DateTime.now();
+
+    if (_lastRecover != null && t.difference(_lastRecover!) < recoverEvery) {
+      return Future.value(false);
+    }
+    _lastRecover = t;
+    final run = () async {
+      try {
+        await resolve(client: client, prefs: prefs, gist: gist);
+
+        return _current != failed;
+      } catch (_) {
+        return false;
+      } finally {
+        _recovering = null;
+      }
+    }();
+
+    _recovering = run;
+
+    return run;
+  }
+
   /// Test seam only.
   static void reset() {
     _current = builtIn;
     source = 'built-in';
+    _lastRecover = null;
+    _recovering = null;
   }
 }
