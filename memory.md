@@ -6,6 +6,10 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-10-14 (late night, later) — THE BARE-BOARD TEST: the crash loop is something wired to ESP32-A
+
+**BARE-BOARD TEST 2026-10-14 23:10-23:20 (user removed ALL wiring from ESP32-A, USB only): ZERO restarts in 10 minutes** (the same board restarted ~9 times per 10 min up to 23:09:25, 276 crashes in a row), with telemetry still flowing at ~108 frames/min and no serial trouble. **So the board, its USB cable and the PC port are fine; something wired to it is what crashes it.** All three ultrasonics read `no_echo_start` and `sensor_link=False` as expected with nothing connected. Next: reconnect in groups, 10 min each, and count `[boot]` events - first everything EXCEPT the top-bin sensor (if stable, that sensor's four wires are the culprit; if not, bisect the rest: motor driver, link to B, entrance, bin-bottom).
+
 ## 2026-10-14 (late night) — ESP firmware cleanup, part 1 (branch `fix/esp-cleanup`; built on the kiosk PC, NOT flashed)
 
 **Started `docs/planning/20-esp-cleanup-session-prompt.md` at the user's request ("back to the esp32 fix up").** Measured first (kiosk bridge log, 22:26): still ~9 boots per 10 min (238 crashes in a row) with the 100 uF capacitor fitted; **bin-top `no_echo_start` on 51 of the last 59 readings (86%)**, entrance 0, bin-bottom 0. Nothing changed at the machine. The decisive physical test (unplug the top sensor's four wires, count restarts for 10 min) still needs the user's hands.
