@@ -513,8 +513,16 @@ Host: `desktop-gklhcri`, reached as documented in
 Tasks; **`/RU SYSTEM /RL HIGHEST` is load-bearing** and Logon Mode must read
 `Interactive/Background`, not "Interactive only" — the latter cannot fire
 `ONSTART` and caused a 7-hour outage before the fix. Docker Desktop
-`AutoStart` is enabled for MySQL; `AutoAdminLogon` is still unset, so an
-unattended reboot with nobody signing in still leaves the database absent.
+`AutoStart` is enabled for MySQL, **but on 2026-10-14 Docker Desktop's engine
+hung after a reboot (`MountDisk/HCS/E_ACCESSDENIED`: it launches with a limited
+token) and the API sat without a database for ~12 h.** Scheduled Task
+`EcoChargeDockerGuard` (`ops/docker_guard.ps1`, `ops/register_docker_guard.ps1`)
+now runs elevated at logon of `transfer`: it does nothing if the engine answers,
+else relaunches Docker Desktop elevated and runs `docker compose up -d`; log
+`D:\EcoCharge\logs\docker_guard.log`. **`AutoAdminLogon` is still unset, so with
+nobody signing in after a reboot neither Docker nor the guard runs** (storing
+that password is the user's call). Never kill `com.docker.service` when
+restarting Docker (it is on-demand and a kill silently repeats a failed try).
 
 Kiosk PC: `ecocharge@100.113.67.13` (Tailscale). Since rev 5.0.0
 (2026-09-11) it is part of the running system, not just a flashing bench:
