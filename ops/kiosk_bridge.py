@@ -120,7 +120,11 @@ ULTRASONIC_LOG_MIN_S = 0.5
 # python process alive. A bound socket is the check that cannot be fooled:
 # process enumeration lies here, because the bridge runs as SYSTEM and a
 # non-elevated query cannot even read its command line.
-SINGLE_INSTANCE_PORT = 49677
+# 47677, NOT 49677 (2026-11-01): 49152-65535 is Windows' dynamic port range. After
+# the kiosk PC rebooted, services.exe took 49677 for itself, every bridge start
+# failed with "another bridge instance is already running", and telemetry was
+# silent until it was found. Keep this below 49152.
+SINGLE_INSTANCE_PORT = 47677
 _instance_lock = None
 
 

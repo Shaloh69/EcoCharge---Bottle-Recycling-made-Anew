@@ -114,7 +114,7 @@ files, then whatever specific phase or doc the current task actually touches.
   each re-detects after 60 s of silence and steals the port back, so telemetry
   arrives in ~15 s bursts with minute-long gaps and *no error anywhere*. Seen
   for real 2026-09-13 when a task restart left the old python process alive.
-  The bridge now claims `127.0.0.1:49677` at startup and exits if it is taken.
+  The bridge now claims `127.0.0.1:47677` (was 49677 until 2026-11-01, when Windows took that port) at startup and exits if it is taken.
   **Do not diagnose this with process lists**: the bridge runs as SYSTEM, so a
   non-elevated `Win32_Process` query returns an empty CommandLine and silently
   matches nothing - it reported "0 bridge processes" while one was running.

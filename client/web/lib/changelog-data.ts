@@ -13,6 +13,43 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-11-11",
+    title: "Meet Buer in full, and the kiosk asks \"Are you still there?\" before it ends your visit",
+    items: [
+      "The app's welcome page, start-up screen and \"time to update\" screen now show Buer standing there in full instead of just her face in a circle.",
+      "At the kiosk, if you stop touching the screen in the middle of a visit, it now waits 3 minutes (it used to be 2) and then asks \"Are you still there?\" with a 30-second countdown. Tap \"I'm still here\" to carry on. If nobody answers, the visit ends so the next person doesn't get your account.",
+    ],
+  },
+  {
+    date: "2026-10-30",
+    title: "A gentler belt, a clearer \"please take your bottle\", and a new points table",
+    items: [
+      "When you put a bottle in, the belt now moves it forward for just half a second and then stops, and stays stopped while the kiosk checks it. It used to keep nudging it along.",
+      "If the bottle is accepted, it drops into the bin as before. If it isn't, the screen says \"PLEASE GET THE BOTTLE\" and the belt stays still - nothing is pulled back out at you. Take your bottle off the belt and you can try again.",
+      "The kiosk keeps looking at the belt after that, and only lets the next bottle in once nothing is left on it.",
+      "The kiosk's bottle recognition was updated again and now knows a 350 mL bottle as its own size.",
+      "Points per bottle now follow the new table: 190 mL = 0.5, 237-290 mL = 1, 350-500 mL = 3, 1000 mL = 5, 1500-1750 mL = 8, 2000 mL = 10. The change: a 350 mL bottle now earns 3 points instead of 1. One point is still one minute of charging.",
+    ],
+  },
+  {
+    date: "2026-10-21",
+    title: "The kiosk now knows more bottle sizes, and turns away what isn't a plastic bottle",
+    items: [
+      "The kiosk's bottle recognition was retrained. It now tells 237 mL, 290 mL and 1.75 L bottles apart from the other sizes, so each one is measured as its own size.",
+      "Things that are not PET plastic bottles are now recognised as such and turned away at the kiosk, with no credits.",
+      "Credits for each bottle size work the same as before.",
+    ],
+  },
+  {
+    date: "2026-10-15",
+    title: "The bin-full gauge reads the bin properly",
+    items: [
+      "The two sensors that watch the bin were moved to look across it at different heights. The gauge now reads empty, about half full, or full, instead of staying at 0% on a half-full bin.",
+      "A bottle dropping past a sensor no longer makes the gauge jump: the level has to hold for a few seconds before the kiosk believes it.",
+      "When the bin reads full, the kiosk stops accepting bottles until it is emptied, as before.",
+    ],
+  },
+  {
     date: "2026-10-14",
     title: "The app no longer gets stuck on \"can't reach EcoCharge\"",
     items: [

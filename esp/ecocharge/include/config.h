@@ -46,7 +46,7 @@
 // System Identity
 // ----------------------------------------------------------------------------
 #define LOG_TAG             "ECOCHARGE"
-#define FIRMWARE_VERSION    "5.12.1"
+#define FIRMWARE_VERSION    "5.13.1"
 
 // ----------------------------------------------------------------------------
 // Conveyor Motor — L298N H-Bridge Driver
@@ -194,21 +194,19 @@
 // ----------------------------------------------------------------------------
 // Bottle FSM
 // ----------------------------------------------------------------------------
-#define BOTTLE_SCAN_INTERVAL_MS    2000   // nudge bottle every 2 s during scanning
-#define BOTTLE_NUDGE_FORWARD_MS     300   // forward pulse duration per nudge
+#define BOTTLE_SCAN_INTERVAL_MS    2000   // UNUSED since 5.13.0 (no repeat nudges); protocol default only
+#define BOTTLE_NUDGE_FORWARD_MS     500   // the one belt move when a bottle arrives, then stop and wait for the AI
 #define BOTTLE_BIN_TIMEOUT_MS      8000   // max time to wait for bin confirmation
+#define BOTTLE_DROP_EXTRA_MS       1500   // belt keeps running this long AFTER the bin sensor sees the bottle (5.13.1, user 2026-11-01)
 #define BOTTLE_FSM_TASK_STACK      4096
 #define BOTTLE_FSM_TASK_PRIORITY      6
 
 // SCANNING has no natural exit if no approve/reject command ever arrives
 // (browser crash, AI down, or a bottle triggering the entrance sensor with
-// no active kiosk session). 60s covers >=4 full worst-case AI attempts
-// (the /api/detect proxy caps ~12s each) plus command-poll latency, bounding
-// conveyor wear to <=30 nudges instead of unbounded. On timeout, the FSM
-// transitions to REJECTING so an unreadable object is physically returned.
-// Proposed in AUDIT.md, code implemented 2026-08-11 — not yet flashed
-// (explicit hardware sign-off required first, see docs/planning §3.2).
+// no active kiosk session). After this long the FSM goes to HOLDING: the belt
+// stays stopped (it is not reversed since 5.13.0) until the kiosk clears it.
 #define BOTTLE_SCAN_TIMEOUT_MS    60000
+#define BOTTLE_HOLD_MAX_MS       600000   // longest the belt waits, stopped, for the kiosk to say it is clear
 
 // CONFIRMING re-check: if DROPPING times out without a bin-sensor hit, a
 // single missed ultrasonic reading is indistinguishable from "bottle never

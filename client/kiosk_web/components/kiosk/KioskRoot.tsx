@@ -20,7 +20,11 @@ const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1", 10);
 /** How often the screen asks whether the admin has taken it out of service. */
 const DATASET_POLL_MS = 3_000;
 const HOME_IDLE_MS = 30_000;
-const AWAY_IDLE_MS = 120_000;
+// Inside a visit (user, 2026-11-11: "give it more time and a notification"):
+// 3 minutes of nothing, then "Are you still there?" for 30 s, then the visit
+// ends. Was a silent 2 minutes.
+const AWAY_IDLE_MS = 180_000;
+const STILL_THERE_SECONDS = 30;
 /**
  * The longest a page may hold the idle timer off (scanning, waiting for the
  * bin). A real scan or bin wait is seconds; a page stuck in its suspended
@@ -75,6 +79,9 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
   const resetLanguageRef = useRef(resetLanguage);
 
   const [showIdle, setShowIdle] = useState(false);
+  // "Are you still there?" countdown (seconds left), or null when not asked.
+  const [askLeft, setAskLeft] = useState<number | null>(null);
+  const askRef = useRef(false);
   const dataset = useDatasetState();
 
   // Dataset gathering (2026-10-12): while the admin has this kiosk out of
@@ -163,13 +170,22 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
 
     timerRef.current = setTimeout(() => {
       if (suspendedRef.current) return; // safety net if suspension raced the timeout
+      // Inside a visit, ask first; at home the attract screen needs no warning.
+      if (!isHomeRef.current && window.location.pathname !== "/dataset") {
+        askRef.current = true;
+        setAskLeft(STILL_THERE_SECONDS);
+
+        return;
+      }
       goIdle();
     }, ms);
   }, [goIdle]);
 
   // User activity → reset timer (skip while idle screen is visible).
   const resetIdle = useCallback(() => {
-    if (idleRef.current) return;
+    // While asked, only the button counts: a stray touch must not hide the
+    // question and leave the visit open for someone who has gone.
+    if (idleRef.current || askRef.current) return;
     startTimer();
   }, [startTimer]);
 
@@ -208,6 +224,27 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
       if (suspendCapRef.current) clearTimeout(suspendCapRef.current);
     };
   }, []);
+
+  // Count the "still there?" question down; at zero the visit ends.
+  useEffect(() => {
+    if (askLeft === null) return;
+    if (askLeft <= 0) {
+      askRef.current = false;
+      setAskLeft(null);
+      goIdle();
+
+      return;
+    }
+    const t = setTimeout(() => setAskLeft((n) => (n === null ? null : n - 1)), 1000);
+
+    return () => clearTimeout(t);
+  }, [askLeft, goIdle]);
+
+  const stillHere = useCallback(() => {
+    askRef.current = false;
+    setAskLeft(null);
+    startTimer();
+  }, [startTimer]);
 
   // Dismiss idle screen → hide overlay and restart timer for current page.
   const handleDismiss = useCallback(() => {
@@ -285,6 +322,29 @@ function KioskRootInner({ children }: { children: React.ReactNode }) {
           </motion.div>
         </div>
       </div>
+
+      {/* "Are you still there?" - the visit ends when the count reaches zero */}
+      {askLeft !== null && (
+        <div
+          aria-live="assertive"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-8"
+          role="alertdialog"
+        >
+          <div className="w-full max-w-xl rounded-3xl bg-ec-ground p-10 text-center text-ec-ink shadow-2xl">
+            <h2 className="text-5xl font-extrabold">Are you still there?</h2>
+            <p className="mt-4 text-2xl">
+              Your visit ends in {askLeft} second{askLeft === 1 ? "" : "s"}.
+            </p>
+            <button
+              className="mt-8 min-h-20 w-full rounded-full bg-ec-cta px-8 text-3xl font-bold text-ec-on-cta"
+              type="button"
+              onClick={stillHere}
+            >
+              I&apos;m still here
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Idle overlay — covers full viewport only when triggered */}
       <AnimatePresence>

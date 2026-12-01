@@ -6,6 +6,29 @@ Decisions made across sessions that aren't recoverable by reading the code alone
 
 ---
 
+## 2026-11-01 - Firmware 5.13.0 / 5.13.1 flashed; the bridge's lock port was taken by Windows
+
+**Flashed (user: "FLASH Now please", then "flash now"):** ESP32-A 5.13.0 on 10-30 and 5.13.1 on 11-01, both `UPLOAD OK` (3x `Hash of data verified`, no failure markers, COM9). 5.13.1 adds `BOTTLE_DROP_EXTRA_MS` = 1500: after the bin sensor sees the bottle the belt keeps running 1.5 s, then stops (it used to stop the instant the beam broke). No bin hit still stops at the 8 s timeout. The boot event was NOT read after either flash (the bridge reopens the port after the board has booted), so the running version is inferred from the image, not read from the board. Backups of the kiosk PC's old firmware source: `C:\Users\EcoCharge\Documents\esp_a_backup_20261030_193835` and `..._20261101_232327`.
+
+**Found while checking the flash: the bridge had not run since the kiosk PC rebooted (10-31 ~19:00 and again 11-01 23:13).** Every start logged "another bridge instance is already running". It was not a second bridge: `services.exe` (pid 680) was listening on 0.0.0.0:49677, the bridge's single-instance lock port, which sits inside Windows' dynamic range (49152-65535). Killing python changed nothing. Fix: `SINGLE_INSTANCE_PORT` is now 47677 (below the range), patched in the repo and in the deployed `C:\Users\EcoCharge\Documents\kiosk_bridge.py` (backup `.prev_20261101`); CLAUDE.md updated. Verified: bridge `Running`, serial open on COM9, API log shows telemetry about twice a second, 0 POST failures. **Machine telemetry was missing from the API for roughly 28 h before this** (the 10-30 flash check had worked because 49677 was still free then). Lesson: a "single instance" lock must not live in the OS's dynamic port range, and "another instance is running" with no process found is a port question, not a process question.
+
+**Open:** the bin gauge reads 50% right now (bottom sideways sensor ~31 cm against a 38 cm wall), so something is in front of it; not checked whether that is real fill. Belt behaviour with a real bottle is still untested.
+
+## 2026-10-30 - New points table, t27 model, one-move belt and "PLEASE GET THE BOTTLE" (deployed; firmware NOT flashed)
+
+**Asked for:** the revised Table 2.3, the new `t27.pt`, and a reworked conveyor: belt moves 0.5 s when the entrance sensor fires, stops, waits for the AI; correct -> drop, not correct -> the kiosk says PLEASE GET THE BOTTLE; the AI keeps checking and a new insert is allowed only when the belt is empty.
+
+**Deployed and checked live (user: "deploy everything now"):**
+- Points: `credit_t3_min_ml` 500 -> 350 (350-500 mL = 3). Live `/api/kiosk/tariff` reads 190-236=0.5, 237-349=1, 350-999=3, 1000-1499=5, 1500-1999=8, 2000+=10. A 350 mL bottle used to earn 1.
+- AI: `best_detector_t27.pt` (10 classes, adds `350ml`), `YOLO_WEIGHTS` switched, startup log shows the ten classes and `volume source=DETECTOR`. `non_pet` now returns `detected=false` PLUS `non_pet=true` so the kiosk can tell a can from an empty belt. Rollback: one `.env` line (t16 and v3 files kept).
+- API: `POST /api/kiosk/bottle/clear` queues `clear_conveyor` (401 unauthenticated, not 404); admin command whitelist has it; conveyor default `nudge_ms` 300 -> 500.
+- Kiosk screen: 3 looks at the still bottle, then "PLEASE GET THE BOTTLE" and a check loop (3 empty camera looks in a row AND the entrance sensor clear, an AI error counts as unknown), then `clear`. Gives up after 120 s without clearing.
+- Website changelog entry 2026-10-30 live.
+
+**NOT done - firmware 5.13.0 is built (laptop, `[SUCCESS]`, 223,913 B flash) but not flashed.** The kiosk PC (`desktop-5nrh6ug`) has been offline since ~10-28, so there is no telemetry and nothing could be flashed. Until A is flashed the live system runs the OLD firmware with the NEW kiosk screen: the belt still nudges every 2 s and a rejected bottle is still reversed, and `clear_conveyor` comes back as `unknown_cmd` (harmless). New behaviour: `holding` state, belt not reversed, 10-minute hold limit, `hold` / `hold_cleared` events. Flash A alone (link and telemetry frame unchanged).
+
+**Limits to remember:** the camera AI knows bottles and `non_pet` only, so a hand or a phone looks empty to it; the entrance sensor covers only the slot area. The laptop's PlatformIO ESP-IDF was re-downloaded (it had been left partial on 10-14).
+
 ## 2026-10-15 (just after midnight) — Step 2: ESP32-A with ONLY the top-bin sensor connected
 
 User reconnected only the top-bin sensor at ~23:35:30. **One restart at 23:35:55 as it was plugged in (normal when wiring a live board), then 10 quiet minutes, then two restarts at 23:46 (`task_wdt`, `int_wdt`)** - against 0 in 10 min fully bare and ~9 per 10 min fully wired. The sensor itself returned `no_echo_start` on 55 of 56 readings (one `0.0 cm` at connect): connected but not working. **Leans toward that sensor's harness being involved, NOT proven:** two restarts is a thin sample and it is not known whether anything was touched at 23:46. Discriminating next steps (cheapest first): (a) leave it untouched 10 more minutes for a clean rate; (b) a meter on the sensor's own VCC/GND while it runs (a module returning no echo 98% of the time is probably not getting a full 5 V or a solid ground); (c) wiggle each of its four wires with the bridge log tailing; (d) swap the module with the working bin-bottom one on the same wires.

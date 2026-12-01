@@ -39,10 +39,10 @@ import {
 const defaults = conveyorValuesFrom({});
 
 describe("conveyor fields", () => {
-  it("defaults equal the firmware's old compile-time constants", () => {
+  it("defaults equal the firmware's compile-time constants (nudge 500 ms since 5.13.0)", () => {
     expect(defaults).toMatchObject({
       scan_ms: 2000,
-      nudge_ms: 300,
+      nudge_ms: 500,
       scan_timeout_s: 60,
       bin_ms: 8000,
       recheck_ms: 4000,

@@ -29,6 +29,43 @@ Newest first. Keep each field factual and say how each claim was verified.
 
 ---
 
+## 2026-12-01 07:40 - every EcoCharge scheduled task was Disabled; rotation 33
+
+- **Shape:** host up since 11-18, but all 16 EcoCharge tasks read `Disabled` (not Docker guard), so no service or tunnel had started. The user asked for "everything back on".
+- **Fix:** `Enable-ScheduledTask` on each, then `brownout_recovery.ps1`: four ports up in 25 s; the AI server took ~40 s more to bind (log showed t27, ten classes). Who disabled them is unknown.
+- **Re-point:** `repoint_tunnels.ps1` (no BOM), gist read back, `kiosk_web` + `web_console` rebuilt (first parallel build failed in `next/font` reading Google's response; rebuilt one at a time) and swapped, API `Ready` in 28 s.
+- **Verified:** app-config shows the new URLs and 1.4.5; CORS allows the new kiosk and admin origins; health-ai/health-backend online; served APK hash = built hash.
+- **NOT done: the kiosk PC (`desktop-5nrh6ug`) did not answer SSH and Tailscale showed it offline, so no bridge, no machine telemetry and no touchscreen reload.**
+
+## 2026-11-13 12:45 - host rebooted 11-12 04:33 (user asked for a server reset); rotation 32
+
+- **Shape:** host restart, kiosk PC stayed up. After the 11-11 release attempt the host's SSH had been hanging; after the restart it answered normally. All five ports came up by themselves, MySQL healthy; every tunnel hostname had rotated.
+- **Recovery run:** `brownout_recovery.ps1` -> `repoint_tunnels.ps1` (BOM check clean) -> gist read back from the raw URL -> `kiosk_web` and `web_console` rebuilt locally (new host in `.next/static`, old host in none) and swapped via staging -> API restarted (`[Startup] Ready`, 48 s) -> kiosk Edge relaunched in 8 s.
+- **Also finished the app 1.4.5 release that the SSH hang had cut short:** APK uploaded and installed only after its SHA-256 matched the build (`4B87CB43...`), previous kept as `ecocharge-1.4.4.apk.bak`; `LATEST_APP_VERSION=1.4.5` (`.env.prev_20261113` kept). Live: card reads v1.4.5, served hash = built hash, changelog shows the 2026-11-11 entry.
+- **Verified:** `/api/app-config` new URLs and 1.4.5; CORS allows the new kiosk and admin origins; kiosk health-ai and health-backend online; telemetry flowing.
+- **Found:** a stray entrance detection (no visit active) puts ESP32-A in `holding` for the full 10-minute limit (seen 11-12 twice, 11-13 12:35). Nothing clears it because no kiosk session exists to send `clear_conveyor`.
+
+## 2026-10-26 21:10 - host restarted 19:15 (kiosk PC stayed up); rotation 31
+
+- **Shape:** host-only restart. The kiosk PC's last boot was 10-25 16:32, so power was
+  not lost site-wide. The host was already up ~1 h 45 min when noticed.
+- **Came back on its own?** Yes: all five ports bound, all five tunnels answered from
+  outside, telemetry was already arriving (`POST /telemetry 200`). Only the clients were stale.
+- **Recovery run:** `brownout_recovery.ps1` -> `repoint_tunnels.ps1` (BOM check clean) ->
+  gist `endpoint.json` updated and read back from the raw URL -> `kiosk_web` and
+  `web_console` rebuilt locally (new host in `.next/static`, old host in none) and swapped
+  via staging -> API restarted (`[Startup] Ready` after 8 s) -> kiosk Edge closed, supervisor
+  relaunched it in 6 s.
+- **Verified:** `/api/app-config` shows the new download/kiosk/website URLs; CORS preflight
+  allows the new kiosk and admin origins; kiosk `/api/health-ai` and `/api/health-backend`
+  both `online:true`.
+- **Two slips of mine, both harmless but worth knowing:** a stray `deploy_api.ps1` ran with
+  the 10-15 tarball (the same build already live; the previous dist is kept as
+  `dist_prev_20261026_210734`), and the first two `swap_next` calls failed on a mangled
+  tarball path, which left the old builds running until the retry.
+- **Not done:** the Flutter fallback address in `api_endpoint.dart` still names an old
+  tunnel. The app reads the gist first, so no APK rebuild was made (any rebuild is a release).
+
 ## 2026-10-14 17:20 - host rebooted 05:33; Docker could not start its engine, so MySQL and the API were down ~12 h (rotation 30)
 - Detected by: the user ("the server is down"); every tunnel returned no answer, host SSH worked.
 - Down for: from the 05:33 reboot to ~18:00 (the API log shows it retrying the database from boot).

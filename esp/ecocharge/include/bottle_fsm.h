@@ -6,14 +6,20 @@
 //
 // States:
 //   IDLE        — No bottle. Conveyor stopped. Watching entrance sensor.
-//   SCANNING    — Bottle detected. Conveyor slow. Auto-nudging every
-//                 BOTTLE_SCAN_INTERVAL_MS so the kiosk camera gets fresh angles.
-//                 Kiosk sends approve_bottle or reject_bottle command.
+//   SCANNING    — Bottle detected. The belt moves ONCE, for nudge_ms (0.5 s),
+//                 then STOPS and stays stopped while the kiosk camera and the
+//                 AI look at the still bottle (A 5.13.0; before that it nudged
+//                 every 2 s). Kiosk sends approve_bottle or reject_bottle.
 //   DROPPING    — AI approved. Conveyor fast-forward. Watching bin sensors.
 //   CONFIRMING  — Conveyor stopped at bin. Waiting for bin sensor within
 //                 BOTTLE_BIN_TIMEOUT_MS. Reports bottle_in_bin via telemetry.
-//   REJECTING   — AI rejected. Conveyor reverse at medium speed until the
-//                 entrance sensor clears (bottle exits). Then back to IDLE.
+//   HOLDING     — AI rejected (or no verdict arrived). The belt stays STOPPED,
+//                 nothing is reversed: the kiosk tells the person to take the
+//                 bottle. The entrance sensor is NOT trusted here - a bottle
+//                 that moved past it still sits on the belt - so the board
+//                 waits for clear_conveyor from the kiosk, which sends it only
+//                 once the camera AI and the entrance sensor both say the belt
+//                 is empty. Fail-safe: leaves by itself after BOTTLE_HOLD_MAX_MS.
 // ============================================================================
 
 #include <stdbool.h>
@@ -24,7 +30,7 @@ typedef enum {
     BOTTLE_FSM_SCANNING,
     BOTTLE_FSM_DROPPING,
     BOTTLE_FSM_CONFIRMING,
-    BOTTLE_FSM_REJECTING,
+    BOTTLE_FSM_HOLDING,
     BOTTLE_FSM_DATASET,   // dataset gathering: belt runs on a lease, FSM ignores bottles
 } bottle_fsm_state_t;
 
@@ -36,12 +42,12 @@ typedef enum {
  * belt or run it forever.
  */
 typedef struct {
-    uint16_t scan_interval_ms;   // between nudges while scanning
-    uint16_t nudge_ms;           // forward pulse per nudge
+    uint16_t scan_interval_ms;   // UNUSED since 5.13.0 (no repeat nudges); kept for the protocol
+    uint16_t nudge_ms;           // the one belt move when a bottle arrives (0.5 s)
     uint16_t scan_timeout_s;     // give up waiting for a verdict and eject
     uint16_t bin_timeout_ms;     // wait for the bin sensors after an approve
     uint16_t bin_recheck_ms;     // extra re-check if that wait found nothing
-    uint16_t reject_timeout_ms;  // longest reverse when ejecting a bottle
+    uint16_t reject_timeout_ms;  // UNUSED since 5.13.0 (a rejected bottle is not reversed); kept for the protocol
     uint16_t settle_ms;          // pause after the verdict before idle
     uint8_t  speed_scan;         // % while scanning / nudging
     uint8_t  speed_fast;         // % while dropping into the bin
@@ -78,6 +84,13 @@ void bottle_fsm_approve(void);
  * @brief Called by api_client when a reject_bottle command arrives.
  */
 void bottle_fsm_reject(void);
+
+/**
+ * @brief Called when a clear_conveyor command arrives: the kiosk has checked
+ *        that nothing is left on the belt. Leaves HOLDING for IDLE. Ignored in
+ *        any other state.
+ */
+void bottle_fsm_clear(void);
 
 /**
  * @brief Return the current FSM state (for telemetry reporting).

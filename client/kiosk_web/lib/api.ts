@@ -352,9 +352,18 @@ export const kioskApi = {
       },
     ),
 
-  // AI rejected — tell ESP32 to reverse belt and eject bottle
+  // AI rejected — the belt STOPS and holds (A 5.13.0; it no longer reverses).
+  // The screen asks the person to take the bottle, then calls clearBelt.
   rejectBottle: (session_id: number) =>
     req<{ rejected: boolean }>(`${API}/api/kiosk/bottle/reject`, {
+      method: "POST",
+      body: JSON.stringify({ session_id }),
+    }),
+
+  // The belt is empty (camera AI and entrance sensor agree): let the board
+  // accept the next bottle.
+  clearBelt: (session_id: number) =>
+    req<{ cleared: boolean }>(`${API}/api/kiosk/bottle/clear`, {
       method: "POST",
       body: JSON.stringify({ session_id }),
     }),
@@ -717,6 +726,8 @@ export interface ChargingSession {
 }
 export interface DetectionResult {
   detected: boolean;
+  /** An object is on the belt that is not a PET bottle (t16+ detector). */
+  non_pet?: boolean;
   confidence: number;
   brand: string;
   brand_confidence: number;

@@ -18,23 +18,21 @@
 //
 // The kiosk web app controls the scan loop (takes photos, calls AI).
 // The FSM only controls the mechanical side:
-//   • Starts conveyor slow when bottle arrives
-//   • Auto-nudges on BOTTLE_SCAN_INTERVAL_MS so the camera gets new angles
-
-
-
-
-
-
-
-
+//   • When a bottle arrives the belt moves ONCE (nudge_ms, 0.5 s) and stops;
+//     it stays stopped while the AI looks (A 5.13.0)
 //   • On approve → ramps to fast speed → drops bottle → waits for bin confirm
-//   • On reject  → reverses until entrance clears → returns to idle
+//   • On reject  → belt stays STOPPED (HOLDING); the kiosk asks the person to
+//                  take the bottle and sends clear_conveyor when the belt is empty
 // ============================================================================
 
 static volatile bottle_fsm_state_t s_state          = BOTTLE_FSM_IDLE;
 static volatile bool               s_approve_req     = false;
 static volatile bool               s_reject_req      = false;
+static volatile bool               s_clear_req       = false;
+// After the bin sensor sees the bottle the belt keeps running for
+// BOTTLE_DROP_EXTRA_MS so it is certainly carried over the edge (A 5.13.1).
+static bool                        s_drop_run_on     = false;
+static TickType_t                  s_drop_hit_tick   = 0;
 static volatile bool               s_bin_confirmed   = false;
 static volatile bool               s_scan_timed_out  = false;
 // Whether this drop's bin_result event already went out (from DROPPING on a
@@ -94,7 +92,7 @@ bool bottle_fsm_set_config(conveyor_cfg_t *c)
     c->scan_timeout_s    = _clamp16(c->scan_timeout_s, 10, 300, &ch);
     c->bin_timeout_ms    = _clamp16(c->bin_timeout_ms, 2000, 30000, &ch);
     c->bin_recheck_ms    = _clamp16(c->bin_recheck_ms, 0, 10000, &ch);
-    c->reject_timeout_ms = _clamp16(c->reject_timeout_ms, 2000, 60000, &ch);
+    c->reject_timeout_ms = _clamp16(c->reject_timeout_ms, 2000, 60000, &ch); // unused since 5.13.0
     c->settle_ms         = _clamp16(c->settle_ms, 200, 5000, &ch);
     // Below ~20 % the motor stalls instead of turning.
     uint8_t *sp[4] = { &c->speed_scan, &c->speed_fast, &c->speed_reverse, &c->speed_dataset };
@@ -135,6 +133,8 @@ static void _enter_idle(void)
     conveyor_stop();
     s_approve_req = false;
     s_reject_req  = false;
+    s_clear_req   = false;
+    s_drop_run_on = false;
     _set_state(BOTTLE_FSM_IDLE);
 }
 
@@ -145,10 +145,9 @@ static void _bottle_fsm_task(void *arg)
 {
     ESP_LOGI(LOG_TAG, "Bottle FSM task started");
 
-    TickType_t scan_last_nudge   = 0;
-    TickType_t scan_start_tick   = 0;
-    TickType_t drop_start_tick   = 0;
-    TickType_t reject_start_tick = 0;
+    TickType_t scan_start_tick = 0;
+    TickType_t drop_start_tick = 0;
+    TickType_t hold_start_tick = 0;
 
     while (1) {
         // ---- Dataset gathering (A 5.12.0) --------------------------------
@@ -186,36 +185,45 @@ static void _bottle_fsm_task(void *arg)
         // ----------------------------------------------------------------
         case BOTTLE_FSM_IDLE:
             if (ultrasonic_bottle_at_entrance()) {
-                ESP_LOGI(LOG_TAG, "Bottle detected at entrance — starting scan");
+                ESP_LOGI(LOG_TAG, "Bottle detected at entrance - one move, then wait for the AI");
                 s_bin_confirmed  = false;
                 s_scan_timed_out = false;
+                scan_start_tick  = xTaskGetTickCount();
+                _set_state(BOTTLE_FSM_SCANNING);
+                // Tell the kiosk NOW, not in the next 2 s telemetry frame, so
+                // its scan loop is already waiting when the belt stops.
+                host_link_send_event("bottle_detected", "");
+
+                // The ONE move (A 5.13.0): nudge_ms (0.5 s), then stop. The
+                // bottle sits still from here until the AI answers. Before
+                // this the belt ran on until the first 2 s nudge and then
+                // kept nudging, so the bottle was never still for long.
                 conveyor_set_speed(s_cfg.speed_scan);
                 conveyor_forward();
-                scan_last_nudge = xTaskGetTickCount();
-                scan_start_tick = scan_last_nudge;
-                _set_state(BOTTLE_FSM_SCANNING);
-                // Tell the kiosk NOW, not in the next 2 s telemetry frame. The
-                // deposit screen only starts its scan loop on bottleAtEntrance
-                // and then waits for a nudge_done; learning late meant it
-                // missed the first belt stop and waited a whole extra cycle,
-                // so the belt ran with no scan ("motor turned on but it did not
-                // scan right away", 2026-09-24).
-                host_link_send_event("bottle_detected", "");
+                vTaskDelay(pdMS_TO_TICKS(s_cfg.nudge_ms));
+                conveyor_stop();
+
+                // The belt has stopped: the kiosk captures on this event.
+                s_nudge_seq++;
+                char f[64];
+                snprintf(f, sizeof(f), "\"seq\":%lu,\"still_ms\":%d",
+                         (unsigned long)s_nudge_seq, 0);
+                host_link_send_event("nudge_done", f);
             }
             break;
 
         // ----------------------------------------------------------------
         case BOTTLE_FSM_SCANNING:
-            // No approve/reject ever arrived — browser crash, AI down, or
-            // a bottle triggering the entrance sensor with no active
-            // session. Bound conveyor wear instead of nudging forever.
+            // No approve/reject ever arrived - browser crash, AI down, or a
+            // bottle triggering the entrance sensor with no active session.
+            // The belt is already stopped; hold it that way (nothing is
+            // reversed) until the kiosk or the hold limit clears it.
             if (pdTICKS_TO_MS(xTaskGetTickCount() - scan_start_tick) >= (uint32_t)s_cfg.scan_timeout_s * 1000) {
-                ESP_LOGW(LOG_TAG, "Scan timeout — no approve/reject received, ejecting");
+                ESP_LOGW(LOG_TAG, "Scan timeout - no approve/reject received, holding");
                 s_scan_timed_out = true;
-                conveyor_set_speed(s_cfg.speed_reverse);
-                conveyor_reverse();
-                reject_start_tick = xTaskGetTickCount();
-                _set_state(BOTTLE_FSM_REJECTING);
+                hold_start_tick = xTaskGetTickCount();
+                host_link_send_event("hold", "\"why\":\"scan_timeout\"");
+                _set_state(BOTTLE_FSM_HOLDING);
                 break;
             }
 
@@ -233,52 +241,11 @@ static void _bottle_fsm_task(void *arg)
             }
             if (s_reject_req) {
                 s_reject_req = false;
-                ESP_LOGI(LOG_TAG, "Bottle rejected — reversing out");
-                conveyor_set_speed(s_cfg.speed_reverse);
-                conveyor_reverse();
-                reject_start_tick = xTaskGetTickCount();
-                _set_state(BOTTLE_FSM_REJECTING);
+                ESP_LOGI(LOG_TAG, "Bottle rejected - belt stays stopped, waiting for it to be taken");
+                hold_start_tick = xTaskGetTickCount();
+                host_link_send_event("hold", "\"why\":\"reject\"");
+                _set_state(BOTTLE_FSM_HOLDING);
                 break;
-            }
-
-            // Auto-nudge pattern: forward BOTTLE_NUDGE_FORWARD_MS,
-            // pause BOTTLE_NUDGE_PAUSE_MS, repeat every BOTTLE_SCAN_INTERVAL_MS.
-            // The kiosk camera takes a photo during the pause window.
-            {
-                TickType_t now = xTaskGetTickCount();
-                uint32_t elapsed_ms = pdTICKS_TO_MS(now - scan_last_nudge);
-
-                if (elapsed_ms >= s_cfg.scan_interval_ms) {
-                    // Nudge forward
-                    conveyor_set_speed(s_cfg.speed_scan);
-                    conveyor_forward();
-                    vTaskDelay(pdMS_TO_TICKS(s_cfg.nudge_ms));
-                    conveyor_stop();
-                    scan_last_nudge = xTaskGetTickCount();
-
-                    // TELL THE KIOSK the belt just stopped.
-                    //
-                    // This line used to be an ESP_LOGD that went nowhere, and
-                    // the kiosk guessed instead: it waited a blind
-                    // SCAN_INTERVAL_MS between captures, free-running against
-                    // this loop's own 2 s timer. Two independent 2 s timers
-                    // drift, so a capture could land inside the
-                    // BOTTLE_NUDGE_FORWARD_MS window while the bottle was
-                    // MOVING - a blurred frame handed to the classifier, and
-                    // nothing anywhere said that was why a scan failed.
-                    //
-                    // Emitting it as an event rather than a telemetry field is
-                    // deliberate: telemetry goes out on its own 2 s timer, so a
-                    // field could arrive up to a full cycle late and be useless
-                    // for synchronising a 1.7 s window. An event goes on the
-                    // wire immediately.
-                    s_nudge_seq++;
-                    char f[64];
-                    snprintf(f, sizeof(f), "\"seq\":%lu,\"still_ms\":%d",
-                             (unsigned long)s_nudge_seq,
-                             s_cfg.scan_interval_ms - s_cfg.nudge_ms);
-                    host_link_send_event("nudge_done", f);
-                }
             }
             break;
 
@@ -289,7 +256,12 @@ static void _bottle_fsm_task(void *arg)
             // ~0.1 s, and a sweep that samples each sensor every few hundred ms
             // simply misses it. One hit is enough (see ultrasonic.c _bin_hit).
             if (ultrasonic_read_bin_fast()) {
-                conveyor_stop();
+                // The belt is NOT stopped here any more (A 5.13.1): it runs on
+                // for BOTTLE_DROP_EXTRA_MS after the hit and is stopped by
+                // _enter_idle() once CONFIRMING has waited that out. Stopping
+                // the instant the beam broke could leave the bottle on the lip.
+                s_drop_run_on   = true;
+                s_drop_hit_tick = xTaskGetTickCount();
                 s_bin_confirmed = true;
                 ESP_LOGI(LOG_TAG, "Bottle confirmed in bin");
                 // Now, not in the next telemetry frame: the kiosk is waiting.
@@ -355,17 +327,32 @@ static void _bottle_fsm_task(void *arg)
             // After one telemetry cycle, return to idle.
             // Give telemetry task ~TELEMETRY_POST_MS + margin to pick it up.
             vTaskDelay(pdMS_TO_TICKS(s_cfg.settle_ms));
+            if (s_drop_run_on) {
+                // Belt still running from the hit: make the run-on a full
+                // BOTTLE_DROP_EXTRA_MS even when the settle pause was shorter.
+                uint32_t since_hit = pdTICKS_TO_MS(xTaskGetTickCount() - s_drop_hit_tick);
+                if (since_hit < BOTTLE_DROP_EXTRA_MS) {
+                    vTaskDelay(pdMS_TO_TICKS(BOTTLE_DROP_EXTRA_MS - since_hit));
+                }
+            }
             _enter_idle();
             break;
 
         // ----------------------------------------------------------------
-        case BOTTLE_FSM_REJECTING:
-            // Run in reverse until entrance clears or 10 s safety timeout
-            if (!ultrasonic_bottle_at_entrance()) {
-                ESP_LOGI(LOG_TAG, "Bottle ejected — returning to idle");
+        case BOTTLE_FSM_HOLDING:
+            // The belt is stopped and the entrance sensor is deliberately NOT
+            // read: a bottle that moved past it is still on the belt. Only
+            // the kiosk can say the belt is empty (camera AI + entrance sensor).
+            s_approve_req = false;
+            s_reject_req  = false;
+            if (s_clear_req) {
+                s_clear_req = false;
+                ESP_LOGI(LOG_TAG, "Belt cleared by the kiosk - back to idle");
+                host_link_send_event("hold_cleared", "\"why\":\"clear\"");
                 _enter_idle();
-            } else if (pdTICKS_TO_MS(xTaskGetTickCount() - reject_start_tick) >= s_cfg.reject_timeout_ms) {
-                ESP_LOGW(LOG_TAG, "Reject timeout — forcing idle (sensor stuck?)");
+            } else if (pdTICKS_TO_MS(xTaskGetTickCount() - hold_start_tick) >= BOTTLE_HOLD_MAX_MS) {
+                ESP_LOGW(LOG_TAG, "Hold limit reached with no clear - back to idle");
+                host_link_send_event("hold_cleared", "\"why\":\"timeout\"");
                 _enter_idle();
             }
             break;
@@ -403,6 +390,12 @@ void bottle_fsm_reject(void)
     s_reject_req = true;
 }
 
+void bottle_fsm_clear(void)
+{
+    // Only meaningful while holding; anything else is a stale or stray command.
+    if (s_state == BOTTLE_FSM_HOLDING) s_clear_req = true;
+}
+
 bottle_fsm_state_t bottle_fsm_get_state(void)
 {
     return s_state;
@@ -415,7 +408,7 @@ const char *bottle_fsm_state_str(void)
     case BOTTLE_FSM_SCANNING:    return "scanning";
     case BOTTLE_FSM_DROPPING:    return "dropping";
     case BOTTLE_FSM_CONFIRMING:  return "confirming";
-    case BOTTLE_FSM_REJECTING:   return "rejecting";
+    case BOTTLE_FSM_HOLDING:     return "holding";
     case BOTTLE_FSM_DATASET:     return "dataset";
     default:                     return "unknown";
     }

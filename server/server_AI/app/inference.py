@@ -81,7 +81,7 @@ def load_models():
     t0 = time.perf_counter()
     _yolo = YOLO(str(YOLO_WEIGHTS))
     names = list(_yolo.names.values())
-    _detector_sizes = bool(names) and all(_ml_from_name(n) is not None for n in names)
+    _detector_sizes = _classes_are_sizes(names)
     logger.info(
         f"YOLO loaded in {int((time.perf_counter()-t0)*1000)}ms | classes={names} | "
         f"volume source={'DETECTOR' if _detector_sizes else 'classifier'}"
@@ -120,6 +120,27 @@ def load_models():
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ])
+
+
+# Detector classes that are not a bottle size and mean "reject this item".
+# t16 (2026-10-21) added "non_pet": cans, glass, anything that is not PET.
+NON_BOTTLE_CLASSES = {"non_pet"}
+
+
+def _is_non_bottle(name: str) -> bool:
+    return str(name).strip().lower() in NON_BOTTLE_CLASSES
+
+
+def _classes_are_sizes(names) -> bool:
+    """True when every class is a size ("500ml") or a known reject class.
+
+    Before t16 this was "every class is a size"; adding non_pet would have made
+    that false and silently handed volume back to the classifier, which cannot
+    name 1750/2000 mL. Any OTHER unknown class still falls back, on purpose.
+    """
+    sizes = [n for n in names if _ml_from_name(n) is not None]
+    others = [n for n in names if _ml_from_name(n) is None]
+    return bool(sizes) and all(_is_non_bottle(n) for n in others)
 
 
 def _ml_from_name(name: str) -> int | None:
@@ -206,6 +227,26 @@ def run(image: Image.Image) -> dict:
         f"[Stage 3a] Best detection class={det_class} conf={conf:.4f} "
         f"bbox=[{x1:.0f},{y1:.0f},{x2:.0f},{y2:.0f}]"
     )
+
+    if _is_non_bottle(det_class):
+        # Not a PET bottle: nothing to size and nothing to credit. Same answer
+        # as "no bottle", so the kiosk rejects it without a new code path.
+        logger.info(f"[Stage 3a] Best detection is {det_class} -> detected=False (rejected)")
+        return {
+            "detected": False,
+            # Tells "an object is there, just not a bottle" from "nothing
+            # there": the kiosk keeps checking the belt until it is empty, and
+            # must not read a can as an empty belt.
+            "non_pet": True,
+            "confidence": None,
+            "bounding_box": None,
+            "brand": None,
+            "brand_confidence": None,
+            "volume_ml": None,
+            "volume_confidence": None,
+            "condition": None,
+            "condition_confidence": None,
+        }
 
     pad  = 5
     crop = image.crop((

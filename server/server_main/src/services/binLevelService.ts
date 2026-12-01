@@ -79,11 +79,124 @@ export function binThresholds(settings: Record<string, string>): {
   };
 }
 
+type SideState = "clear" | "blocked" | "no_echo" | "no_reading" | "out_of_range";
+
+/** One sideways sensor: does it see the far wall, or something in front of it? */
+function sideState(
+  cm: number | undefined,
+  wallCm: number,
+  marginCm: number,
+  maxCm: number,
+): SideState {
+  if (typeof cm !== "number" || !Number.isFinite(cm)) return "no_reading";
+  if (isNoEcho(cm, maxCm)) return "no_echo";
+  if (cm > wallCm * 1.5) return "out_of_range";
+  return cm < wallCm - marginCm ? "blocked" : "clear";
+}
+
+/**
+ * The bin gauge for two SIDEWAYS sensors at different heights (user,
+ * 2026-10-15). A sensor looking across the bin cannot measure how deep the
+ * pile is: it sees the far wall until the pile reaches its height, then it sees
+ * the pile. So each one is a level switch, and the gauge is a step:
+ *
+ *   neither blocked      -> 0%   (the pile is below the lower sensor)
+ *   lower blocked        -> its height, e.g. 50%
+ *   upper blocked        -> its height, e.g. 95%  (counts as full)
+ *
+ * The no-echo rule still holds, and it can only err toward "fuller": a sensor
+ * that cannot be read is never taken as clear, so a dead upper sensor cannot
+ * turn a nearly full bin into a confident lower number.
+ */
+function sidewaysLevel(
+  ultrasonic: UltrasonicReading | null | undefined,
+  settings: Record<string, string>,
+  maxCm: number,
+): BinLevel {
+  const { almostFullPct: almostPct, fullPct } = binThresholds(settings);
+  const topWall = num(settings, "bin_top_wall_cm", 38);
+  const botWall = num(settings, "bin_bot_wall_cm", 38);
+  const margin = num(settings, "bin_block_margin_cm", 5);
+  const topPct = num(settings, "bin_top_height_pct", 95);
+  const botPct = num(settings, "bin_bot_height_pct", 50);
+
+  const unknown = (status: BinLevel["status"], distanceCm: number | null): BinLevel => ({
+    percent: null,
+    status,
+    distanceCm,
+    almostFull: false,
+    full: false,
+  });
+
+  if (
+    !(topWall > 0) || !(botWall > 0) || !(margin >= 0) ||
+    !(topPct > 0 && topPct <= 100) || !(botPct > 0 && botPct <= 100) ||
+    botPct >= topPct
+  ) {
+    return unknown("bad_calibration", null);
+  }
+
+  const top = sideState(ultrasonic?.bin_top_cm, topWall, margin, maxCm);
+  const bot = sideState(ultrasonic?.bin_bot_cm, botWall, margin, maxCm);
+  const topCm = ultrasonic?.bin_top_cm ?? null;
+  const botCm = ultrasonic?.bin_bot_cm ?? null;
+
+  const known = (percent: number, cm: number | null): BinLevel => ({
+    percent: Math.round(percent),
+    status: "ok",
+    distanceCm: cm,
+    almostFull: percent >= almostPct,
+    full: percent >= fullPct,
+  });
+  const why = (s: SideState): BinLevel["status"] => (s === "clear" || s === "blocked" ? "ok" : s);
+
+  if (top === "blocked") return known(topPct, topCm);
+  if (top !== "clear") return unknown(why(top), topCm);
+  if (bot === "blocked") return known(botPct, botCm);
+  if (bot !== "clear") return unknown(why(bot), botCm);
+  return known(0, botCm);
+}
+
+// A bottle falling past a sideways sensor blocks it for a moment. The gauge
+// must not jump to "full" (and refuse deposits) on that, so a new level has to
+// hold for this many consecutive frames before it replaces the settled one.
+export const BIN_SETTLE_FRAMES = 5;
+const settled = new Map<number, { level: number | null; candidate: number | null; count: number }>();
+
+/** Debounce a derived percentage per kiosk. Null (unknown) passes straight through. */
+export function settleBinPercent(kioskId: number, percent: number | null): number | null {
+  if (percent === null) {
+    settled.delete(kioskId);
+    return null;
+  }
+  const s = settled.get(kioskId);
+  if (!s || s.level === null) {
+    settled.set(kioskId, { level: percent, candidate: null, count: 0 });
+    return percent;
+  }
+  if (percent === s.level) {
+    s.candidate = null;
+    s.count = 0;
+    return s.level;
+  }
+  s.count = percent === s.candidate ? s.count + 1 : 1;
+  s.candidate = percent;
+  if (s.count >= BIN_SETTLE_FRAMES) {
+    s.level = percent;
+    s.candidate = null;
+    s.count = 0;
+  }
+  return s.level;
+}
+
 export function binLevelFrom(
   ultrasonic: UltrasonicReading | null | undefined,
   settings: Record<string, string>,
 ): BinLevel {
   const maxCm = num(settings, "ultrasonic_max_cm", 400);
+  if ((settings.bin_sensor_mode ?? "side") === "side") {
+    return sidewaysLevel(ultrasonic, settings, maxCm);
+  }
   const emptyCm = num(settings, "bin_empty_cm", 60);
   const fullCm = num(settings, "bin_full_cm", 12);
   const { almostFullPct: almostPct, fullPct } = binThresholds(settings);

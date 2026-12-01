@@ -4,6 +4,7 @@ from typing import Optional
 
 class DetectionResponse(BaseModel):
     detected: bool
+    non_pet: bool = False
     confidence: Optional[float] = None
     bounding_box: Optional[list[int]] = None
     brand: Optional[str] = None

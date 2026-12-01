@@ -127,6 +127,9 @@ static void _execute(const char *json)
     } else if (jl_str_is(json, "cmd", "reject_bottle")) {
         ESP_LOGI(HL_TAG, "cmd reject_bottle");
         bottle_fsm_reject();
+    } else if (jl_str_is(json, "cmd", "clear_conveyor")) {
+        ESP_LOGI(HL_TAG, "cmd clear_conveyor");
+        bottle_fsm_clear();
 
     // Conveyor timings from the admin console (A 5.12.0). Keys are optional:
     // anything absent keeps its current value. The board clamps what it gets

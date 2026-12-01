@@ -78,7 +78,7 @@ class UpdateRequiredScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: EcoMascot(size: 120)),
+                  const Center(child: EcoMascot.full(size: 200)),
                   const SizedBox(height: 32),
                   Text(
                     'Time to update',

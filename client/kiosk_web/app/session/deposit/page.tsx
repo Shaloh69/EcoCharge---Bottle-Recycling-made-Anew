@@ -51,18 +51,25 @@ const KIOSK_ID = parseInt(process.env.NEXT_PUBLIC_KIOSK_ID ?? "1");
  * If this ever changes, change CONF_THRESHOLD with it — one number, two homes.
  */
 const ACCEPT_CONFIDENCE = 0.5;
-const MAX_RETRIES = 6;
-const SCAN_INTERVAL_MS = 2000; // matches BOTTLE_SCAN_INTERVAL_MS in firmware
-// Extra time allowed for the `nudge_done` signal to travel board -> bridge ->
-// API -> here before falling back to the blind timer. The trip is ~200-400 ms
-// in practice; this is slack, not a target.
-const NUDGE_SIGNAL_GRACE_MS = 600;
+// Since firmware 5.13.0 the belt moves ONCE (0.5 s) when a bottle arrives and
+// then stays stopped, so there is only one bottle position to look at. A few
+// looks at the same still bottle are enough; more would just repeat.
+const MAX_RETRIES = 3;
+const RESCAN_GAP_MS = 700; // between looks at the still bottle
+// How long to wait for the board's `nudge_done` (belt stopped) before looking
+// anyway: the 0.5 s move plus the board -> bridge -> API -> here trip.
+const FIRST_STOP_WAIT_MS = 3000;
+// After a rejection the belt holds until the kiosk says it is empty.
+const CLEAR_CHECK_MS = 1200; // one camera look per this long
+const CLEAR_CONFIRMS = 3; // consecutive empty looks (AND the entrance sensor)
+const CLEAR_GIVE_UP_MS = 120_000; // then leave; the board frees itself later
 
 type Phase =
   | "waiting" // idle — watching for bottle at entrance
   | "scanning" // bottle detected — running scan loop
   | "approved" // AI passed — waiting for bin confirmation
   | "bin_confirmed" // bin sensor fired — credits awarded
+  | "retrieve" // AI said no - belt held, person must take the bottle back
   | "rejected" // AI failed all retries OR bin timeout
   | "error";
 
@@ -79,6 +86,9 @@ function DepositContent() {
   // without needing to be in the useEffect dependency array (avoids reconnects)
   const phaseRef = useRef<Phase>("waiting");
   const lastResultRef = useRef<DetectionResult | null>(null);
+  // Latest entrance-sensor state from the event stream, read by the loop that
+  // waits for the belt to be emptied.
+  const entranceBlockedRef = useRef(false);
 
   const [phase, setPhase] = useState<Phase>("waiting");
   const [attempt, setAttempt] = useState(0);
@@ -124,7 +134,11 @@ function DepositContent() {
   // SS4.2: a user is *supposed* to stand still and not touch the screen
   // during these states, which is exactly when a generic activity-based
   // idle timer would otherwise misfire.
-  useSuspendIdle(phase === "scanning" || (phase === "approved" && binPending));
+  useSuspendIdle(
+    phase === "scanning" ||
+      phase === "retrieve" ||
+      (phase === "approved" && binPending),
+  );
 
   // Keep phaseRef in sync with phase state
   useEffect(() => {
@@ -286,9 +300,51 @@ function DepositContent() {
     [mode, router],
   );
 
-  // ── Scan loop — up to MAX_RETRIES attempts ─────────────────────────────────
-  // The firmware auto-nudges the belt every BOTTLE_SCAN_INTERVAL_MS.
-  // We wait the same interval so each attempt sees a fresh bottle position.
+  // ── Wait for the belt to be emptied after a rejection ──────────────────────
+  // "PLEASE GET THE BOTTLE" stays up and the AI keeps looking: a new bottle is
+  // only allowed once the camera sees no bottle AND no other object (a can
+  // comes back as non_pet) for several looks in a row, and the entrance
+  // sensor is clear. Returns true if the belt was cleared, false if it gave up.
+  // An AI or camera error is "don't know", never "empty".
+  const waitForEmptyBelt = useCallback(
+    async (sid: string): Promise<boolean> => {
+      const started = Date.now();
+      let empty = 0;
+
+      while (Date.now() - started < CLEAR_GIVE_UP_MS) {
+        await new Promise((r) => setTimeout(r, CLEAR_CHECK_MS));
+        try {
+          const blob = await captureFrame();
+          const r = await detectBottle(blob, sid);
+          const somethingThere = r.detected || r.non_pet === true;
+
+          if (somethingThere || entranceBlockedRef.current) {
+            empty = 0;
+          } else {
+            empty++;
+          }
+        } catch {
+          empty = 0;
+        }
+        if (empty >= CLEAR_CONFIRMS) {
+          try {
+            await kioskApi.clearBelt(parseInt(sid));
+
+            return true;
+          } catch {
+            empty = 0; // could not tell the board; keep trying
+          }
+        }
+      }
+
+      return false;
+    },
+    [captureFrame],
+  );
+
+  // ── Scan loop — up to MAX_RETRIES looks at the still bottle ─────────────────
+  // The belt moved once (0.5 s) and stopped; the first look waits for the
+  // board's `nudge_done`, the rest just re-look after a short gap.
   const runScanLoop = useCallback(async () => {
     if (scanActive.current) return;
     scanActive.current = true;
@@ -312,25 +368,25 @@ function DepositContent() {
       setAttempt(i);
       setStatusMsg(`Scanning… attempt ${i} of ${MAX_RETRIES}`);
 
-      // Wait for the belt to actually stop, not for a guess at when it might.
-      //
-      // Falls back to the old blind interval if no signal arrives: older
-      // firmware does not send `nudge_done`, and a kiosk that refused to scan
-      // against an un-upgraded board would be a worse failure than a
-      // occasionally blurred frame. The fallback is deliberately a little
-      // longer than the nudge cycle so the signal wins whenever it exists.
-      await new Promise<void>((resolve) => {
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          nudgeWaiterRef.current = null;
-          resolve();
-        };
+      // First look: wait for the belt to actually stop, not for a guess. The
+      // board may already have sent `nudge_done` before this loop started, so
+      // the wait is capped; later looks only need a short gap.
+      if (i === 1) {
+        await new Promise<void>((resolve) => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            nudgeWaiterRef.current = null;
+            resolve();
+          };
 
-        nudgeWaiterRef.current = finish;
-        setTimeout(finish, SCAN_INTERVAL_MS + NUDGE_SIGNAL_GRACE_MS);
-      });
+          nudgeWaiterRef.current = finish;
+          setTimeout(finish, FIRST_STOP_WAIT_MS);
+        });
+      } else {
+        await new Promise((r) => setTimeout(r, RESCAN_GAP_MS));
+      }
 
       try {
         const blob = await captureBestFrame();
@@ -416,7 +472,7 @@ function DepositContent() {
     console.log(
       `[Stage 4] Bottle rejected — reason=${failure.reason} best=${failure.bestConfidence ?? "-"} attempts=${attempts.length}`,
     );
-    setPhase("rejected");
+    setPhase("retrieve");
     setStatusMsg(
       rejectionCopy(
         failure.reason,
@@ -427,22 +483,20 @@ function DepositContent() {
     );
 
     try {
-      // Still sent for an outage: the bottle is physically on the belt and
-      // this is what returns it to the user.
+      // Still sent for an outage: the bottle is physically on the belt. The
+      // board now holds the belt stopped; it is NOT reversed any more.
       await kioskApi.rejectBottle(parseInt(sid));
     } catch {
       /* best-effort */
     }
 
-    scanActive.current = false;
+    // Keep checking until the belt is empty, then (and only then) free the
+    // machine for the next bottle.
+    await waitForEmptyBelt(sid);
 
-    // This path used to stop here, leaving the user on the deposit screen with
-    // no retry button. Route to the result screen like the bin paths do.
-    setTimeout(
-      () => goToRejected(failure.reason, failure.bestConfidence),
-      2000,
-    );
-  }, [captureBestFrame, goToRejected]);
+    scanActive.current = false;
+    goToRejected(failure.reason, failure.bestConfidence);
+  }, [captureBestFrame, goToRejected, waitForEmptyBelt]);
 
   // ── SSE listener — responds to bottle events from ESP32 telemetry ──────────
   // Bug fix: phase is NOT in the dependency array.
@@ -461,6 +515,9 @@ function DepositContent() {
       const s = sensorsFromEvent(event);
 
       if (s) setSensors(s);
+      if (event.bottleAtEntrance !== undefined) {
+        entranceBlockedRef.current = event.bottleAtEntrance === true;
+      }
       if (event.binLevel !== undefined) setBinLevel(event.binLevel ?? null);
       if (event.binStatus !== undefined) setBinStatus(event.binStatus);
 
@@ -612,9 +669,13 @@ function DepositContent() {
       sentence: "One plastic bottle, label facing the camera.",
     },
     scanning: {
-      title: "Scanning your bottle…",
+      title: "Checking your bottle…",
+      sentence: "Please leave it where it is — this takes a few seconds.",
+    },
+    retrieve: {
+      title: "PLEASE GET THE BOTTLE",
       sentence:
-        "Please don't take it out yet — the belt turns it for a better look.",
+        "We couldn't accept it. Take it off the belt, and you can try again.",
     },
     approved: {
       title: "Nice one! Dropping it in…",

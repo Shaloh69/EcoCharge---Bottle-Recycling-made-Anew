@@ -70,9 +70,16 @@ const _art = {
 /// the waist cut (brief §3.3/§3.4). One roll per mount ("appearance"), never
 /// per rebuild, so it can't flip while someone is looking at it.
 class EcoMascot extends StatefulWidget {
-  const EcoMascot({super.key, this.size = 100});
+  const EcoMascot({super.key, this.size = 100}) : full = false;
+
+  /// The whole cut-out figure, standing on a soft plinth, instead of the
+  /// head-in-a-circle crop. [size] is the HEIGHT of the figure. Both sources
+  /// are cut at the waist, so the plinth sits over the bottom of the image and
+  /// hides that edge - it is never left floating (brief 16 §3.3).
+  const EcoMascot.full({super.key, this.size = 220}) : full = true;
 
   final double size;
+  final bool full;
 
   @override
   State<EcoMascot> createState() => _EcoMascotState();
@@ -84,6 +91,8 @@ class _EcoMascotState extends State<EcoMascot> {
   @override
   Widget build(BuildContext context) {
     final art = _art[_mascot]!;
+
+    if (widget.full) return _buildFull(context, art);
     final scale = widget.size / art.headCrop.width;
 
     return ClipOval(
@@ -102,6 +111,36 @@ class _EcoMascotState extends State<EcoMascot> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildFull(BuildContext context, _MascotArt art) {
+    final h = widget.size;
+    final w = h * art.naturalSize.width / art.naturalSize.height;
+    final plinthH = h * 0.2;
+
+    return SizedBox(
+      width: w,
+      height: h,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          Positioned.fill(
+            child: Image.asset(art.asset, fit: BoxFit.contain),
+          ),
+          // Hides the waist cut at the bottom edge of the source image.
+          Container(
+            width: w * 1.04,
+            height: plinthH,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(plinthH * 0.6),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

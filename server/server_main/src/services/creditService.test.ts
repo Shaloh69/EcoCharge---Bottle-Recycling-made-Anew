@@ -6,11 +6,12 @@ import { creditTiers, roundToHalf, tierForVolume } from "./creditService";
 const tiers = creditTiers({ ...SETTING_DEFAULTS });
 const points = (ml: number) => roundToHalf(tierForVolume(ml, tiers).points);
 
-describe("thesis Table 2.3: bottle size -> points (1 point = 1 minute)", () => {
+describe("thesis Table 2.3 (revised 2026-10-30): bottle size -> points (1 point = 1 minute)", () => {
   it("pays every size the table lists exactly", () => {
     expect(points(190)).toBe(0.5);
     expect(points(237)).toBe(1);
     expect(points(290)).toBe(1);
+    expect(points(350)).toBe(3);
     expect(points(500)).toBe(3);
     expect(points(1000)).toBe(5);
     expect(points(1500)).toBe(8);
@@ -22,8 +23,8 @@ describe("thesis Table 2.3: bottle size -> points (1 point = 1 minute)", () => {
     // Sizes the AI model knows that the table does not list.
     expect(points(296)).toBe(1);
     expect(points(330)).toBe(1);
-    expect(points(350)).toBe(1);
-    expect(points(390)).toBe(1);
+    expect(points(349)).toBe(1);
+    expect(points(390)).toBe(3);
     expect(points(900)).toBe(3);
   });
 

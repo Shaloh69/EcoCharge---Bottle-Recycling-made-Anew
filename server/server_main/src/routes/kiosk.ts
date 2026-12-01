@@ -421,7 +421,9 @@ router.post(
   },
 );
 
-// POST /bottle/reject — AI rejected. Queue reject_bottle so ESP32 reverses belt.
+// POST /bottle/reject — AI rejected. Queue reject_bottle. Since A 5.13.0 the
+// belt does NOT reverse: it stays stopped (HOLDING) and the kiosk tells the
+// person to take the bottle; /bottle/clear below ends the hold.
 router.post(
   "/bottle/reject",
   requireAuth,
@@ -449,6 +451,36 @@ router.post(
       log.kiosk(`reject_bottle queued for kiosk #${session.kioskId}`);
 
       res.json({ rejected: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// POST /bottle/clear — the kiosk has checked that nothing is left on the belt
+// (camera AI sees no bottle or object, and the entrance sensor is clear), so a
+// new bottle may be inserted. Queues clear_conveyor: the board leaves HOLDING.
+router.post(
+  "/bottle/clear",
+  requireAuth,
+  async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const body = z
+        .object({ session_id: z.number().int().positive() })
+        .parse(req.body);
+
+      const session = await prisma.kioskSession.findFirst({
+        where: { id: body.session_id, userId: req.userId! },
+      });
+      if (!session) {
+        res.status(404).json({ error: "session not found" });
+        return;
+      }
+
+      await queueCommand(session.kioskId, "clear_conveyor", {});
+      log.kiosk(`clear_conveyor queued for kiosk #${session.kioskId}`);
+
+      res.json({ cleared: true });
     } catch (err) {
       next(err);
     }

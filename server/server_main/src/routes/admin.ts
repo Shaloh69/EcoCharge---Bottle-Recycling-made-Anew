@@ -725,6 +725,7 @@ const commandSchema = z.object({
     "reverse_conveyor",
     "approve_bottle",
     "reject_bottle",
+    "clear_conveyor",
     "ping",
   ]),
   payload: z.record(z.unknown()).optional(),

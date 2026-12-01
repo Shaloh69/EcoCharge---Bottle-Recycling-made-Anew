@@ -4,9 +4,11 @@ import { CONVEYOR_DEFAULTS } from "./conveyorFields";
 export const SETTING_DEFAULTS: Record<string, string> = {
   // ── Bottle -> points (thesis Table 2.3, user 2026-10-01) ──────────────────
   // One point is one minute of charging. A bottle earns the row of the
-  // LARGEST size it reaches: the AI also reports 296/330/350/390 mL (-> the
-  // 237 row) and 900 mL (-> the 500 row), which the table does not list, and
-  // rounding down never pays more than the table says.
+  // LARGEST size it reaches: the AI also reports 296/330 mL (-> the 237 row)
+  // and 900 mL (-> the 350 row), which the table does not list, and rounding
+  // down never pays more than the table says. Table 2.3 was revised
+  // 2026-10-30: the Medium row now starts at 350 mL (350-500 -> 3 points), and
+  // the t27 detector has a 350ml class of its own.
   // `grams` is a typical empty PET weight for that size, used only to estimate
   // recycling revenue in the analytics. Sources: 500 mL 8-12 g, 1 L 20-24 g,
   // 1.5 L 29-33 g, 2 L 42-52 g; 190/237 mL estimated from the same curve.
@@ -17,7 +19,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   credit_t2_min_ml: "237",
   credit_t2_points: "1",
   credit_t2_grams: "11",
-  credit_t3_min_ml: "500",
+  credit_t3_min_ml: "350",
   credit_t3_points: "3",
   credit_t3_grams: "12",
   credit_t4_min_ml: "1000",
@@ -122,6 +124,16 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   // Take them with the bin empty and with it full, from the top sensor.
   bin_empty_cm: "60",
   bin_full_cm: "12",
+  // Since 2026-10-15 the two bin sensors face SIDEWAYS at different heights
+  // ("side"); "down" is the old single downward sensor above. In side mode each
+  // sensor is a level switch: it reads about its wall distance until the pile
+  // reaches its height, then something nearer. Walls measured empty: 38.2/37.9.
+  bin_sensor_mode: "side",
+  bin_top_wall_cm: "38",
+  bin_bot_wall_cm: "38",
+  bin_block_margin_cm: "5",
+  bin_top_height_pct: "95",
+  bin_bot_height_pct: "50",
   // A reading at or above this is the firmware's no-echo timeout value
   // (ULTRASONIC_MAX_DISTANCE_CM), not a distance. Must match the firmware.
   ultrasonic_max_cm: "400",

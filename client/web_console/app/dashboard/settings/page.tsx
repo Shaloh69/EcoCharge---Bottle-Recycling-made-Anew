@@ -79,7 +79,7 @@ const DEFAULTS: Settings = {
   credit_t2_min_ml: "237",
   credit_t2_points: "1",
   credit_t2_grams: "11",
-  credit_t3_min_ml: "500",
+  credit_t3_min_ml: "350",
   credit_t3_points: "3",
   credit_t3_grams: "12",
   credit_t4_min_ml: "1000",

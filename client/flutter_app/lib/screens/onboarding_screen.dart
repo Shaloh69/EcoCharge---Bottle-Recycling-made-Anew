@@ -210,7 +210,7 @@ class _SlideViewState extends State<_SlideView>
             child: ScaleTransition(
               scale: _artScale,
               child: slide.icon == null
-                  ? const EcoMascot(size: 128)
+                  ? const EcoMascot.full(size: 240)
                   : Container(
                       width: 128,
                       height: 128,

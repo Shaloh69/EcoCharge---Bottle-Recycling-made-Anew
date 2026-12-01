@@ -1,9 +1,70 @@
 import { describe, expect, it } from "vitest";
 
-import { binLevelFrom, binThresholds, isNoEcho } from "./binLevelService";
+import {
+  BIN_SETTLE_FRAMES,
+  binLevelFrom,
+  binThresholds,
+  isNoEcho,
+  settleBinPercent,
+} from "./binLevelService";
 import { SETTING_DEFAULTS } from "./settingsService";
 
-const S = { ...SETTING_DEFAULTS };
+// The tests below describe the old single DOWNWARD sensor.
+const S = { ...SETTING_DEFAULTS, bin_sensor_mode: "down" };
+const SIDE = { ...SETTING_DEFAULTS };
+
+describe("two sideways sensors at different heights", () => {
+  const clear = { bin_top_cm: 38.2, bin_bot_cm: 37.9 };
+
+  it("reads 0% when both see the far wall", () => {
+    expect(binLevelFrom(clear, SIDE).percent).toBe(0);
+  });
+
+  it("reads the lower sensor's height when only it is blocked", () => {
+    const b = binLevelFrom({ bin_top_cm: 38.2, bin_bot_cm: 9 }, SIDE);
+    expect(b.percent).toBe(50);
+    expect(b.full).toBe(false);
+  });
+
+  it("reads full when the upper sensor is blocked", () => {
+    const b = binLevelFrom({ bin_top_cm: 8, bin_bot_cm: 9 }, SIDE);
+    expect(b.percent).toBe(95);
+    expect(b.full).toBe(true);
+  });
+
+  it("does not call a normal spread of the wall distance a pile", () => {
+    expect(binLevelFrom({ bin_top_cm: 34, bin_bot_cm: 41 }, SIDE).percent).toBe(0);
+  });
+
+  it("never reads emptier than it knows: a dead upper sensor is not 'clear'", () => {
+    const b = binLevelFrom({ bin_top_cm: 400, bin_bot_cm: 9 }, SIDE);
+    expect(b.percent).toBeNull();
+    expect(b.status).toBe("no_echo");
+    expect(binLevelFrom({ bin_top_cm: 38, bin_bot_cm: 400 }, SIDE).percent).toBeNull();
+  });
+
+  it("refuses heights entered the wrong way round", () => {
+    const b = binLevelFrom(clear, { ...SIDE, bin_top_height_pct: "40" });
+    expect(b.status).toBe("bad_calibration");
+  });
+});
+
+describe("a falling bottle does not flip the gauge", () => {
+  it("needs the new level to hold before it replaces the settled one", () => {
+    expect(settleBinPercent(901, 0)).toBe(0);
+    for (let i = 0; i < BIN_SETTLE_FRAMES - 1; i++) expect(settleBinPercent(901, 95)).toBe(0);
+    expect(settleBinPercent(901, 95)).toBe(95);
+    expect(settleBinPercent(901, 0)).toBe(95);
+  });
+
+  it("restarts the count when the candidate changes, and passes unknown through", () => {
+    settleBinPercent(902, 0);
+    settleBinPercent(902, 95);
+    settleBinPercent(902, 50);
+    expect(settleBinPercent(902, 95)).toBe(0);
+    expect(settleBinPercent(902, null)).toBeNull();
+  });
+});
 
 describe("a sensor that is not echoing is not an empty bin", () => {
   it("returns null for the real 2026-09-14 reading, not 0%", () => {

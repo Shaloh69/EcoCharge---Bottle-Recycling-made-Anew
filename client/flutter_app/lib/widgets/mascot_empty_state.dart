@@ -32,7 +32,7 @@ class MascotEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            EcoMascot(size: mascotSize),
+            EcoMascot.full(size: mascotSize * 1.6),
             const SizedBox(height: 16),
             Text(
               message,

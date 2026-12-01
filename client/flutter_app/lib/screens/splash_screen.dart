@@ -122,7 +122,7 @@ class _SplashScreenState extends State<SplashScreen>
                       opacity: _mascotOpacity,
                       child: ScaleTransition(
                         scale: _mascotScale,
-                        child: const EcoMascot(size: 140),
+                        child: const EcoMascot.full(size: 220),
                       ),
                     ),
                     const SizedBox(height: 24),

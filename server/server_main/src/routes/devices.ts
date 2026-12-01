@@ -16,7 +16,7 @@ import { getPortStatus } from "./kiosk";
 import { awardCredits } from "../services/creditService";
 import { getSettings } from "../services/settingsService";
 import { applyCalibration } from "../services/calibrationService";
-import { binLevelFrom } from "../services/binLevelService";
+import { binLevelFrom, settleBinPercent } from "../services/binLevelService";
 import { recordBoardEvent } from "../services/boardHealthService";
 import { pushConveyorConfig, recordConveyorApplied } from "../services/conveyorConfigService";
 import {
@@ -349,8 +349,8 @@ router.post(
       // board. A no-echo sensor comes back as null rather than 0%, so a dead
       // sensor can never read as an empty bin - see binLevelService.ts.
       const bin = binLevelFrom(ultrasonic, settings);
-      const binPercent = bin_level ?? bin.percent;
       const kioskId = req.kiosk!.id;
+      const binPercent = bin_level ?? settleBinPercent(kioskId, bin.percent);
 
       await touchKiosk(kioskId);
 
